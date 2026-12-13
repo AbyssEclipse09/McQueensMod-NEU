@@ -50,6 +50,9 @@ apply<NEUBuildFlags>()
 group = "io.github.moulberry"
 
 val baseVersion = setVersionFromEnvironment()
+if (baseVersion.isEmpty()) {
+	version = "6.0"
+}
 
 // Minecraft configuration:
 loom {
