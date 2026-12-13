@@ -290,10 +290,58 @@ public class ItemCustomizeManager {
 		return CUSTOM_GLINT_TEXTURE;
 	}
 
-	public static ItemData getDataForItem(ItemStack stack) {
-		if (stack == null) return null;
+	public static boolean isCustomizationMapEmpty() {
+		return itemDataMap == null || itemDataMap.itemData == null || itemDataMap.itemData.isEmpty();
+	}
 
+	/**
+	 * Fakepixel-safe customization key:
+	 * 1) ExtraAttributes.uuid (standard NEU behavior)
+	 * 2) ExtraAttributes.id (for Fakepixel SkyBlock items without a unique UUID)
+	 * 3) Raw NBT display.Name (read directly from NBT so MixinItemStack.getDisplayName never recurses!)
+	 * 4) Registry item name + damage metadata
+	 */
+	public static String getCustomizeKeyForItem(ItemStack stack) {
+		if (stack == null) return null;
 		String uuid = NEUManager.getUUIDForItem(stack);
+		if (uuid != null && !uuid.isEmpty()) {
+			return uuid;
+		}
+		NBTTagCompound tag = stack.getTagCompound();
+		if (tag != null) {
+			if (tag.hasKey("ExtraAttributes", 10)) {
+				NBTTagCompound ea = tag.getCompoundTag("ExtraAttributes");
+				if (ea.hasKey("id", 8)) {
+					String sbId = ea.getString("id");
+					if (sbId != null && !sbId.isEmpty()) {
+						return "FP_ID:" + sbId;
+					}
+				}
+			}
+			if (tag.hasKey("display", 10)) {
+				NBTTagCompound disp = tag.getCompoundTag("display");
+				if (disp.hasKey("Name", 8)) {
+					String rawName = disp.getString("Name");
+					if (rawName != null && !rawName.isEmpty()) {
+						String clean = Utils.cleanColour(rawName).trim();
+						if (!clean.isEmpty()) {
+							return "FP_NAME:" + clean;
+						}
+					}
+				}
+			}
+		}
+		Item item = stack.getItem();
+		if (item != null && Item.itemRegistry.getNameForObject(item) != null) {
+			return "FP_ITEM:" + Item.itemRegistry.getNameForObject(item).toString() + ":" + stack.getMetadata();
+		}
+		return null;
+	}
+
+	public static ItemData getDataForItem(ItemStack stack) {
+		if (stack == null || isCustomizationMapEmpty()) return null;
+
+		String uuid = getCustomizeKeyForItem(stack);
 
 		if (uuid == null) {
 			return null;
