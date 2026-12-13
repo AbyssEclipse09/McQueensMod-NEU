@@ -101,18 +101,7 @@ object SettingsCommand {
             return default
         }
 
-        var iqTestCopy: LinkedHashMap<String, ProcessedCategory>? = null
-        override fun getAllCategories(): LinkedHashMap<String, ProcessedCategory> {
-            val s = super.getAllCategories()
-            if (iqTestCopy == null) {
-                iqTestCopy = s.clone() as LinkedHashMap<String, ProcessedCategory>
-            }
-            iqTestCopy!!["apiData"] = IQTest.options
-            if (NotEnoughUpdates.INSTANCE.config.apiData.apiDataUnlocked) {
-                return s
-            }
-            return iqTestCopy!!
-        }
+
     }
 
     var lastEditor = null as MoulConfigEditor<NEUConfig>?
