@@ -52,6 +52,7 @@ import io.github.moulberry.notenoughupdates.options.NEUConfig;
 import io.github.moulberry.notenoughupdates.overlays.OverlayManager;
 import io.github.moulberry.notenoughupdates.profileviewer.ProfileViewer;
 import io.github.moulberry.notenoughupdates.recipes.RecipeGenerator;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
 import io.github.moulberry.notenoughupdates.util.SBInfo;
 import io.github.moulberry.notenoughupdates.util.Utils;
 import io.github.moulberry.notenoughupdates.util.brigadier.BrigadierRoot;
@@ -172,7 +173,7 @@ public class NotEnoughUpdates {
 	//Stolen from Biscut and used for detecting whether in skyblock
 	private static final Set<String> SKYBLOCK_IN_ALL_LANGUAGES =
 		Sets.newHashSet("SKYBLOCK", "\u7A7A\u5C9B\u751F\u5B58", "\u7A7A\u5CF6\u751F\u5B58",
-			"SKIBLOCK"
+			"SKIBLOCK", "FAKEPIXEL"
 		); // april fools language
 	public static NotEnoughUpdates INSTANCE = null;
 	public static HashMap<String, String> petRarityToColourMap = new HashMap<String, String>() {{
@@ -239,11 +240,7 @@ public class NotEnoughUpdates {
 		}
 
 		ItemCustomizeManager.loadCustomization(new File(neuDir, "itemCustomization.json"));
-		StorageManager.getInstance().loadConfig(new File(neuDir, "storageItems.json"));
-		FairySouls.getInstance().loadFoundSoulsForAllProfiles(new File(neuDir, "collected_fairy_souls.json"), gson);
-		PetInfoOverlay.loadConfig(new File(neuDir, "petCache.json"));
 		SlotLocking.getInstance().loadConfig(new File(neuDir, "slotLocking.json"));
-		ItemPriceInformation.init(new File(neuDir, "auctionable_items.json"), gson);
 
 		if (config == null) {
 			config = new NEUConfig();
@@ -295,39 +292,54 @@ public class NotEnoughUpdates {
 			if (config.mining.powderGrindingTrackerResetMode == 2)
 				OverlayManager.powderGrindingOverlay.load();
 
+		applyMcQueenLiteConfig();
+
+		// Clear all heavy NEU text overlays so RenderListener skips them at zero FPS cost
+		OverlayManager.textOverlays.clear();
+
+		// Register ONLY lightweight kept NEU listeners
 		MinecraftForge.EVENT_BUS.register(new NEUEventListener(this));
-		MinecraftForge.EVENT_BUS.register(new RecipeGenerator(this));
-		MinecraftForge.EVENT_BUS.register(OverlayManager.petInfoOverlay);
-		MinecraftForge.EVENT_BUS.register(OverlayManager.timersOverlay);
-		MinecraftForge.EVENT_BUS.register(new ChatListener(this));
-		MinecraftForge.EVENT_BUS.register(new ItemTooltipListener(this));
-		MinecraftForge.EVENT_BUS.register(new ItemTooltipRngListener(this));
-		MinecraftForge.EVENT_BUS.register(new ItemTooltipEssenceShopListener(this));
 		MinecraftForge.EVENT_BUS.register(new RenderListener(this));
-		MinecraftForge.EVENT_BUS.register(navigation);
-		MinecraftForge.EVENT_BUS.register(new WorldListener(this));
-		AutoLoad.INSTANCE.provide(supplier -> MinecraftForge.EVENT_BUS.register(supplier.get()));
-		MinecraftForge.EVENT_BUS.register(MuseumItemHighlighter.INSTANCE);
-		MinecraftForge.EVENT_BUS.register(MuseumCheapestItemOverlay.INSTANCE);
+
+		// Whitelist ONLY essential kept @NEUAutoSubscribe classes (cuts ~90 heavy unused NEU listeners!)
+		final Set<String> allowedAutoLoad = Sets.newHashSet(
+			"NotEnoughUpdates",
+			"ItemCustomizeManager",
+			"SlotLocking",
+			"EnchantStyleCustomizer",
+			"TooltipTextScrolling",
+			"SBInfo",
+			"Constants",
+			"TabListUtils",
+			"BrigadierRoot",
+			"SettingsCommand",
+			"ScreenOpenCommands",
+			"MiscCommands",
+			"HelpCommand",
+			"SearchCommand",
+			"Coroutines"
+		);
+		AutoLoad.INSTANCE.provide(supplier -> {
+			Object instance = supplier.get();
+			if (instance != null && allowedAutoLoad.contains(instance.getClass().getSimpleName())) {
+				MinecraftForge.EVENT_BUS.register(instance);
+			}
+		});
 
 		if (Minecraft.getMinecraft().getResourceManager() instanceof IReloadableResourceManager) {
-			IReloadableResourceManager manager = (IReloadableResourceManager) Minecraft.getMinecraft().getResourceManager();
-			manager.registerReloadListener(CustomSkulls.getInstance());
-			manager.registerReloadListener(NPCRetexturing.getInstance());
-			manager.registerReloadListener(ShaderManager.getInstance());
-			manager.registerReloadListener(new ItemCustomizeManager.ReloadListener());
-			manager.registerReloadListener(new CustomBlockSounds.ReloaderListener());
+			IReloadableResourceManager rm = (IReloadableResourceManager) Minecraft.getMinecraft().getResourceManager();
+			rm.registerReloadListener(new ItemCustomizeManager.ReloadListener());
 		}
 
 		BrigadierRoot.INSTANCE.updateHooks();
-
-		BackgroundBlur.registerListener();
 
 		manager = new NEUManager(this, neuDir);
 		manager.loadItemInformation();
 		overlay = new NEUOverlay(manager);
 		profileViewer = new ProfileViewer(manager);
-		HypixelItemAPI.INSTANCE.loadItemData();
+
+		// Initialize McQueen's mod [Fakepixel] Core Utilities (Hollows, Routes, HUDs, /mq)
+		McQueenManager.getInstance().init(this);
 
 		for (KeyBinding kb : manager.keybinds) {
 			ClientRegistry.registerKeyBinding(kb);
@@ -353,9 +365,6 @@ public class NotEnoughUpdates {
 		ConfigUtil.saveConfig(config, configFile, gson);
 
 		ItemCustomizeManager.saveCustomization(new File(neuDir, "itemCustomization.json"));
-		StorageManager.getInstance().saveConfig(new File(neuDir, "storageItems.json"));
-		FairySouls.getInstance().saveFoundSoulsForAllProfiles(new File(neuDir, "collected_fairy_souls.json"), gson);
-		PetInfoOverlay.saveConfig(new File(neuDir, "petCache.json"));
 		SlotLocking.getInstance().saveConfig(new File(neuDir, "slotLocking.json"));
 	}
 
@@ -475,27 +484,86 @@ public class NotEnoughUpdates {
 		return hasSkyblockScoreboard;
 	}
 
+	private void applyMcQueenLiteConfig() {
+		if (config == null) return;
+		// Disable all heavy unused NEU GUIs, overlays, blur shaders, and updaters for mobile FPS
+		config.about.autoUpdates = false;
+		config.storageGUI.enableStorageGUI3 = false;
+		config.storageGUI.showInvBackpack = false;
+		config.enchantingSolvers.enableTableGUI = false;
+		config.enchantingSolvers.enableHexGUI = false;
+		config.enchantingSolvers.enableEnchantingSolvers = false;
+		config.tradeMenu.enableCustomTrade = false;
+		config.accessoryBag.enableOverlay = false;
+		config.calendar.showEventTimerInInventory = false;
+		config.calendar.eventNotifications = false;
+		config.dungeons.enableDungeonWin = false;
+		config.dungeons.enableDungBlockOverlay = false;
+		config.dungeons.croesusProfitOverlay = false;
+		config.improvedSBMenu.enableSbMenus = false;
+		config.minionHelper.gui = false;
+		config.minionHelper.tooltip = false;
+		config.mining.dwarvenOverlay = false;
+		config.mining.crystalHollowOverlay = false;
+		config.mining.wishingCompassSolver = false;
+		config.mining.metalDetectorEnabled = false;
+		config.mining.drillFuelBar = false;
+		config.mining.puzzlerSolver = false;
+		config.skillOverlays.farmingOverlay = false;
+		config.skillOverlays.miningSkillOverlay = false;
+		config.skillOverlays.FishingSkillOverlay = false;
+		config.itemOverlays.enableTreecapOverlay = false;
+		config.itemOverlays.enableWandOverlay = false;
+		config.itemOverlays.enableZapperOverlay = false;
+		config.itemOverlays.enableSmoothAOTE = false;
+		config.itemOverlays.enableSmoothHyperion = false;
+		config.itemOverlays.enableEtherwarpBlockOverlay = false;
+		config.itemOverlays.enableBonemerangOverlay = false;
+		config.itemOverlays.enableCrystalOverlay = false;
+		config.notifications.doRamNotif = false;
+		config.notifications.doFastRenderNotif = false;
+		config.notifications.doOamNotif = false;
+		config.itemlist.bgBlurFactor = 0; // Disables heavy mobile FBO blur shader
+		if (!config.hidden.loadedModBefore) {
+			config.hidden.loadedModBefore = true;
+			config.slotLocking.enableSlotLocking = true;
+			config.toolbar.quickCommands = true;
+			config.misc.hidePotionEffect = true;
+		}
+	}
+
 	public void updateSkyblockScoreboard() {
 		Minecraft mc = Minecraft.getMinecraft();
 
 		if (mc != null && mc.theWorld != null && mc.thePlayer != null) {
-			if (mc.isSingleplayer() || mc.thePlayer.getClientBrand() == null ||
-				!mc.thePlayer.getClientBrand().toLowerCase(Locale.ROOT).contains("hypixel")) {
+			if (mc.isSingleplayer()) {
 				SBInfo.getInstance().resetScoreboardLocation();
 				hasSkyblockScoreboard = false;
 				return;
 			}
 
+			// Fakepixel & Hypixel compatible SkyBlock scoreboard detection (no Hypixel clientBrand lockout!)
 			Scoreboard scoreboard = mc.theWorld.getScoreboard();
 			ScoreObjective sidebarObjective = scoreboard.getObjectiveInDisplaySlot(1);
 			if (sidebarObjective != null) {
-				String objectiveName = sidebarObjective.getDisplayName().replaceAll("(?i)\\u00A7.", "");
+				String objectiveName = sidebarObjective.getDisplayName()
+					.replaceAll("(?i)\u00A7.", "")
+					.replaceAll("[^\x20-\x7E]", "")
+					.trim()
+					.toUpperCase(Locale.ROOT);
 				for (String skyblock : SKYBLOCK_IN_ALL_LANGUAGES) {
-					if (objectiveName.startsWith(skyblock)) {
+					if (objectiveName.contains(skyblock)) {
 						hasSkyblockScoreboard = true;
 						return;
 					}
 				}
+			}
+
+			// Fallback: if connected to Fakepixel server IP, keep SkyBlock features active
+			if (mc.getCurrentServerData() != null && mc.getCurrentServerData().serverIP != null &&
+				mc.getCurrentServerData().serverIP.toLowerCase(Locale.ROOT).contains("fakepixel")) {
+				hasSkyblockScoreboard = true;
+				return;
 			}
 
 			SBInfo.getInstance().resetScoreboardLocation();
