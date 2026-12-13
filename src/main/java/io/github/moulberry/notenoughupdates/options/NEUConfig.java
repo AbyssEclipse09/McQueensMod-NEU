@@ -41,6 +41,10 @@ import io.github.moulberry.notenoughupdates.options.customtypes.NEUDebugFlag;
 import io.github.moulberry.notenoughupdates.options.separatesections.AHGraph;
 import io.github.moulberry.notenoughupdates.options.separatesections.AHTweaks;
 import io.github.moulberry.notenoughupdates.options.separatesections.About;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCustomizerConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenRoutesConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.AccessoryBag;
 import io.github.moulberry.notenoughupdates.options.separatesections.ApiData;
 import io.github.moulberry.notenoughupdates.options.separatesections.BazaarTweaks;
@@ -144,42 +148,13 @@ public class NEUConfig extends Config {
 	@Override
 	public List<Social> getSocials() {
 		return Arrays.asList(
-			social(
-				"Twitch",
-				"twitch",
-				"https://twitch.tv/moulberry2"
-			),
-			social(
-				"Patreon",
-				"patreon",
-				"https://patreon.com/moulberry"
-			),
-			social(
-				"YouTube",
-				"youtube",
-				"https://www.youtube.com/channel/UCPh-OKmRSS3IQi9p6YppLcw"
-			),
-			social(
-				"Twitter",
-				"twitter",
-				"https://twitter.com/moulberry/"
-			),
-			social(
-				"GitHub",
-				"github",
-				"https://github.com/NotEnoughUpdates/NotEnoughUpdates"
-			),
-			social(
-				"Discord",
-				"discord",
-				"https://" + Utils.getDiscordInvite()
-			)
+			social("NotEnoughUpdates (LGPL-3.0)", "github", "https://github.com/NotEnoughUpdates/NotEnoughUpdates")
 		);
 	}
 
 	@Override
 	public String getTitle() {
-		return "§7NotEnoughUpdates " + NotEnoughUpdates.VERSION + " by §5Moulberry";
+		return "§6McQueen's mod §b[Fakepixel] §7(NEU Lite)";
 	}
 
 	@Override
@@ -283,23 +258,39 @@ public class NEUConfig extends Config {
 
 	@Expose
 	@Category(
-		name = "Misc",
-		desc = "Miscellaneous options which don't fit into any other category"
+		name = "Hollows & Beacons",
+		desc = "Wishing Compass tracker, Beacons, Grotto/Metal Detector/Mob/Chest ESP & Full-Block Panes"
 	)
+	public McQueenHollowsConfig mcqueenHollows = new McQueenHollowsConfig();
+
+	@Expose
+	@Category(
+		name = "Mining Routes",
+		desc = "2-Section Auto Path Recorder: CH Lobby-Only & SkyBlock Permanent Routes"
+	)
+	public McQueenRoutesConfig mcqueenRoutes = new McQueenRoutesConfig();
+
+	@Expose
+	@Category(
+		name = "McQueen HUDs",
+		desc = "Compass Cooldown Timer, Crystal Checklist, Lobby Day & Route Status HUDs"
+	)
+	public McQueenHudConfig mcqueenHud = new McQueenHudConfig();
+
+	@Expose
+	@Category(
+		name = "Customizer & Enchants",
+		desc = "Real NEU Item Customizer (/mq cust), Enchant Colors (/neuec) & Inventory QoL"
+	)
+	public McQueenCustomizerConfig mcqueenCustomizer = new McQueenCustomizerConfig();
+
+	@Expose
 	public Misc misc = new Misc();
 
 	@Expose
-	@Category(
-		name = "GUI Locations",
-		desc = "Edit the GUI locations of everything here"
-	)
 	public LocationEdit locationedit = new LocationEdit();
 
 	@Expose
-	@Category(
-		name = "Notifications",
-		desc = "Notifications"
-	)
 	public Notifications notifications = new Notifications();
 
 	@Expose
@@ -331,192 +322,84 @@ public class NEUConfig extends Config {
 	public SlotLocking slotLocking = new SlotLocking();
 
 	@Expose
-	@Category(
-		name = "Tooltip Tweaks",
-		desc = "Tooltip Tweaks"
-	)
 	public TooltipTweaks tooltipTweaks = new TooltipTweaks();
 
 	@Expose
-	@Category(
-		name = "Item Overlays",
-		desc = "Item Overlays"
-	)
 	public ItemOverlays itemOverlays = new ItemOverlays();
 
 	@Expose
-	@Category(
-		name = "Skill Overlays",
-		desc = "Skill Overlays"
-	)
 	public SkillOverlays skillOverlays = new SkillOverlays();
 
 	@Expose
-	@Category(
-		name = "Todo Overlays",
-		desc = "Todo Overlays"
-	)
 	public MiscOverlays miscOverlays = new MiscOverlays();
 
 	@Expose
-	@Category(
-		name = "Slayer Overlay",
-		desc = "Slayer Overlay"
-	)
 	public SlayerOverlay slayerOverlay = new SlayerOverlay();
 
 	@Expose
-	@Category(
-		name = "Storage GUI",
-		desc = "Storage GUI"
-	)
 	public StorageGUI storageGUI = new StorageGUI();
 
 	@Expose
-	@Category(
-		name = "Dungeons",
-		desc = "Dungeons"
-	)
 	public Dungeons dungeons = new Dungeons();
 
 	@Expose
-	@Category(
-		name = "Enchanting GUI/Solvers",
-		desc = "Enchanting GUI/Solvers"
-	)
 	public Enchanting enchantingSolvers = new Enchanting();
 
 	@Expose
-	@Category(
-		name = "Mining",
-		desc = "Mining"
-	)
 	public Mining mining = new Mining();
 
 	@Expose
-	@Category(
-		name = "Fishing",
-		desc = "Fishing"
-	)
 	public Fishing fishing = new Fishing();
 
 	@Expose
-	@Category(
-		name = "Garden",
-		desc = "Garden"
-	)
 	public Garden garden = new Garden();
 
 	@Expose
-	@Category(
-		name = "Improved SB Menus",
-		desc = "Improved SB Menus"
-	)
 	public ImprovedSBMenu improvedSBMenu = new ImprovedSBMenu();
 
 	@Expose
-	@Category(
-		name = "Equipment Hud",
-		desc = "Equipment Hud"
-	)
 	public CustomArmour customArmour = new CustomArmour();
 
 	@Expose
-	@Category(
-		name = "Calendar",
-		desc = "Calendar"
-	)
 	public Calendar calendar = new Calendar();
 
 	@Expose
-	@Category(
-		name = "Trade Menu",
-		desc = "Trade Menu"
-	)
 	public TradeMenu tradeMenu = new TradeMenu();
 
 	@Expose
-	@Category(
-		name = "Pet Overlay",
-		desc = "Pet Overlay"
-	)
 	public PetOverlay petOverlay = new PetOverlay();
 
 	@Expose
-	@Category(
-		name = "World Renderer",
-		desc = "In World Renderers"
-	)
 	public WorldConfig world = new WorldConfig();
 
 	@Expose
-	@Category(
-		name = "AH Tweaks",
-		desc = "Tweaks for The Auction House"
-	)
 	public AHTweaks ahTweaks = new AHTweaks();
 
 	@Expose
-	@Category(
-		name = "Bazaar Tweaks",
-		desc = "Tweaks for the Bazaar"
-	)
 	public BazaarTweaks bazaarTweaks = new BazaarTweaks();
 
 	@Expose
-	@Category(
-		name = "Recipe Tweaks",
-		desc = "Tweaks for the Recipe Search"
-	)
 	public RecipeTweaks recipeTweaks = new RecipeTweaks();
 
 	@Expose
-	@Category(
-		name = "Price Graph",
-		desc = "Graph of auction and bazaar prices"
-	)
 	public AHGraph ahGraph = new AHGraph();
 
 	@Expose
-	@Category(
-		name = "Wardrobe Keybinds",
-		desc = "Keybinds for your wardrobe"
-	)
 	public WardrobeKeybinds wardrobeKeybinds = new WardrobeKeybinds();
 
 	@Expose
-	@Category(
-		name = "Accessory Bag Overlay",
-		desc = "Accessory Bag Overlay"
-	)
 	public AccessoryBag accessoryBag = new AccessoryBag();
 
 	@Expose
-	@Category(
-		name = "Museum",
-		desc = "Museum overlays"
-	)
 	public Museum museum = new Museum();
 
 	@Expose
-	@Category(
-		name = "Profile Viewer",
-		desc = "Profile Viewer"
-	)
 	public ProfileViewer profileViewer = new ProfileViewer();
 
 	@Expose
-	@Category(
-		name = "Minion Helper",
-		desc = "Minion Helper"
-	)
 	public MinionHelper minionHelper = new MinionHelper();
 
 	@Expose
-	@Category(
-		name = "Apis",
-		desc = "Api Data"
-	)
 	public ApiData apiData = new ApiData();
 
 	@Expose
