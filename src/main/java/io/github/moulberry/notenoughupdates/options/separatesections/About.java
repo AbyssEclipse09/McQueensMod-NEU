@@ -30,19 +30,19 @@ import io.github.moulberry.notenoughupdates.options.customtypes.ConfigVersionDis
 import io.github.moulberry.notenoughupdates.util.Utils;
 
 public class About {
-	@ConfigOption(name = "Current Version", desc = "This is the NEU version you are running currently")
+	@ConfigOption(name = "McQueen's mod [Fakepixel]", desc = "Lightweight NEU Edition by LightningMcQueen & AbyssEclipse (Based on NEU 2.6.0, LGPL-3.0)")
 	@ConfigVersionDisplay
 	public transient Void currentVersion = null;
 
 	@ConfigOption(name = "Check for Updates", desc = "Automatically check for updates on each startup")
 	@Expose
 	@ConfigEditorBoolean
-	public boolean autoUpdates = true;
+	public boolean autoUpdates = false;
 
 	@ConfigOption(name = "Update Stream", desc = "How often do you want to get updates")
 	@Expose
 	@ConfigEditorDropdown
-	public Property<UpdateStream> updateStream = Property.of(UpdateStream.FULL);
+	public Property<UpdateStream> updateStream = Property.of(UpdateStream.NONE);
 
 	@ConfigOption(name = "Used Software", desc = "Information about used software and licenses")
 	@Accordion
@@ -66,6 +66,10 @@ public class About {
 	}
 
 	public static class Licenses {
+
+		@ConfigOption(name = "NotEnoughUpdates (Base)", desc = "NotEnoughUpdates by Moulberry & contributors is licensed under LGPL 3.0")
+		@ConfigEditorButton(buttonText = "Source")
+		public Runnable neuBase = () -> Utils.openUrl("https://github.com/NotEnoughUpdates/NotEnoughUpdates");
 
 		@ConfigOption(name = "Forge", desc = "Forge is available under the LGPL 3.0 license")
 		@ConfigEditorButton(buttonText = "Source")

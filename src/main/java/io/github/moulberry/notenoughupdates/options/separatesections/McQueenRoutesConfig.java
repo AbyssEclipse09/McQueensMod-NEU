@@ -1,0 +1,84 @@
+package io.github.moulberry.notenoughupdates.options.separatesections;
+
+import com.google.gson.annotations.Expose;
+import io.github.moulberry.moulconfig.annotations.ConfigEditorBoolean;
+import io.github.moulberry.moulconfig.annotations.ConfigEditorButton;
+import io.github.moulberry.moulconfig.annotations.ConfigEditorSlider;
+import io.github.moulberry.moulconfig.annotations.ConfigEditorText;
+import io.github.moulberry.moulconfig.annotations.ConfigOption;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenRoutes;
+
+public class McQueenRoutesConfig {
+
+	@Expose
+	@ConfigOption(name = "Render Loaded Route", desc = "Show 3D path lines & next-point markers for your active route")
+	@ConfigEditorBoolean
+	public boolean routesRenderEnabled = true;
+
+	@Expose
+	@ConfigOption(name = "Show Connecting Lines", desc = "Draw smooth batched 3D lines connecting each node in the route")
+	@ConfigEditorBoolean
+	public boolean routeShowLines = true;
+
+	@Expose
+	@ConfigOption(name = "Loop Recorded Routes", desc = "Automatically connect the last point back to the first point")
+	@ConfigEditorBoolean
+	public boolean routeLoopDefault = true;
+
+	@Expose
+	@ConfigOption(name = "Auto-Record Node Spacing", desc = "Distance (blocks) between automatic path points while recording")
+	@ConfigEditorSlider(minValue = 2.0f, maxValue = 8.0f, minStep = 1.0f)
+	public float routeRecordSpacing = 3.0f;
+
+	@Expose
+	@ConfigOption(name = "New Route Name", desc = "Optional name for the next recorded route (leave blank for auto name)")
+	@ConfigEditorText
+	public String nextRouteName = "";
+
+	@ConfigOption(name = "Record CH Lobby Route", desc = "Section 1 (Crystal Hollows): Auto-clears when you change CH lobbies")
+	@ConfigEditorButton(buttonText = "Start CH")
+	public Runnable startChRec = () -> {
+		McQueenManager.getInstance().getRoutes().startRecording(nextRouteName, McQueenRoutes.RouteScope.CRYSTAL_HOLLOWS);
+		nextRouteName = "";
+	};
+
+	@ConfigOption(name = "Record SkyBlock Permanent Route", desc = "Section 2 (Anywhere in SkyBlock): Saved permanently across lobby hops")
+	@ConfigEditorButton(buttonText = "Start SB")
+	public Runnable startSbRec = () -> {
+		McQueenManager.getInstance().getRoutes().startRecording(nextRouteName, McQueenRoutes.RouteScope.SKYBLOCK);
+		nextRouteName = "";
+	};
+
+	@ConfigOption(name = "Mark Vein / Stop Point", desc = "Mark your exact standing spot as a highlighted stop (/mq r mark)")
+	@ConfigEditorButton(buttonText = "+ Mark")
+	public Runnable markStopBtn = () -> McQueenManager.getInstance().getRoutes().markStopPoint();
+
+	@ConfigOption(name = "Pause / Resume Recording", desc = "Temporarily pause auto path recording (/mq r pause)")
+	@ConfigEditorButton(buttonText = "Pause")
+	public Runnable pauseRecBtn = () -> McQueenManager.getInstance().getRoutes().togglePauseRecording();
+
+	@ConfigOption(name = "Stop & Save Route", desc = "Finish recording, save path, and load it immediately (/mq r stop)")
+	@ConfigEditorButton(buttonText = "Save")
+	public Runnable stopSaveBtn = () -> McQueenManager.getInstance().getRoutes().stopRecording(true);
+
+	@ConfigOption(name = "Cancel Recording", desc = "Discard current recording without saving (/mq r cancel)")
+	@ConfigEditorButton(buttonText = "Cancel")
+	public Runnable cancelRecBtn = () -> McQueenManager.getInstance().getRoutes().stopRecording(false);
+
+	@ConfigOption(name = "Cycle / Load Next Route", desc = "Switch between your saved CH & SkyBlock routes (or use /mq r load <name>)")
+	@ConfigEditorButton(buttonText = "Cycle")
+	public Runnable cycleRouteBtn = () -> McQueenManager.getInstance().getRoutes().cycleSavedRoute();
+
+	@ConfigOption(name = "Reverse Active Route", desc = "Flip route direction forward / backward (/mq r rev)")
+	@ConfigEditorButton(buttonText = "Reverse")
+	public Runnable reverseRouteBtn = () -> McQueenManager.getInstance().getRoutes().toggleActiveReversed();
+
+	@ConfigOption(name = "Unload Active Route", desc = "Hide the currently loaded route (/mq r unload)")
+	@ConfigEditorButton(buttonText = "Unload")
+	public Runnable unloadRouteBtn = () -> McQueenManager.getInstance().getRoutes().unloadRoute();
+
+	@ConfigOption(name = "List All Saved Routes", desc = "Print CH Lobby & SkyBlock Permanent routes to chat (/mq r list)")
+	@ConfigEditorButton(buttonText = "List")
+	public Runnable listRoutesBtn = () -> McQueenManager.getInstance().getRoutes().printRouteListToChat();
+}
