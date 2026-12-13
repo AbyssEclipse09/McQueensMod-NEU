@@ -63,19 +63,7 @@ public class APIManager {
 	}
 
 	public void tick() {
-		long currentTime = System.currentTimeMillis();
-		if (currentTime - lastAuctionAvgUpdate > AUCTION_AVG_UPDATE_INTERVAL) {
-			lastAuctionAvgUpdate = currentTime - AUCTION_AVG_UPDATE_INTERVAL + 60 * 1000; // Try again in 1 minute on failure
-			updateAvgPrices();
-		}
-		if (currentTime - lastBazaarUpdate > BAZAAR_UPDATE_INTERVAL) {
-			lastBazaarUpdate = currentTime - BAZAAR_UPDATE_INTERVAL + 60 * 1000; // Try again in 1 minute on failure
-			updateBazaar();
-		}
-		if (currentTime - lastLowestBinUpdate > LOWEST_BIN_UPDATE_INTERVAL) {
-			lastLowestBinUpdate = currentTime - LOWEST_BIN_UPDATE_INTERVAL + 30 * 1000;  // Try again in 30 seconds on failure
-			updateLowestBin();
-		}
+		// Disabled for Fakepixel Lite Mode (zero Hypixel/Moulberry API polling)
 	}
 
 	public Set<String> getLowestBinKeySet() {
@@ -98,6 +86,7 @@ public class APIManager {
 	}
 
 	public void updateLowestBin() {
+		if (true) return; // Disabled for Fakepixel Lite Mode
 		manager.apiUtils
 			.newMoulberryRequest("lowestbin.json.gz")
 			.gunzip()
@@ -135,6 +124,7 @@ public class APIManager {
 	}
 
 	public void updateBazaar() {
+		if (true) return; // Disabled for Fakepixel Lite Mode
 		manager.apiUtils
 			.newAnonymousHypixelApiRequest("skyblock/bazaar")
 			.requestJson()
@@ -201,6 +191,7 @@ public class APIManager {
 	}
 
 	public void updateAvgPrices() {
+		if (true) return; // Disabled for Fakepixel Lite Mode
 		manager.apiUtils
 			.newMoulberryRequest("auction_averages/3day.json.gz")
 			.gunzip().requestJson().thenAcceptAsync((jsonObject) -> {
