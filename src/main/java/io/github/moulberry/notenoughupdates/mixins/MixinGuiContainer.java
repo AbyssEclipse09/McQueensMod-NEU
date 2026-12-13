@@ -48,7 +48,6 @@ import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.common.MinecraftForge;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
@@ -158,8 +157,9 @@ public abstract class MixinGuiContainer extends GuiScreen {
 		int startColor,
 		int endColor
 	) {
+		Slot curSlot = mcqueenGetTheSlot();
 		if (startColor == 0x80ffffff && endColor == 0x80ffffff &&
-			theSlot != null && SlotLocking.getInstance().isSlotLocked(theSlot)) {
+			curSlot != null && SlotLocking.getInstance().isSlotLocked(curSlot)) {
 			int col = 0x80ff8080;
 			drawGradientRect(left, top, right, bottom, col, col);
 		} else {
@@ -167,15 +167,50 @@ public abstract class MixinGuiContainer extends GuiScreen {
 		}
 	}
 
-	@Shadow
-	private Slot theSlot;
+	private static java.lang.reflect.Field mcqueenTheSlotField = null;
+	private static boolean mcqueenSlotFieldChecked = false;
+
+	private static java.lang.reflect.Field mcqueenFindSlotField() {
+		if (!mcqueenSlotFieldChecked) {
+			mcqueenSlotFieldChecked = true;
+			String[] names = {"field_147006_u", "theSlot"};
+			for (String n : names) {
+				try {
+					java.lang.reflect.Field f = GuiContainer.class.getDeclaredField(n);
+					f.setAccessible(true);
+					mcqueenTheSlotField = f;
+					break;
+				} catch (Exception ignored) {
+				}
+			}
+		}
+		return mcqueenTheSlotField;
+	}
+
+	private Slot mcqueenGetTheSlot() {
+		try {
+			java.lang.reflect.Field f = mcqueenFindSlotField();
+			return f != null ? (Slot) f.get(this) : null;
+		} catch (Exception ignored) {
+			return null;
+		}
+	}
+
+	private void mcqueenSetTheSlot(Slot s) {
+		try {
+			java.lang.reflect.Field f = mcqueenFindSlotField();
+			if (f != null) f.set(this, s);
+		} catch (Exception ignored) {
+		}
+	}
 
 	@Inject(method = "drawScreen", at = @At("RETURN"))
 	public void drawScreen(CallbackInfo ci) {
-		if (theSlot != null && SlotLocking.getInstance().isSlotLocked(theSlot)) {
-			SlotLocking.getInstance().setRealSlot(theSlot);
-			theSlot = null;
-		} else if (theSlot == null) {
+		Slot curSlot = mcqueenGetTheSlot();
+		if (curSlot != null && SlotLocking.getInstance().isSlotLocked(curSlot)) {
+			SlotLocking.getInstance().setRealSlot(curSlot);
+			mcqueenSetTheSlot(null);
+		} else if (curSlot == null) {
 			SlotLocking.getInstance().setRealSlot(null);
 		}
 	}
@@ -185,11 +220,12 @@ public abstract class MixinGuiContainer extends GuiScreen {
 
 	@Redirect(method = "drawScreen", at = @At(value = "INVOKE", target = TARGET_GETSTACK))
 	public ItemStack drawScreen_getStack(Slot slot) {
-		if (theSlot != null && theSlot == slot && theSlot.getStack() != null) {
+		Slot curSlot = mcqueenGetTheSlot();
+		if (curSlot != null && curSlot == slot && curSlot.getStack() != null) {
 			ItemStack newStack = EnchantingSolvers.overrideStack(
-				theSlot.inventory,
-				theSlot.getSlotIndex(),
-				theSlot.getStack()
+				curSlot.inventory,
+				curSlot.getSlotIndex(),
+				curSlot.getStack()
 			);
 			if (newStack != null) {
 				return newStack;

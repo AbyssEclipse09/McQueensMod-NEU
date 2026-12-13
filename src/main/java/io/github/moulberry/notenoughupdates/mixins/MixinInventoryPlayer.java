@@ -21,11 +21,9 @@ package io.github.moulberry.notenoughupdates.mixins;
 
 import io.github.moulberry.notenoughupdates.events.ReplaceItemEvent;
 import io.github.moulberry.notenoughupdates.miscfeatures.SlotLocking;
-import io.github.moulberry.notenoughupdates.miscgui.InventoryStorageSelector;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -33,34 +31,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(InventoryPlayer.class)
 public class MixinInventoryPlayer {
-	@Inject(method = "changeCurrentItem", at = @At("RETURN"))
-	public void changeCurrentItemReturn(int direction, CallbackInfo ci) {
-		InventoryPlayer $this = (InventoryPlayer) (Object) this;
-
-		$this.currentItem = InventoryStorageSelector.getInstance().onScroll(direction, $this.currentItem);
-	}
 
 	@Inject(method = "changeCurrentItem", at = @At("HEAD"))
 	public void changeCurrentItemHead(int direction, CallbackInfo ci) {
 		InventoryPlayer $this = (InventoryPlayer) (Object) this;
-
 		SlotLocking.getInstance().changedSlot($this.currentItem);
 	}
 
-	@Shadow public ItemStack[] mainInventory;
-	@Shadow public ItemStack[] armorInventory;
-
 	@Inject(method = "getStackInSlot", at = @At("HEAD"), cancellable = true)
 	public void on(int index, CallbackInfoReturnable<ItemStack> cir) {
-		ItemStack itemStack =
-			index < mainInventory.length
-				? this.mainInventory[index]
-				: this.armorInventory[index - mainInventory.length];
-		ReplaceItemEvent replaceItemEventInventory = new ReplaceItemEvent(
-			itemStack,
-			((InventoryPlayer) (Object) this),
-			index
-		);
+		InventoryPlayer $this = (InventoryPlayer) (Object) this;
+		if (index < 0 || index >= $this.mainInventory.length + $this.armorInventory.length) return;
+		ItemStack itemStack = index < $this.mainInventory.length
+			? $this.mainInventory[index]
+			: $this.armorInventory[index - $this.mainInventory.length];
+		ReplaceItemEvent replaceItemEventInventory = new ReplaceItemEvent(itemStack, $this, index);
 		replaceItemEventInventory.post();
 		if (replaceItemEventInventory.getReplacement() != replaceItemEventInventory.getOriginal()) {
 			cir.setReturnValue(replaceItemEventInventory.getReplacement());

@@ -25,7 +25,6 @@ import io.github.moulberry.notenoughupdates.util.Utils;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -42,9 +41,6 @@ public class MixinItemStack {
 			return;
 		}
 	}
-
-	@Shadow
-	private NBTTagCompound stackTagCompound;
 
 	@Inject(method = "getDisplayName", at = @At("HEAD"), cancellable = true)
 	public void getDisplayName(CallbackInfoReturnable<String> returnable) {

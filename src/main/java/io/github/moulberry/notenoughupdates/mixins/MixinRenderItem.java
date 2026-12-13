@@ -43,7 +43,6 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import org.lwjgl.opengl.GL11;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -144,15 +143,35 @@ public abstract class MixinRenderItem {
 		return item.getColorFromItemStack(stack, renderPass);
 	}
 
-	@Inject(method = "renderEffect", at = @At("HEAD"), cancellable = true)
-	public void renderEffect(IBakedModel model, CallbackInfo ci) {
-		if (ItemCustomizeManager.renderEffectHook(customEnchGlint, (color) -> renderModel(model, color))) {
-			ci.cancel();
+	private static java.lang.reflect.Method mcqueenRenderModelMethod = null;
+	private static boolean mcqueenRenderModelSearched = false;
+
+	private void mcqueenInvokeRenderModel(IBakedModel model, int color) {
+		try {
+			if (!mcqueenRenderModelSearched) {
+				mcqueenRenderModelSearched = true;
+				for (java.lang.reflect.Method m : RenderItem.class.getDeclaredMethods()) {
+					Class<?>[] p = m.getParameterTypes();
+					if (p.length == 2 && p[0] == IBakedModel.class && p[1] == int.class) {
+						m.setAccessible(true);
+						mcqueenRenderModelMethod = m;
+						break;
+					}
+				}
+			}
+			if (mcqueenRenderModelMethod != null) {
+				mcqueenRenderModelMethod.invoke(this, model, Integer.valueOf(color));
+			}
+		} catch (Exception ignored) {
 		}
 	}
 
-	@Shadow
-	abstract void renderModel(IBakedModel model, int color);
+	@Inject(method = "renderEffect", at = @At("HEAD"), cancellable = true)
+	public void renderEffect(IBakedModel model, CallbackInfo ci) {
+		if (ItemCustomizeManager.renderEffectHook(customEnchGlint, (color) -> mcqueenInvokeRenderModel(model, color))) {
+			ci.cancel();
+		}
+	}
 
 	@Inject(method = "renderItemIntoGUI", at = @At("HEAD"))
 	public void renderItemHead(ItemStack stack, int x, int y, CallbackInfo ci) {
