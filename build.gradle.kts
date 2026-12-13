@@ -197,7 +197,7 @@ tasks.named("jar", Jar::class) {
 }
 
 tasks.withType(Jar::class) {
-	archiveBaseName.set("NotEnoughUpdates")
+	archiveBaseName.set("McQueensMod-NEU")
 	manifest.attributes.run {
 		this["Main-Class"] = "NotSkyblockAddonsInstallerFrame"
 		this["TweakClass"] = "io.github.moulberry.notenoughupdates.loader.NEUDelegatingTweaker"
@@ -247,8 +247,8 @@ tasks.shadowJar {
 	archiveClassifier.set("dep-dev")
 	configurations = listOf(shadowImplementation, shadowApi, shadowOnly)
 	destinationDirectory.set(badJars)
-	archiveBaseName.set("NotEnoughUpdates")
-	exclude("**/module-info.class", "LICENSE.txt")
+	archiveBaseName.set("McQueensMod-NEU")
+	exclude("**/module-info.class", "LICENSE.txt", "assets/notenoughupdates/panoramas/**", "assets/notenoughupdates/capes/**", "assets/notenoughupdates/repo.zip")
 	dependencies {
 		exclude {
 			it.moduleGroup.startsWith("org.apache.") || it.moduleName in
@@ -271,7 +271,26 @@ tasks.assemble.get().dependsOn(remapJar)
 
 tasks.processResources {
 	from(tasks["generateBuildFlags"])
-	from(includeBackupRepo)
+	// Mobile Lite Optimization: Skip bundling ~16MB backup repo.zip (NEU downloads & caches it once in config/notenoughupdates/repo/)
+	// and exclude ~13.5MB of unused assets (capes, profile viewer panoramas, dungeon map, storage gui, sounds, wiki css)
+	exclude(
+		"assets/notenoughupdates/panoramas/**",
+		"assets/notenoughupdates/capes/**",
+		"assets/notenoughupdates/sounds/**",
+		"assets/notenoughupdates/maps/**",
+		"assets/notenoughupdates/dwarven_data/**",
+		"assets/notenoughupdates/dungeon_map/**",
+		"assets/notenoughupdates/storage_gui/**",
+		"assets/notenoughupdates/supersecretassets/**",
+		"assets/notenoughupdates/profile_viewer/**",
+		"assets/notenoughupdates/calendar/**",
+		"assets/notenoughupdates/petdisplay/**",
+		"assets/notenoughupdates/auc_search/**",
+		"assets/notenoughupdates/price_graph_gui/**",
+		"assets/notenoughupdates/official-wiki.css",
+		"assets/notenoughupdates/custom_trade.png",
+		"assets/notenoughupdates/repo.zip"
+	)
 	filesMatching(listOf("mcmod.info", "fabric.mod.json", "META-INF/mods.toml")) {
 		expand(
 			"version" to project.version, "mcversion" to "1.8.9"
