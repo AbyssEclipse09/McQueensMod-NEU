@@ -42,7 +42,7 @@ public class McQueenRenderer {
 	private McQueenRoutesConfig rCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenRoutes; }
 	private McQueenHudConfig hudCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenHud; }
 
-	// Full-Block Gemstone Panes inside Crystal Hollows
+	// Full-Block Gemstone Panes inside Crystal Hollows (GL4ES-safe: avoids black block-breaking texture corruption)
 	@SubscribeEvent
 	public void onDrawBlockHighlight(DrawBlockHighlightEvent event) {
 		McQueenHollowsConfig c = hCfg();
@@ -63,8 +63,13 @@ public class McQueenRenderer {
 		double camY = event.player.lastTickPosY + (event.player.posY - event.player.lastTickPosY) * event.partialTicks;
 		double camZ = event.player.lastTickPosZ + (event.player.posZ - event.player.lastTickPosZ) * event.partialTicks;
 
-		drawBoxOutline(pos.getX() - camX, pos.getY() - camY, pos.getZ() - camZ, 1.0, 0.25F, 0.95F, 1.0F, 0.92F, 2.2F, true);
-		drawFilledBox(pos.getX() - camX, pos.getY() - camY, pos.getZ() - camZ, 1.0, 0.25F, 0.95F, 1.0F, 0.14F, true);
+		// Expand by 0.002 like vanilla selection box and draw outline only so block-breaking cracks never turn black
+		drawBoxOutline(
+			(pos.getX() - 0.002) - camX,
+			(pos.getY() - 0.002) - camY,
+			(pos.getZ() - 0.002) - camZ,
+			1.004, 0.25F, 0.95F, 1.0F, 0.90F, 2.0F, true
+		);
 	}
 
 	@SubscribeEvent
@@ -373,7 +378,6 @@ public class McQueenRenderer {
 		GlStateManager.depthMask(true);
 		GlStateManager.enableDepth();
 		GlStateManager.enableTexture2D();
-		GlStateManager.enableLighting();
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		GlStateManager.popMatrix();
@@ -470,7 +474,6 @@ public class McQueenRenderer {
 
 		GlStateManager.depthMask(true);
 		GlStateManager.enableDepth();
-		GlStateManager.enableLighting();
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		GlStateManager.popMatrix();
@@ -516,7 +519,6 @@ public class McQueenRenderer {
 		GlStateManager.enableDepth();
 		GlStateManager.enableCull();
 		GlStateManager.enableTexture2D();
-		GlStateManager.enableLighting();
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		GlStateManager.popMatrix();
@@ -549,7 +551,6 @@ public class McQueenRenderer {
 		GlStateManager.enableDepth();
 		GlStateManager.enableCull();
 		GlStateManager.enableTexture2D();
-		GlStateManager.enableLighting();
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		GlStateManager.popMatrix();
@@ -579,7 +580,6 @@ public class McQueenRenderer {
 		GlStateManager.depthMask(true);
 		GlStateManager.enableDepth();
 		GlStateManager.enableTexture2D();
-		GlStateManager.enableLighting();
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		GlStateManager.popMatrix();
@@ -605,7 +605,6 @@ public class McQueenRenderer {
 		GlStateManager.depthMask(true);
 		GlStateManager.enableDepth();
 		GlStateManager.enableTexture2D();
-		GlStateManager.enableLighting();
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		GlStateManager.popMatrix();

@@ -78,7 +78,7 @@ public class McQueenCrystalTracker {
 
 	private static final Pattern TREASURE_DIST_PATTERN = Pattern.compile("treasure:\\s*([0-9]+(?:\\.[0-9]+)?)m", Pattern.CASE_INSENSITIVE);
 	private static final Pattern COORDS_PATTERN = Pattern.compile("(-?\\d{2,4})[,\\s]+(\\d{1,3})[,\\s]+(-?\\d{2,4})");
-	private static final Pattern LOBBY_ID_PATTERN = Pattern.compile("\\b(m\\d+[a-z]{1,3}|mini\\d+[a-z]{1,3})\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern LOBBY_ID_PATTERN = Pattern.compile("\\b(m\\d+[a-z]{1,3}|mini\\d+[a-z]{1,3}|ch-\\d+)\\b", Pattern.CASE_INSENSITIVE);
 
 	private final List<Waypoint> waypoints = new ArrayList<Waypoint>();
 
@@ -111,6 +111,7 @@ public class McQueenCrystalTracker {
 	private final List<BlockPos> highlightedChests = new ArrayList<BlockPos>();
 	private final Set<BlockPos> announcedChests = new HashSet<BlockPos>();
 	private final Set<String> announcedAlerts = new HashSet<String>();
+	private long lastWormAlertMs = 0L;
 	private String activeAlertText = "";
 	private long alertExpireMs = 0L;
 
@@ -151,6 +152,12 @@ public class McQueenCrystalTracker {
 	public boolean isInPrecursorRemnants() {
 		String z = currentZone.toLowerCase(Locale.US);
 		return z.contains("precursor") || z.contains("lost precursor");
+	}
+
+	private boolean isInMagmaFields(Minecraft mc) {
+		String z = currentZone.toLowerCase(Locale.US);
+		if (z.contains("magma") || z.contains("khazad")) return true;
+		return mc != null && mc.thePlayer != null && mc.thePlayer.posY <= 64.0;
 	}
 
 	public List<String> getMissingAutomatonNames() {
@@ -203,6 +210,10 @@ public class McQueenCrystalTracker {
 	private boolean isWaypointCrystalFinished(String name) {
 		if (name == null) return false;
 		String n = name.toLowerCase(Locale.US);
+		// Ambiguous "Divan / Bal" stays visible until BOTH Jade and Topaz are done
+		if (n.contains("divan") && n.contains("bal")) {
+			return isCrystalDone(jade) && isCrystalDone(topaz);
+		}
 		if (n.contains("divan") && isCrystalDone(jade)) return true;
 		if ((n.contains("precursor") || n.contains("robot")) && isCrystalDone(sapphire)) return true;
 		if ((n.contains("bal") || n.contains("khazad")) && isCrystalDone(topaz)) return true;
@@ -222,6 +233,7 @@ public class McQueenCrystalTracker {
 		announcedAlerts.clear();
 		hasFirstRay = false;
 		kingsScentExpireMs = 0L;
+		lastWormAlertMs = 0L;
 		inCrystalHollows = false;
 		currentZone = "";
 		lobbyId = "";
@@ -270,6 +282,13 @@ public class McQueenCrystalTracker {
 				}
 			}
 			if (sameName || veryClose) {
+				// Never downgrade an already-confirmed Divan or Bal waypoint back to "Divan / Bal"
+				if (veryClose && "Divan / Bal".equalsIgnoreCase(name)) {
+					String exLow = wp.name.toLowerCase(Locale.US);
+					if (exLow.equals("mines of divan") || exLow.equals("khazad-dum (bal)")) {
+						name = wp.name;
+					}
+				}
 				wp.name = name;
 				wp.x = x;
 				wp.y = y;
@@ -333,8 +352,8 @@ public class McQueenCrystalTracker {
 		if (mc.thePlayer == null) return;
 		ItemStack held = mc.thePlayer.getHeldItem();
 		if (held == null || held.getItem() != Items.compass) return;
-		String clean = stripClean(held.getDisplayName());
-		if (clean.contains("wishing compass")) {
+		// Works even if Wishing Compass was custom-renamed via /mq cust
+		if (inCrystalHollows || stripClean(held.getDisplayName()).contains("wishing")) {
 			if (getCooldownSecondsLeft() <= 0.1) {
 				lastCompassUseMs = System.currentTimeMillis();
 			}
@@ -351,13 +370,13 @@ public class McQueenCrystalTracker {
 			sendChat(EnumChatFormatting.GRAY + "[Debug " + source + "] SpawnPacket: " + sx + ", " + sy + ", " + sz);
 		}
 
-		// Ignore world origin / nucleus default spam
+		// Ignore world origin / default spam
 		if (sx == 0 && sy == 0 && sz == 0) return;
 
-		// Check if holding Wishing Compass or recently used it
+		// Accept if holding a compass (even renamed) or used Wishing Compass within the last 4 seconds
 		ItemStack held = mc.thePlayer.getHeldItem();
-		boolean holdingCompass = held != null && held.getItem() == Items.compass && stripClean(held.getDisplayName()).contains("wishing");
-		if (!holdingCompass && (System.currentTimeMillis() - lastCompassUseMs > 3500L)) {
+		boolean holdingCompass = held != null && held.getItem() == Items.compass;
+		if (!holdingCompass && (System.currentTimeMillis() - lastCompassUseMs > 4000L)) {
 			return;
 		}
 		lastCompassUseMs = System.currentTimeMillis();
@@ -365,6 +384,7 @@ public class McQueenCrystalTracker {
 		if (c.twoClickMode) {
 			handleTwoClickRay(mc, sx, sz);
 		} else {
+			// Immediately add visible waypoint straight from the Wishing Compass packet (no visit required!)
 			String guessedName = guessStructureName(sx, sy, sz);
 			addOrUpdateWaypoint(guessedName, sx, sy, sz, true);
 		}
@@ -408,14 +428,47 @@ public class McQueenCrystalTracker {
 	}
 
 	private String guessStructureName(int x, int y, int z) {
-		if (y <= 64) return "Khazad-dum (Bal)";
-		if (x >= 460 && x <= 565 && z >= 460 && z <= 565) return "Crystal Nucleus";
+		Minecraft mc = Minecraft.getMinecraft();
+
+		// 1. Crystal Nucleus center box
+		if (x >= 460 && x <= 565 && z >= 460 && z <= 565 && y >= 64) {
+			return "Crystal Nucleus";
+		}
+
+		// 2. Mithril Deposits quadrant (X >= 513, Z < 513) — handle Divan vs Bal overlap cleanly!
+		if (x >= 513 && z < 513) {
+			if (y <= 64) {
+				// Already collected Topaz -> cannot be Bal, must be Mines of Divan!
+				if (isCrystalDone(topaz) && !isCrystalDone(jade)) {
+					return "Mines of Divan";
+				}
+				// Already collected Jade -> must be Khazad-dum (Bal)!
+				if (isCrystalDone(jade) && !isCrystalDone(topaz)) {
+					return "Khazad-dum (Bal)";
+				}
+				// Standing inside Magma Fields -> Khazad-dum (Bal)
+				if (!isCrystalDone(topaz) && isInMagmaFields(mc)) {
+					return "Khazad-dum (Bal)";
+				}
+				// Neither Jade nor Topaz collected yet & Y <= 64 -> show "Divan / Bal" immediately, then update on visit!
+				if (!isCrystalDone(jade) && !isCrystalDone(topaz)) {
+					return "Divan / Bal";
+				}
+			}
+			return "Mines of Divan";
+		}
+
+		// 3. Magma Fields / Khazad-dum (Bal) in other quadrants (only when Topaz is still missing)
+		if (!isCrystalDone(topaz) && (isInMagmaFields(mc) || y <= 55)) {
+			return "Khazad-dum (Bal)";
+		}
+
+		// 4. Other Upper Crystal Hollows Biome Quadrants
 		if (x < 513 && z < 513) return "Jungle Temple";
-		if (x >= 513 && z < 513) return "Mines of Divan";
 		if (x < 513 && z >= 513) {
 			// Orange Area (Goblin Holdout):
 			// Stage 1 (No King's Scent yet) -> King Yolkar
-			// Stage 2 (Has King's Scent OR King Yolkar is already saved >20m away) -> Goblin Queen's Den
+			// Stage 2 (Has King's Scent OR King Yolkar already saved >20m away) -> Goblin Queen's Den
 			if (hasKingsScent()) {
 				return "Goblin Queen's Den";
 			}
@@ -423,8 +476,6 @@ public class McQueenCrystalTracker {
 			if (existingYolkar != null && distance3D(existingYolkar.x, existingYolkar.y, existingYolkar.z, x, y, z) > 20.0) {
 				return "Goblin Queen's Den";
 			}
-			// Also if player is standing right beside King Yolkar and compass points >25 blocks away, it is the Queen's Den
-			Minecraft mc = Minecraft.getMinecraft();
 			if (mc.thePlayer != null && isNearKingYolkarNpc(mc) && distance3D(mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ, x, y, z) > 25.0) {
 				return "Goblin Queen's Den";
 			}
@@ -471,6 +522,15 @@ public class McQueenCrystalTracker {
 				}
 			}
 			return;
+		}
+
+		// Detect crystal pickups directly from chat as instant backup to Tab parsing
+		if (clean.contains("crystal found") || clean.contains("you found the")) {
+			if (clean.contains("topaz")) topaz = CrystalStatus.NOT_PLACED;
+			else if (clean.contains("jade")) jade = CrystalStatus.NOT_PLACED;
+			else if (clean.contains("sapphire")) sapphire = CrystalStatus.NOT_PLACED;
+			else if (clean.contains("amethyst")) amethyst = CrystalStatus.NOT_PLACED;
+			else if (clean.contains("amber")) amber = CrystalStatus.NOT_PLACED;
 		}
 
 		// Detect King's Scent buff from King Yolkar (3 Goblin Eggs -> 20 min buff)
@@ -609,10 +669,11 @@ public class McQueenCrystalTracker {
 
 		tickCounter++;
 
-		// Every 15 ticks (~0.75s): Scoreboard + Tab + Inventory checklist
+		// Every 15 ticks (~0.75s): Scoreboard + Tab + Confirm Visited "Divan / Bal" Compass Waypoint + Inventory checklist
 		if (tickCounter % 15 == 0) {
 			updateScoreboardAndTab(mc);
 			if (inCrystalHollows) {
+				confirmVisitedCompassWaypoint(mc);
 				updateInventoryChecks(mc);
 				if (c.chestEspEnabled) scanNearbyChests(mc);
 				else highlightedChests.clear();
@@ -626,6 +687,41 @@ public class McQueenCrystalTracker {
 		// Every 35 ticks (~1.75s): Lightweight Fairy Grotto Magenta Glass Scan (mobile-safe radius)
 		if (tickCounter % 35 == 0 && inCrystalHollows && c.blockScanEnabled) {
 			scanFairyGrottoLight(mc);
+		}
+	}
+
+	/**
+	 * When you visit a structure whose compass waypoint was labeled "Divan / Bal" (or mislabeled Bal/Divan),
+	 * automatically updates that existing waypoint to the confirmed structure name without creating unwanted waypoints.
+	 */
+	private void confirmVisitedCompassWaypoint(Minecraft mc) {
+		if (mc.thePlayer == null || currentZone == null || currentZone.isEmpty() || waypoints.isEmpty()) return;
+		String z = currentZone.toLowerCase(Locale.US);
+
+		String confirmed = null;
+		if (z.contains("mines of divan")) confirmed = "Mines of Divan";
+		else if (z.contains("khazad")) confirmed = "Khazad-dum (Bal)";
+		if (confirmed == null) return;
+
+		double px = mc.thePlayer.posX;
+		double py = mc.thePlayer.posY;
+		double pz = mc.thePlayer.posZ;
+
+		for (int i = 0; i < waypoints.size(); i++) {
+			Waypoint wp = waypoints.get(i);
+			if (wp.name == null || wp.name.equalsIgnoreCase(confirmed)) continue;
+			String wLow = wp.name.toLowerCase(Locale.US);
+			boolean isDivanOrBal = wLow.contains("divan") || wLow.contains("bal") || wLow.contains("khazad");
+			if (!isDivanOrBal) continue;
+
+			double dist = distance3D(px, py, pz, wp.x, wp.y, wp.z);
+			if (dist <= 85.0) {
+				wp.name = confirmed;
+				wp.hidden = false;
+				sendChat(EnumChatFormatting.GREEN + "Confirmed beacon: " + EnumChatFormatting.AQUA + confirmed
+					+ EnumChatFormatting.GRAY + " (" + (int) Math.round(wp.x) + ", " + (int) Math.round(wp.y) + ", " + (int) Math.round(wp.z) + ")");
+				return;
+			}
 		}
 	}
 
@@ -690,8 +786,8 @@ public class McQueenCrystalTracker {
 	}
 
 	private CrystalStatus parseCrystalStatus(String clean) {
-		if (clean.contains("not found")) return CrystalStatus.NOT_FOUND;
-		if (clean.contains("not placed")) return CrystalStatus.NOT_PLACED;
+		if (clean.contains("not found") || clean.contains("missing")) return CrystalStatus.NOT_FOUND;
+		if (clean.contains("not placed") || clean.contains("found") || clean.contains("collected")) return CrystalStatus.NOT_PLACED;
 		if (clean.contains("placed")) return CrystalStatus.PLACED;
 		return CrystalStatus.UNKNOWN;
 	}
@@ -740,32 +836,43 @@ public class McQueenCrystalTracker {
 	private void scanRareMobs(Minecraft mc) {
 		List<Entity> entities = mc.theWorld.loadedEntityList;
 		if (entities == null) return;
+		long now = System.currentTimeMillis();
+
 		for (int i = 0; i < entities.size(); i++) {
 			Entity e = entities.get(i);
 			if (!(e instanceof EntityArmorStand)) continue;
-			String name = e.getCustomNameTag();
-			if (name == null || name.isEmpty()) continue;
-			String clean = stripClean(name);
+			String rawName = e.getCustomNameTag();
+			if (rawName == null || rawName.isEmpty()) continue;
+			String clean = stripClean(rawName);
 
-			// Lock in real King Yolkar NPC location automatically when standing nearby
-			if (clean.contains("king yolkar")) {
-				Waypoint existing = findWaypointByName("King Yolkar");
-				if (existing == null || distance3D(existing.x, existing.y, existing.z, e.posX, e.posY, e.posZ) > 8.0) {
-					addOrUpdateWaypoint("King Yolkar", Math.floor(e.posX), Math.floor(e.posY), Math.floor(e.posZ), false);
-				}
+			// Ignore player pets (e.g., "[Lv100] Player's Scatha") so pets never trigger fake alerts
+			if (clean.contains("'s ") || clean.contains("pet")) continue;
+
+			// Fixed-room rare bosses: save waypoint + alert
+			String staticBoss = null;
+			if (clean.contains("boss corleone")) staticBoss = "Boss Corleone";
+			else if (clean.contains("key guardian")) staticBoss = "Key Guardian";
+
+			if (staticBoss != null && !announcedAlerts.contains(staticBoss)) {
+				announcedAlerts.add(staticBoss);
+				triggerAlert(mc, EnumChatFormatting.RED + "" + EnumChatFormatting.BOLD + staticBoss + " NEARBY!");
+				addOrUpdateWaypoint(staticBoss, Math.floor(e.posX), Math.floor(e.posY), Math.floor(e.posZ), true);
 				continue;
 			}
 
-			String tag = null;
-			if (clean.contains("boss corleone")) tag = "Boss Corleone";
-			else if (clean.contains("key guardian")) tag = "Key Guardian";
-			else if (clean.contains("scatha")) tag = "Scatha!";
-			else if (clean.contains("worm") && clean.contains("lv")) tag = "Worm!";
-
-			if (tag != null && !announcedAlerts.contains(tag)) {
-				announcedAlerts.add(tag);
-				triggerAlert(mc, EnumChatFormatting.RED + "" + EnumChatFormatting.BOLD + tag + " NEARBY!");
-				addOrUpdateWaypoint(tag, Math.floor(e.posX), Math.floor(e.posY), Math.floor(e.posZ), true);
+			// Moving Worms / Scathas: NEVER save a permanent ghost waypoint!
+			// Only fire banner + chat alert when a real wild Worm/Scatha with a health bar spawns outside Crystal Nucleus.
+			boolean inNucleusBox = (e.posX >= 460.0 && e.posX <= 565.0 && e.posZ >= 460.0 && e.posZ <= 565.0);
+			boolean hasMobHealth = rawName.contains("/") || rawName.contains("\u2764");
+			if (!inNucleusBox && hasMobHealth && (now - lastWormAlertMs > 12000L)) {
+				if (clean.contains("scatha")) {
+					lastWormAlertMs = now;
+					triggerAlert(mc, EnumChatFormatting.RED + "" + EnumChatFormatting.BOLD + "SCATHA SPAWNED!");
+					sendChat(EnumChatFormatting.RED + "" + EnumChatFormatting.BOLD + "Scatha spawned nearby!");
+				} else if (clean.contains("worm") && clean.contains("lv")) {
+					lastWormAlertMs = now;
+					triggerAlert(mc, EnumChatFormatting.YELLOW + "" + EnumChatFormatting.BOLD + "WORM SPAWNED!");
+				}
 			}
 		}
 	}
@@ -834,4 +941,3 @@ public class McQueenCrystalTracker {
 		return Math.sqrt(dx * dx + dy * dy + dz * dz);
 	}
 }
-// McQueensMod v6.0
