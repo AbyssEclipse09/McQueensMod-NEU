@@ -1,0 +1,618 @@
+package io.github.moulberry.notenoughupdates.mcqueen;
+
+import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenRoutesConfig;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockStainedGlassPane;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.WorldRenderer;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.entity.Entity;
+import net.minecraft.util.BlockPos;
+import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.util.Vec3;
+import net.minecraftforge.client.event.DrawBlockHighlightEvent;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.client.event.RenderWorldLastEvent;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import org.lwjgl.opengl.GL11;
+
+import java.awt.Color;
+import java.util.List;
+import java.util.Locale;
+
+public class McQueenRenderer {
+
+	private final McQueenCrystalTracker tracker;
+	private final McQueenRoutes routes;
+
+	public McQueenRenderer(McQueenCrystalTracker tracker, McQueenRoutes routes) {
+		this.tracker = tracker;
+		this.routes = routes;
+	}
+
+	private McQueenHollowsConfig hCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenHollows; }
+	private McQueenRoutesConfig rCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenRoutes; }
+	private McQueenHudConfig hudCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenHud; }
+
+	// Full-Block Gemstone Panes inside Crystal Hollows
+	@SubscribeEvent
+	public void onDrawBlockHighlight(DrawBlockHighlightEvent event) {
+		McQueenHollowsConfig c = hCfg();
+		if (c == null || !c.enabled || !c.fullBlockGemstonePanes) return;
+		if (!tracker.isInCrystalHollows()) return;
+		if (event.target == null || event.target.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) return;
+
+		Minecraft mc = Minecraft.getMinecraft();
+		if (mc.theWorld == null || event.player == null) return;
+		BlockPos pos = event.target.getBlockPos();
+		if (pos == null) return;
+
+		Block block = mc.theWorld.getBlockState(pos).getBlock();
+		if (!(block instanceof BlockStainedGlassPane)) return;
+
+		event.setCanceled(true);
+		double camX = event.player.lastTickPosX + (event.player.posX - event.player.lastTickPosX) * event.partialTicks;
+		double camY = event.player.lastTickPosY + (event.player.posY - event.player.lastTickPosY) * event.partialTicks;
+		double camZ = event.player.lastTickPosZ + (event.player.posZ - event.player.lastTickPosZ) * event.partialTicks;
+
+		drawBoxOutline(pos.getX() - camX, pos.getY() - camY, pos.getZ() - camZ, 1.0, 0.25F, 0.95F, 1.0F, 0.92F, 2.2F, true);
+		drawFilledBox(pos.getX() - camX, pos.getY() - camY, pos.getZ() - camZ, 1.0, 0.25F, 0.95F, 1.0F, 0.14F, true);
+	}
+
+	@SubscribeEvent
+	public void onRenderWorldLast(RenderWorldLastEvent event) {
+		McQueenHollowsConfig c = hCfg();
+		if (c == null || !c.enabled) return;
+
+		Minecraft mc = Minecraft.getMinecraft();
+		if (mc.theWorld == null || mc.thePlayer == null) return;
+		Entity view = mc.getRenderViewEntity();
+		if (view == null) return;
+
+		float pt = event.partialTicks;
+		double camX = view.lastTickPosX + (view.posX - view.lastTickPosX) * pt;
+		double camY = view.lastTickPosY + (view.posY - view.lastTickPosY) * pt;
+		double camZ = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * pt;
+
+		// 1. Structure & Wishing Compass Waypoints
+		List<McQueenCrystalTracker.Waypoint> active = tracker.getActiveWaypoints();
+		McQueenCrystalTracker.Waypoint tracerTarget = null;
+		double bestTracerDist = Double.MAX_VALUE;
+
+		for (int i = 0; i < active.size(); i++) {
+			McQueenCrystalTracker.Waypoint wp = active.get(i);
+			double wx = wp.x + 0.5, wy = wp.y + 0.5, wz = wp.z + 0.5;
+			double dist = McQueenCrystalTracker.distance3D(camX, camY, camZ, wx, wy, wz);
+			float[] rgb = getWaypointColor(c, wp.name);
+
+			if (!(c.hideNearEnabled && dist < 8.0)) {
+				float radius = c.slimBeam ? 0.14F : 0.28F;
+				drawBeam(wx - camX, 0.0 - camY, wz - camZ, 256.0, radius, rgb[0], rgb[1], rgb[2], 0.34F);
+				drawBoxOutline(wp.x - camX, wp.y - camY, wp.z - camZ, 1.0, rgb[0], rgb[1], rgb[2], 0.85F, 2.0F, false);
+			}
+
+			if (!(c.hideNearEnabled && dist < 4.0)) {
+				String line2 = c.showCoords
+					? ((int) Math.round(wp.x) + ", " + (int) Math.round(wp.y) + ", " + (int) Math.round(wp.z) + " (" + (int) Math.round(dist) + "m)")
+					: ((int) Math.round(dist) + "m");
+				drawCleanFloatingLabel(mc, wp.name, line2, wx - camX, (wp.y + 2.2) - camY, wz - camZ, dist, rgbToInt(rgb[0], rgb[1], rgb[2]));
+			}
+
+			if (c.tracerEnabled && dist > 6.0) {
+				double score = "Crystal Nucleus".equalsIgnoreCase(wp.name) ? (dist + 10000.0) : dist;
+				if (score < bestTracerDist) {
+					bestTracerDist = score;
+					tracerTarget = wp;
+				}
+			}
+		}
+
+		if (c.tracerEnabled && tracerTarget != null) {
+			float[] rgb = getWaypointColor(c, tracerTarget.name);
+			Vec3 look = view.getLook(pt);
+			drawSingleLine(look.xCoord * 1.5, view.getEyeHeight() + look.yCoord * 1.5, look.zCoord * 1.5,
+				(tracerTarget.x + 0.5) - camX, (tracerTarget.y + 1.0) - camY, (tracerTarget.z + 0.5) - camZ,
+				rgb[0], rgb[1], rgb[2], 0.72F, 1.6F);
+		}
+
+		// 2. Metal Detector Solved Treasure
+		BlockPos treasure = tracker.getSolvedTreasurePos();
+		if (treasure != null) {
+			double tx = treasure.getX() + 0.5, ty = treasure.getY() + 0.5, tz = treasure.getZ() + 0.5;
+			double dist = McQueenCrystalTracker.distance3D(camX, camY, camZ, tx, ty, tz);
+			drawBeam(tx - camX, treasure.getY() - camY, tz - camZ, 24.0, 0.12F, 1.0F, 0.85F, 0.1F, 0.42F);
+			drawFilledBox(treasure.getX() - camX, treasure.getY() - camY, treasure.getZ() - camZ, 1.0, 1.0F, 0.85F, 0.1F, 0.25F, false);
+			drawBoxOutline(treasure.getX() - camX, treasure.getY() - camY, treasure.getZ() - camZ, 1.0, 1.0F, 0.92F, 0.2F, 0.95F, 2.5F, false);
+			drawCleanFloatingLabel(mc, "Treasure!", (int) Math.round(dist) + "m", tx - camX, (treasure.getY() + 1.6) - camY, tz - camZ, dist, 0xFFFFD700);
+		}
+
+		// 3. Powder Treasure Chest ESP
+		List<BlockPos> chests = tracker.getHighlightedChests();
+		for (int i = 0; i < chests.size(); i++) {
+			BlockPos cp = chests.get(i);
+			double dist = McQueenCrystalTracker.distance3D(camX, camY, camZ, cp.getX() + 0.5, cp.getY() + 0.5, cp.getZ() + 0.5);
+			drawFilledBox(cp.getX() - camX, cp.getY() - camY, cp.getZ() - camZ, 1.0, 1.0F, 0.72F, 0.1F, 0.20F, false);
+			drawBoxOutline(cp.getX() - camX, cp.getY() - camY, cp.getZ() - camZ, 1.0, 1.0F, 0.82F, 0.15F, 0.95F, 2.2F, false);
+			if (dist <= 24.0) {
+				drawCleanFloatingLabel(mc, "Chest", (int) Math.round(dist) + "m", (cp.getX() + 0.5) - camX, (cp.getY() + 1.3) - camY, (cp.getZ() + 0.5) - camZ, dist, 0xFFFFB700);
+			}
+		}
+
+		// 4. Live Route Recording Trail
+		if (routes.isRecording()) {
+			renderRecordingPath(mc, routes.getRecordingRoute(), camX, camY, camZ);
+		}
+
+		// 5. Active Loaded Route
+		McQueenRoutesConfig rc = rCfg();
+		if (rc != null && rc.routesRenderEnabled) {
+			McQueenRoutes.SavedRoute activeRoute = routes.getActiveRoute();
+			if (activeRoute != null && !activeRoute.nodes.isEmpty()) {
+				boolean allow = (activeRoute.scope == McQueenRoutes.RouteScope.SKYBLOCK) || tracker.isInCrystalHollows();
+				if (allow) {
+					renderLoadedRoute(mc, c, rc, activeRoute, routes.getActiveNodeIndex(), routes.isActiveReversed(), camX, camY, camZ);
+				}
+			}
+		}
+	}
+
+	@SubscribeEvent
+	public void onRenderHud(RenderGameOverlayEvent.Text event) {
+		McQueenHollowsConfig hc = hCfg();
+		McQueenHudConfig hud = hudCfg();
+		if (hc == null || hud == null || !hc.enabled) return;
+
+		Minecraft mc = Minecraft.getMinecraft();
+		if (mc.thePlayer == null || mc.gameSettings.showDebugInfo) return;
+		FontRenderer fr = mc.fontRendererObj;
+		if (fr == null) return;
+
+		boolean inCH = tracker.isInCrystalHollows();
+		int routeHudX = hud.hudX;
+		int routeHudY = hud.hudY;
+
+		if (inCH) {
+			if (hud.timerHudEnabled) {
+				double left = tracker.getCooldownSecondsLeft();
+				String txt = (left > 0.05)
+					? (EnumChatFormatting.AQUA + "Compass: " + (left <= 5.0 ? EnumChatFormatting.YELLOW : EnumChatFormatting.RED) + String.format(Locale.US, "%.1fs", left))
+					: (EnumChatFormatting.AQUA + "Compass: " + EnumChatFormatting.GREEN + "Ready!");
+				fr.drawStringWithShadow(txt, hud.hudX, hud.hudY, 0xFFFFFF);
+			}
+
+			int cx = hud.checklistX;
+			int cy = hud.checklistY;
+
+			if (hud.lobbyDayEnabled) {
+				int day = tracker.getLobbyDay();
+				EnumChatFormatting dc = day < 10 ? EnumChatFormatting.GREEN : (day <= 16 ? EnumChatFormatting.YELLOW : EnumChatFormatting.RED);
+				String lob = tracker.getLobbyId();
+				String lobTag = (lob != null && !lob.isEmpty()) ? (EnumChatFormatting.GRAY + "[" + lob + "] ") : "";
+				fr.drawStringWithShadow(lobTag + EnumChatFormatting.WHITE + "Day " + dc + day, cx, cy, 0xFFFFFF);
+				cy += 10;
+			}
+
+			if (hud.checklistHudEnabled) {
+				int done = countDoneCrystals();
+				String line = EnumChatFormatting.GOLD + "Crystals (" + done + "/5): "
+					+ colorCrystal("Jade", tracker.getJade()) + " "
+					+ colorCrystal("Sapp", tracker.getSapphire()) + " "
+					+ colorCrystal("Topz", tracker.getTopaz()) + " "
+					+ colorCrystal("Amet", tracker.getAmethyst()) + " "
+					+ colorCrystal("Ambr", tracker.getAmber());
+				fr.drawStringWithShadow(line, cx, cy, 0xFFFFFF);
+				cy += 10;
+
+				if (tracker.isInPrecursorRemnants()) {
+					List<String> miss = tracker.getMissingAutomatonNames();
+					if (miss.isEmpty()) {
+						fr.drawStringWithShadow(EnumChatFormatting.GREEN + "Automaton: 6/6 Ready!", cx, cy, 0xFFFFFF);
+					} else {
+						StringBuilder sb = new StringBuilder();
+						for (int i = 0; i < miss.size(); i++) {
+							if (i > 0) sb.append(", ");
+							sb.append(shortPart(miss.get(i)));
+						}
+						fr.drawStringWithShadow(EnumChatFormatting.AQUA + "Need (" + (6 - miss.size()) + "/6): " + EnumChatFormatting.RED + sb.toString(), cx, cy, 0xFFFFFF);
+					}
+					cy += 10;
+				}
+
+				if (tracker.getCurrentZone().toLowerCase(Locale.US).contains("jungle")
+					&& !tracker.isCrystalDone(tracker.getAmethyst())) {
+					int k = tracker.getJungleKeyCount();
+					fr.drawStringWithShadow(EnumChatFormatting.DARK_GREEN + "Jungle Keys: " + (k > 0 ? EnumChatFormatting.GREEN : EnumChatFormatting.RED) + k, cx, cy, 0xFFFFFF);
+					cy += 10;
+				}
+			}
+
+			routeHudX = cx;
+			routeHudY = cy + 2;
+		}
+
+		// Live Route Recording / Active Route Status (Works anywhere in SkyBlock)
+		if (routes.isRecording()) {
+			McQueenRoutes.SavedRoute rec = routes.getRecordingRoute();
+			String st = routes.isPaused() ? (EnumChatFormatting.YELLOW + "PAUSED") : (EnumChatFormatting.RED + "REC");
+			String sc = (rec.scope == McQueenRoutes.RouteScope.CRYSTAL_HOLLOWS) ? (EnumChatFormatting.LIGHT_PURPLE + "[CH]") : (EnumChatFormatting.GREEN + "[SB]");
+			fr.drawStringWithShadow(st + " " + sc + " " + EnumChatFormatting.AQUA + rec.name + EnumChatFormatting.GRAY + " (" + rec.nodes.size() + " pts)", routeHudX, routeHudY, 0xFFFFFF);
+			routeHudY += 10;
+		}
+
+		McQueenRoutesConfig rc = rCfg();
+		if (rc != null && rc.routesRenderEnabled && routes.getActiveRoute() != null) {
+			McQueenRoutes.SavedRoute act = routes.getActiveRoute();
+			boolean allow = (act.scope == McQueenRoutes.RouteScope.SKYBLOCK) || inCH;
+			if (allow && !act.nodes.isEmpty()) {
+				int idx = routes.getActiveNodeIndex();
+				String sc = (act.scope == McQueenRoutes.RouteScope.CRYSTAL_HOLLOWS) ? (EnumChatFormatting.LIGHT_PURPLE + "[CH]") : (EnumChatFormatting.GREEN + "[SB]");
+				String dir = routes.isActiveReversed() ? (EnumChatFormatting.YELLOW + " <") : "";
+				fr.drawStringWithShadow(EnumChatFormatting.GOLD + "Route " + sc + " " + EnumChatFormatting.AQUA + act.name
+					+ EnumChatFormatting.GRAY + " (" + (idx + 1) + "/" + act.nodes.size() + ")" + dir, routeHudX, routeHudY, 0xFFFFFF);
+			}
+		}
+
+		// Rare Mob / Fairy Grotto Alert Banner
+		if (inCH) {
+			String alert = tracker.getActiveAlertText();
+			if (alert != null && !alert.isEmpty()) {
+				ScaledResolution sr = event.resolution;
+				float scale = 1.6F;
+				GlStateManager.pushMatrix();
+				GlStateManager.scale(scale, scale, 1.0F);
+				int w = fr.getStringWidth(alert);
+				fr.drawStringWithShadow(alert, (sr.getScaledWidth() / (2.0F * scale)) - (w / 2.0F), (sr.getScaledHeight() * 0.22F) / scale, 0xFFFFFF);
+				GlStateManager.popMatrix();
+			}
+		}
+	}
+
+	private void renderRecordingPath(Minecraft mc, McQueenRoutes.SavedRoute rec, double camX, double camY, double camZ) {
+		if (rec == null || rec.nodes.isEmpty()) return;
+		drawPathLineBatch(rec.nodes, false, camX, camY, camZ, 1.0F, 0.30F, 0.22F, 0.85F, 2.2F, true, mc.thePlayer.posX, mc.thePlayer.posY + 0.4, mc.thePlayer.posZ);
+		int stopNum = 0;
+		for (int i = 0; i < rec.nodes.size(); i++) {
+			McQueenRoutes.PathNode n = rec.nodes.get(i);
+			if (n.stopPoint) {
+				stopNum++;
+				double dist = McQueenCrystalTracker.distance3D(camX, camY, camZ, n.x, n.y, n.z);
+				if (dist <= 90.0) {
+					drawBoxOutline((n.x - 0.35) - camX, n.y - camY, (n.z - 0.35) - camZ, 0.7, 1.0F, 0.45F, 0.15F, 0.90F, 2.0F, false);
+					if (dist <= 45.0) {
+						drawCleanFloatingLabel(mc, "REC #" + stopNum, (int) Math.round(dist) + "m", n.x - camX, (n.y + 1.4) - camY, n.z - camZ, dist, 0xFFFF6644);
+					}
+				}
+			}
+		}
+	}
+
+	private void renderLoadedRoute(Minecraft mc, McQueenHollowsConfig hc, McQueenRoutesConfig rc, McQueenRoutes.SavedRoute route, int activeIdx, boolean reversed, double camX, double camY, double camZ) {
+		List<McQueenRoutes.PathNode> nodes = route.nodes;
+		int size = nodes.size();
+		if (size == 0) return;
+
+		int nextIdx = activeIdx;
+		if (size > 1) {
+			nextIdx = reversed
+				? ((activeIdx > 0) ? (activeIdx - 1) : (route.loop ? size - 1 : 0))
+				: ((activeIdx + 1 < size) ? (activeIdx + 1) : (route.loop ? 0 : size - 1));
+		}
+
+		if (rc.routeShowLines && size > 1) {
+			boolean isCh = (route.scope == McQueenRoutes.RouteScope.CRYSTAL_HOLLOWS);
+			drawPathLineBatch(nodes, route.loop, camX, camY, camZ, isCh ? 0.85F : 0.20F, isCh ? 0.40F : 0.92F, isCh ? 1.00F : 0.82F, 0.72F, 2.0F, false, 0, 0, 0);
+		}
+
+		for (int i = 0; i < size; i++) {
+			McQueenRoutes.PathNode n = nodes.get(i);
+			boolean isCur = (i == activeIdx);
+			boolean isNxt = (i == nextIdx && size > 1 && nextIdx != activeIdx);
+			if (!isCur && !isNxt && !n.stopPoint) continue;
+
+			double dist = McQueenCrystalTracker.distance3D(camX, camY, camZ, n.x, n.y, n.z);
+			if (!isCur && !isNxt && dist > 60.0) continue;
+
+			if (isCur) {
+				drawBoxOutline((n.x - 0.5) - camX, n.y - camY, (n.z - 0.5) - camZ, 1.0, 0.15F, 1.0F, 0.45F, 0.95F, 2.5F, false);
+				if (!(hc.hideNearEnabled && dist < 5.0)) {
+					drawBeam(n.x - camX, n.y - camY, n.z - camZ, 18.0, 0.10F, 0.15F, 1.0F, 0.45F, 0.30F);
+				}
+				drawCleanFloatingLabel(mc, route.name + " #" + (i + 1), (int) Math.round(dist) + "m", n.x - camX, (n.y + 1.6) - camY, n.z - camZ, dist, 0xFF33FF77);
+			} else if (isNxt) {
+				drawBoxOutline((n.x - 0.4) - camX, n.y - camY, (n.z - 0.4) - camZ, 0.8, 1.0F, 0.85F, 0.15F, 0.82F, 1.8F, false);
+				if (dist <= 75.0) {
+					drawCleanFloatingLabel(mc, "Next #" + (i + 1), (int) Math.round(dist) + "m", n.x - camX, (n.y + 1.4) - camY, n.z - camZ, dist, 0xFFFFD833);
+				}
+			} else {
+				drawBoxOutline((n.x - 0.35) - camX, n.y - camY, (n.z - 0.35) - camZ, 0.7, 0.30F, 0.85F, 1.0F, 0.65F, 1.4F, false);
+			}
+		}
+	}
+
+	private void drawPathLineBatch(
+		List<McQueenRoutes.PathNode> nodes, boolean closeLoop,
+		double camX, double camY, double camZ,
+		float r, float g, float b, float a, float width,
+		boolean linkToPlayer, double px, double py, double pz
+	) {
+		GlStateManager.pushMatrix();
+		GlStateManager.disableTexture2D();
+		GlStateManager.disableLighting();
+		GlStateManager.disableDepth();
+		GlStateManager.depthMask(false);
+		GlStateManager.enableBlend();
+		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+		GL11.glLineWidth(width);
+
+		Tessellator tess = Tessellator.getInstance();
+		WorldRenderer wr = tess.getWorldRenderer();
+		wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+		for (int i = 0; i < nodes.size() - 1; i++) {
+			McQueenRoutes.PathNode n1 = nodes.get(i), n2 = nodes.get(i + 1);
+			addLine(wr, n1.x - camX, (n1.y + 0.4) - camY, n1.z - camZ, n2.x - camX, (n2.y + 0.4) - camY, n2.z - camZ, r, g, b, a);
+		}
+		if (closeLoop && nodes.size() > 2) {
+			McQueenRoutes.PathNode last = nodes.get(nodes.size() - 1), first = nodes.get(0);
+			addLine(wr, last.x - camX, (last.y + 0.4) - camY, last.z - camZ, first.x - camX, (first.y + 0.4) - camY, first.z - camZ, r, g, b, a * 0.65F);
+		}
+		if (linkToPlayer) {
+			McQueenRoutes.PathNode last = nodes.get(nodes.size() - 1);
+			addLine(wr, last.x - camX, (last.y + 0.4) - camY, last.z - camZ, px - camX, py - camY, pz - camZ, 1.0F, 0.80F, 0.20F, 0.90F);
+		}
+		tess.draw();
+
+		GL11.glLineWidth(1.0F);
+		GlStateManager.depthMask(true);
+		GlStateManager.enableDepth();
+		GlStateManager.enableTexture2D();
+		GlStateManager.enableLighting();
+		GlStateManager.disableBlend();
+		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+		GlStateManager.popMatrix();
+	}
+
+	private float[] getWaypointColor(McQueenHollowsConfig c, String name) {
+		if (c.autoColorByStructure && name != null) {
+			String n = name.toLowerCase(Locale.US);
+			if (n.contains("divan")) return new float[]{1.0F, 0.82F, 0.12F};
+			if (n.contains("bal") || n.contains("khazad")) return new float[]{1.0F, 0.25F, 0.18F};
+			if (n.contains("grotto") || n.contains("fairy")) return new float[]{1.0F, 0.38F, 0.88F};
+			if (n.contains("jungle") || n.contains("odawa") || n.contains("guardian")) return new float[]{0.22F, 0.95F, 0.38F};
+			if (n.contains("precursor")) return new float[]{0.15F, 0.88F, 1.0F};
+			if (n.contains("goblin") || n.contains("yolkar")) return new float[]{0.75F, 0.35F, 1.0F};
+			if (n.contains("corleone")) return new float[]{1.0F, 0.55F, 0.12F};
+			if (n.contains("nucleus")) return new float[]{0.95F, 0.95F, 1.0F};
+		}
+		switch (c.beamColorIndex) {
+			case 1: return new float[]{0.22F, 0.95F, 0.38F};
+			case 2: return new float[]{1.0F, 0.82F, 0.12F};
+			case 3: return new float[]{1.0F, 0.25F, 0.22F};
+			case 4: return new float[]{0.75F, 0.35F, 1.0F};
+			case 5: return new float[]{1.0F, 0.42F, 0.85F};
+			case 6: return new float[]{0.95F, 0.95F, 1.0F};
+			case 7: {
+				int col = Color.HSBtoRGB((System.currentTimeMillis() % 4000L) / 4000.0F, 0.85F, 1.0F);
+				return new float[]{((col >> 16) & 255) / 255.0F, ((col >> 8) & 255) / 255.0F, (col & 255) / 255.0F};
+			}
+			default: return new float[]{0.15F, 0.90F, 1.0F};
+		}
+	}
+
+	private int countDoneCrystals() {
+		int n = 0;
+		if (tracker.isCrystalDone(tracker.getJade())) n++;
+		if (tracker.isCrystalDone(tracker.getSapphire())) n++;
+		if (tracker.isCrystalDone(tracker.getTopaz())) n++;
+		if (tracker.isCrystalDone(tracker.getAmethyst())) n++;
+		if (tracker.isCrystalDone(tracker.getAmber())) n++;
+		return n;
+	}
+
+	private static String colorCrystal(String shortName, McQueenCrystalTracker.CrystalStatus s) {
+		if (s == McQueenCrystalTracker.CrystalStatus.PLACED) return EnumChatFormatting.GREEN + shortName;
+		if (s == McQueenCrystalTracker.CrystalStatus.NOT_PLACED) return EnumChatFormatting.YELLOW + shortName;
+		if (s == McQueenCrystalTracker.CrystalStatus.NOT_FOUND) return EnumChatFormatting.RED + shortName;
+		return EnumChatFormatting.GRAY + shortName;
+	}
+
+	private static String shortPart(String full) {
+		if (full.contains("Switch")) return "Switch";
+		if (full.contains("Transmitter")) return "Transmitter";
+		if (full.contains("FTX")) return "FTX";
+		if (full.contains("Reflector")) return "Reflector";
+		if (full.contains("Motor")) return "Motor";
+		if (full.contains("Heart")) return "Heart";
+		return full;
+	}
+
+	private static int rgbToInt(float r, float g, float b) {
+		return (0xFF << 24) | (((int) (r * 255) & 255) << 16) | (((int) (g * 255) & 255) << 8) | ((int) (b * 255) & 255);
+	}
+
+	private void drawCleanFloatingLabel(Minecraft mc, String line1, String line2, double x, double y, double z, double dist, int nameColor) {
+		FontRenderer fr = mc.fontRendererObj;
+		if (fr == null) return;
+		double renderDist = dist;
+		if (dist > 60.0) {
+			double ratio = 60.0 / dist;
+			x *= ratio; y *= ratio; z *= ratio;
+			renderDist = 60.0;
+		}
+		float scale = (float) (Math.max(renderDist, 6.0) * 0.0026 + 0.014);
+
+		GlStateManager.pushMatrix();
+		GlStateManager.translate(x, y, z);
+		GL11.glNormal3f(0.0F, 1.0F, 0.0F);
+		GlStateManager.rotate(-mc.getRenderManager().playerViewY, 0.0F, 1.0F, 0.0F);
+		float pitchMult = (mc.gameSettings.thirdPersonView == 2) ? -1.0F : 1.0F;
+		GlStateManager.rotate(mc.getRenderManager().playerViewX * pitchMult, 1.0F, 0.0F, 0.0F);
+		GlStateManager.scale(-scale, -scale, scale);
+
+		GlStateManager.disableLighting();
+		GlStateManager.disableDepth();
+		GlStateManager.depthMask(false);
+		GlStateManager.enableBlend();
+		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+		GlStateManager.enableTexture2D();
+
+		fr.drawStringWithShadow(line1, -fr.getStringWidth(line1) / 2.0F, -10.0F, nameColor);
+		if (line2 != null && !line2.isEmpty()) {
+			fr.drawStringWithShadow(line2, -fr.getStringWidth(line2) / 2.0F, 0.0F, 0xFFEFEFEF);
+		}
+
+		GlStateManager.depthMask(true);
+		GlStateManager.enableDepth();
+		GlStateManager.enableLighting();
+		GlStateManager.disableBlend();
+		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+		GlStateManager.popMatrix();
+	}
+
+	private void drawBeam(double x, double y, double z, double height, float radius, float r, float g, float b, float a) {
+		GlStateManager.pushMatrix();
+		GlStateManager.disableTexture2D();
+		GlStateManager.disableLighting();
+		GlStateManager.disableCull();
+		GlStateManager.disableDepth();
+		GlStateManager.depthMask(false);
+		GlStateManager.enableBlend();
+		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+
+		Tessellator tess = Tessellator.getInstance();
+		WorldRenderer wr = tess.getWorldRenderer();
+		double minX = x - radius, maxX = x + radius, minZ = z - radius, maxZ = z + radius, maxY = y + height;
+
+		wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+		wr.pos(minX, y, minZ).color(r, g, b, a).endVertex();
+		wr.pos(maxX, y, minZ).color(r, g, b, a).endVertex();
+		wr.pos(maxX, maxY, minZ).color(r, g, b, a).endVertex();
+		wr.pos(minX, maxY, minZ).color(r, g, b, a).endVertex();
+
+		wr.pos(maxX, y, maxZ).color(r, g, b, a).endVertex();
+		wr.pos(minX, y, maxZ).color(r, g, b, a).endVertex();
+		wr.pos(minX, maxY, maxZ).color(r, g, b, a).endVertex();
+		wr.pos(maxX, maxY, maxZ).color(r, g, b, a).endVertex();
+
+		wr.pos(minX, y, maxZ).color(r, g, b, a).endVertex();
+		wr.pos(minX, y, minZ).color(r, g, b, a).endVertex();
+		wr.pos(minX, maxY, minZ).color(r, g, b, a).endVertex();
+		wr.pos(minX, maxY, maxZ).color(r, g, b, a).endVertex();
+
+		wr.pos(maxX, y, minZ).color(r, g, b, a).endVertex();
+		wr.pos(maxX, y, maxZ).color(r, g, b, a).endVertex();
+		wr.pos(maxX, maxY, maxZ).color(r, g, b, a).endVertex();
+		wr.pos(maxX, maxY, minZ).color(r, g, b, a).endVertex();
+		tess.draw();
+
+		GlStateManager.depthMask(true);
+		GlStateManager.enableDepth();
+		GlStateManager.enableCull();
+		GlStateManager.enableTexture2D();
+		GlStateManager.enableLighting();
+		GlStateManager.disableBlend();
+		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+		GlStateManager.popMatrix();
+	}
+
+	private void drawFilledBox(double x, double y, double z, double size, float r, float g, float b, float a, boolean useDepth) {
+		GlStateManager.pushMatrix();
+		GlStateManager.disableTexture2D();
+		GlStateManager.disableLighting();
+		GlStateManager.disableCull();
+		if (!useDepth) GlStateManager.disableDepth();
+		GlStateManager.depthMask(false);
+		GlStateManager.enableBlend();
+		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+
+		Tessellator tess = Tessellator.getInstance();
+		WorldRenderer wr = tess.getWorldRenderer();
+		double x2 = x + size, y2 = y + size, z2 = z + size;
+
+		wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+		wr.pos(x, y, z).color(r, g, b, a).endVertex(); wr.pos(x2, y, z).color(r, g, b, a).endVertex(); wr.pos(x2, y, z2).color(r, g, b, a).endVertex(); wr.pos(x, y, z2).color(r, g, b, a).endVertex();
+		wr.pos(x, y2, z2).color(r, g, b, a).endVertex(); wr.pos(x2, y2, z2).color(r, g, b, a).endVertex(); wr.pos(x2, y2, z).color(r, g, b, a).endVertex(); wr.pos(x, y2, z).color(r, g, b, a).endVertex();
+		wr.pos(x, y, z).color(r, g, b, a).endVertex(); wr.pos(x, y2, z).color(r, g, b, a).endVertex(); wr.pos(x2, y2, z).color(r, g, b, a).endVertex(); wr.pos(x2, y, z).color(r, g, b, a).endVertex();
+		wr.pos(x2, y, z2).color(r, g, b, a).endVertex(); wr.pos(x2, y2, z2).color(r, g, b, a).endVertex(); wr.pos(x, y2, z2).color(r, g, b, a).endVertex(); wr.pos(x, y, z2).color(r, g, b, a).endVertex();
+		wr.pos(x, y, z2).color(r, g, b, a).endVertex(); wr.pos(x, y2, z2).color(r, g, b, a).endVertex(); wr.pos(x, y2, z).color(r, g, b, a).endVertex(); wr.pos(x, y, z).color(r, g, b, a).endVertex();
+		wr.pos(x2, y, z).color(r, g, b, a).endVertex(); wr.pos(x2, y2, z).color(r, g, b, a).endVertex(); wr.pos(x2, y2, z2).color(r, g, b, a).endVertex(); wr.pos(x2, y, z2).color(r, g, b, a).endVertex();
+		tess.draw();
+
+		GlStateManager.depthMask(true);
+		GlStateManager.enableDepth();
+		GlStateManager.enableCull();
+		GlStateManager.enableTexture2D();
+		GlStateManager.enableLighting();
+		GlStateManager.disableBlend();
+		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+		GlStateManager.popMatrix();
+	}
+
+	private void drawBoxOutline(double x, double y, double z, double size, float r, float g, float b, float a, float width, boolean useDepth) {
+		GlStateManager.pushMatrix();
+		GlStateManager.disableTexture2D();
+		GlStateManager.disableLighting();
+		if (!useDepth) GlStateManager.disableDepth();
+		GlStateManager.depthMask(false);
+		GlStateManager.enableBlend();
+		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+		GL11.glLineWidth(width);
+
+		Tessellator tess = Tessellator.getInstance();
+		WorldRenderer wr = tess.getWorldRenderer();
+		double x2 = x + size, y2 = y + size, z2 = z + size;
+
+		wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+		addLine(wr, x, y, z, x2, y, z, r, g, b, a); addLine(wr, x2, y, z, x2, y, z2, r, g, b, a); addLine(wr, x2, y, z2, x, y, z2, r, g, b, a); addLine(wr, x, y, z2, x, y, z, r, g, b, a);
+		addLine(wr, x, y2, z, x2, y2, z, r, g, b, a); addLine(wr, x2, y2, z, x2, y2, z2, r, g, b, a); addLine(wr, x2, y2, z2, x, y2, z2, r, g, b, a); addLine(wr, x, y2, z2, x, y2, z, r, g, b, a);
+		addLine(wr, x, y, z, x, y2, z, r, g, b, a); addLine(wr, x2, y, z, x2, y2, z, r, g, b, a); addLine(wr, x2, y, z2, x2, y2, z2, r, g, b, a); addLine(wr, x, y, z2, x, y2, z2, r, g, b, a);
+		tess.draw();
+
+		GL11.glLineWidth(1.0F);
+		GlStateManager.depthMask(true);
+		GlStateManager.enableDepth();
+		GlStateManager.enableTexture2D();
+		GlStateManager.enableLighting();
+		GlStateManager.disableBlend();
+		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+		GlStateManager.popMatrix();
+	}
+
+	private void drawSingleLine(double x1, double y1, double z1, double x2, double y2, double z2, float r, float g, float b, float a, float width) {
+		GlStateManager.pushMatrix();
+		GlStateManager.disableTexture2D();
+		GlStateManager.disableLighting();
+		GlStateManager.disableDepth();
+		GlStateManager.depthMask(false);
+		GlStateManager.enableBlend();
+		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+		GL11.glLineWidth(width);
+
+		Tessellator tess = Tessellator.getInstance();
+		WorldRenderer wr = tess.getWorldRenderer();
+		wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+		addLine(wr, x1, y1, z1, x2, y2, z2, r, g, b, a);
+		tess.draw();
+
+		GL11.glLineWidth(1.0F);
+		GlStateManager.depthMask(true);
+		GlStateManager.enableDepth();
+		GlStateManager.enableTexture2D();
+		GlStateManager.enableLighting();
+		GlStateManager.disableBlend();
+		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+		GlStateManager.popMatrix();
+	}
+
+	private static void addLine(WorldRenderer wr, double x1, double y1, double z1, double x2, double y2, double z2, float r, float g, float b, float a) {
+		wr.pos(x1, y1, z1).color(r, g, b, a).endVertex();
+		wr.pos(x2, y2, z2).color(r, g, b, a).endVertex();
+	}
+}
