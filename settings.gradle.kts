@@ -44,4 +44,4 @@ pluginManagement {
 }
 
 include("annotations")
-rootProject.name = "NotEnoughUpdates"
+rootProject.name = "McQueensMod"
