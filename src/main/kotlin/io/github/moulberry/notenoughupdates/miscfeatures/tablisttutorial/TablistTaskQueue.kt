@@ -19,32 +19,11 @@
 
 package io.github.moulberry.notenoughupdates.miscfeatures.tablisttutorial
 
-import io.github.moulberry.notenoughupdates.util.NotificationHandler
-import io.github.moulberry.notenoughupdates.util.SBInfo
-
 object TablistTaskQueue {
     private val queue = mutableListOf<TablistTutorial.TabListWidget>()
 
-    private val blacklistedLocations = setOf("dungeon", "kuudra")
-
     fun addToQueue(task: TablistTutorial.TabListWidget, showNotification: Boolean) {
-        if (showNotification && !queueContainsElements() && !blacklistedLocations.contains(SBInfo.getInstance().mode)) {
-            NotificationHandler.displayNotification(
-                listOf(
-                    "§l§4Widget missing",
-                    "§cOne or more tab list widgets, which are required for NEU to function properly, are missing",
-                    "§cOpen the Tablist Widgets settings using",
-                    "§b/tab",
-                    "§cto get some assistance in fixing this problem."
-                ),
-                false
-            )
-        }
-        if (task !in queue) {
-            // see todo in MiningOverlay.java:377
-//            Utils.addChatMessage("Adding $task")
-            queue.add(task)
-        }
+        // Disabled for Fakepixel: prevents the red "Widget missing / Open /tab" popup
     }
 
     fun removeFromQueue(task: TablistTutorial.TabListWidget) {
@@ -52,14 +31,11 @@ object TablistTaskQueue {
     }
 
     fun queueContainsElements(): Boolean {
-        return queue.isNotEmpty()
+        return false
     }
 
     fun getNextQueueItem(): TablistTutorial.TabListWidget? {
-        return if (!queueContainsElements()) {
-            null
-        } else {
-            queue.removeLast()
-        }
+        return null
     }
 }
+// McQueensMod v6.0
