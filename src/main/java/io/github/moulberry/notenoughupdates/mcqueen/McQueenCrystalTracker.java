@@ -97,8 +97,9 @@ public class McQueenCrystalTracker {
 	private final List<String> missingAutomatonParts = new ArrayList<String>();
 	private int jungleKeyCount = 0;
 
-	// Wishing Compass Cooldown & 2-Click Triangulation
+	// Wishing Compass Cooldown, King's Scent & 2-Click Triangulation
 	private long lastCompassUseMs = 0L;
+	private long kingsScentExpireMs = 0L;
 	private boolean hasFirstRay = false;
 	private double ray1X, ray1Z, ray1DirX, ray1DirZ;
 
@@ -206,7 +207,7 @@ public class McQueenCrystalTracker {
 		if ((n.contains("precursor") || n.contains("robot")) && isCrystalDone(sapphire)) return true;
 		if ((n.contains("bal") || n.contains("khazad")) && isCrystalDone(topaz)) return true;
 		if ((n.contains("jungle") || n.contains("temple")) && isCrystalDone(amethyst)) return true;
-		if ((n.contains("goblin") || n.contains("queen")) && isCrystalDone(amber)) return true;
+		if ((n.contains("goblin") || n.contains("queen") || n.contains("yolkar")) && isCrystalDone(amber)) return true;
 		return false;
 	}
 
@@ -220,6 +221,7 @@ public class McQueenCrystalTracker {
 		announcedChests.clear();
 		announcedAlerts.clear();
 		hasFirstRay = false;
+		kingsScentExpireMs = 0L;
 		inCrystalHollows = false;
 		currentZone = "";
 		lobbyId = "";
@@ -240,10 +242,34 @@ public class McQueenCrystalTracker {
 		}
 	}
 
+	private boolean hasKingsScent() {
+		return System.currentTimeMillis() < kingsScentExpireMs;
+	}
+
+	private Waypoint findWaypointByName(String exactName) {
+		for (int i = 0; i < waypoints.size(); i++) {
+			Waypoint wp = waypoints.get(i);
+			if (wp.name != null && wp.name.equalsIgnoreCase(exactName)) {
+				return wp;
+			}
+		}
+		return null;
+	}
+
 	public void addOrUpdateWaypoint(String name, double x, double y, double z, boolean announce) {
 		for (int i = 0; i < waypoints.size(); i++) {
 			Waypoint wp = waypoints.get(i);
-			if (wp.name.equalsIgnoreCase(name) || distance3D(wp.x, wp.y, wp.z, x, y, z) < 16.0) {
+			boolean sameName = wp.name.equalsIgnoreCase(name);
+			boolean veryClose = distance3D(wp.x, wp.y, wp.z, x, y, z) < 16.0;
+			// Never let King Yolkar and Goblin Queen's Den overwrite each other
+			if (veryClose && !sameName) {
+				String a = wp.name.toLowerCase(Locale.US);
+				String b = name.toLowerCase(Locale.US);
+				if ((a.contains("yolkar") && b.contains("queen")) || (a.contains("queen") && b.contains("yolkar"))) {
+					continue;
+				}
+			}
+			if (sameName || veryClose) {
 				wp.name = name;
 				wp.x = x;
 				wp.y = y;
@@ -386,8 +412,41 @@ public class McQueenCrystalTracker {
 		if (x >= 460 && x <= 565 && z >= 460 && z <= 565) return "Crystal Nucleus";
 		if (x < 513 && z < 513) return "Jungle Temple";
 		if (x >= 513 && z < 513) return "Mines of Divan";
-		if (x < 513 && z >= 513) return "Goblin Queen's Den";
+		if (x < 513 && z >= 513) {
+			// Orange Area (Goblin Holdout):
+			// Stage 1 (No King's Scent yet) -> King Yolkar
+			// Stage 2 (Has King's Scent OR King Yolkar is already saved >20m away) -> Goblin Queen's Den
+			if (hasKingsScent()) {
+				return "Goblin Queen's Den";
+			}
+			Waypoint existingYolkar = findWaypointByName("King Yolkar");
+			if (existingYolkar != null && distance3D(existingYolkar.x, existingYolkar.y, existingYolkar.z, x, y, z) > 20.0) {
+				return "Goblin Queen's Den";
+			}
+			// Also if player is standing right beside King Yolkar and compass points >25 blocks away, it is the Queen's Den
+			Minecraft mc = Minecraft.getMinecraft();
+			if (mc.thePlayer != null && isNearKingYolkarNpc(mc) && distance3D(mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ, x, y, z) > 25.0) {
+				return "Goblin Queen's Den";
+			}
+			return "King Yolkar";
+		}
 		return "Precursor City";
+	}
+
+	private boolean isNearKingYolkarNpc(Minecraft mc) {
+		if (mc.theWorld == null || mc.thePlayer == null || mc.theWorld.loadedEntityList == null) return false;
+		List<Entity> list = mc.theWorld.loadedEntityList;
+		for (int i = 0; i < list.size(); i++) {
+			Entity e = list.get(i);
+			if (!(e instanceof EntityArmorStand)) continue;
+			String n = e.getCustomNameTag();
+			if (n != null && stripClean(n).contains("king yolkar")) {
+				if (distance3D(mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ, e.posX, e.posY, e.posZ) < 20.0) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	// --- Chat Coords & Metal Detector Actionbar ---
@@ -412,6 +471,17 @@ public class McQueenCrystalTracker {
 				}
 			}
 			return;
+		}
+
+		// Detect King's Scent buff from King Yolkar (3 Goblin Eggs -> 20 min buff)
+		if (clean.contains("king's scent") || clean.contains("kings scent")) {
+			if (clean.contains("expired") || clean.contains("wore off") || clean.contains("ended")) {
+				kingsScentExpireMs = 0L;
+			} else {
+				kingsScentExpireMs = System.currentTimeMillis() + (20L * 60L * 1000L);
+			}
+		} else if (clean.contains("king yolkar") && (clean.contains("egg") || clean.contains("smell") || clean.contains("scent") || clean.contains("queen"))) {
+			kingsScentExpireMs = System.currentTimeMillis() + (20L * 60L * 1000L);
 		}
 
 		// Reset Metal Detector when treasure is found
@@ -608,6 +678,9 @@ public class McQueenCrystalTracker {
 			if (clean.contains("area: crystal hollows")) {
 				inCrystalHollows = true;
 			}
+			if (clean.contains("king's scent") || clean.contains("kings scent")) {
+				kingsScentExpireMs = System.currentTimeMillis() + (20L * 60L * 1000L);
+			}
 			if (clean.startsWith("jade:")) jade = parseCrystalStatus(clean);
 			else if (clean.startsWith("sapphire:")) sapphire = parseCrystalStatus(clean);
 			else if (clean.startsWith("topaz:")) topaz = parseCrystalStatus(clean);
@@ -673,6 +746,15 @@ public class McQueenCrystalTracker {
 			String name = e.getCustomNameTag();
 			if (name == null || name.isEmpty()) continue;
 			String clean = stripClean(name);
+
+			// Lock in real King Yolkar NPC location automatically when standing nearby
+			if (clean.contains("king yolkar")) {
+				Waypoint existing = findWaypointByName("King Yolkar");
+				if (existing == null || distance3D(existing.x, existing.y, existing.z, e.posX, e.posY, e.posZ) > 8.0) {
+					addOrUpdateWaypoint("King Yolkar", Math.floor(e.posX), Math.floor(e.posY), Math.floor(e.posZ), false);
+				}
+				continue;
+			}
 
 			String tag = null;
 			if (clean.contains("boss corleone")) tag = "Boss Corleone";
@@ -752,3 +834,4 @@ public class McQueenCrystalTracker {
 		return Math.sqrt(dx * dx + dy * dy + dz * dz);
 	}
 }
+// McQueensMod v6.0
