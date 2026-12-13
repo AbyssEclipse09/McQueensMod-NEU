@@ -200,7 +200,7 @@ tasks.named("jar", Jar::class) {
 }
 
 tasks.withType(Jar::class) {
-	archiveBaseName.set("McQueensMod-NEU")
+	archiveBaseName.set("McQueensMod")
 	manifest.attributes.run {
 		this["Main-Class"] = "NotSkyblockAddonsInstallerFrame"
 		this["TweakClass"] = "io.github.moulberry.notenoughupdates.loader.NEUDelegatingTweaker"
@@ -213,6 +213,7 @@ tasks.withType(Jar::class) {
 }
 
 val remapJar by tasks.named<net.fabricmc.loom.task.RemapJarTask>("remapJar") {
+	archiveBaseName.set("McQueensMod")
 	archiveClassifier.set("")
 	from(tasks.shadowJar)
 	input.set(tasks.shadowJar.get().archiveFile)
@@ -250,8 +251,8 @@ tasks.shadowJar {
 	archiveClassifier.set("dep-dev")
 	configurations = listOf(shadowImplementation, shadowApi, shadowOnly)
 	destinationDirectory.set(badJars)
-	archiveBaseName.set("McQueensMod-NEU")
-	exclude("**/module-info.class", "LICENSE.txt", "assets/notenoughupdates/panoramas/**", "assets/notenoughupdates/capes/**", "assets/notenoughupdates/repo.zip")
+	archiveBaseName.set("McQueensMod")
+	exclude("**/module-info.class", "LICENSE.txt", "assets/notenoughupdates/panoramas/**", "assets/notenoughupdates/capes/**", "assets/notenoughupdates/sounds/**", "assets/notenoughupdates/sounds.json", "assets/notenoughupdates/repo.zip")
 	dependencies {
 		exclude {
 			it.moduleGroup.startsWith("org.apache.") || it.moduleName in
@@ -274,24 +275,32 @@ tasks.assemble.get().dependsOn(remapJar)
 
 tasks.processResources {
 	from(tasks["generateBuildFlags"])
-	// Mobile Lite Optimization: Skip bundling ~16MB backup repo.zip (NEU downloads & caches it once in config/notenoughupdates/repo/)
-	// and exclude ~13.5MB of unused assets (capes, profile viewer panoramas, dungeon map, storage gui, sounds, wiki css)
+	// Lightweight optimization: skip ~16 MB backup repo.zip & ~13.8 MB unused assets + silence missing sound warnings
 	exclude(
 		"assets/notenoughupdates/panoramas/**",
 		"assets/notenoughupdates/capes/**",
 		"assets/notenoughupdates/sounds/**",
+		"assets/notenoughupdates/sounds.json",
 		"assets/notenoughupdates/maps/**",
 		"assets/notenoughupdates/dwarven_data/**",
 		"assets/notenoughupdates/dungeon_map/**",
+		"assets/notenoughupdates/dungeon_win/**",
 		"assets/notenoughupdates/storage_gui/**",
 		"assets/notenoughupdates/supersecretassets/**",
 		"assets/notenoughupdates/profile_viewer/**",
 		"assets/notenoughupdates/calendar/**",
 		"assets/notenoughupdates/petdisplay/**",
+		"assets/notenoughupdates/armordisplay/**",
 		"assets/notenoughupdates/auc_search/**",
 		"assets/notenoughupdates/price_graph_gui/**",
+		"assets/notenoughupdates/dynamic_54/**",
 		"assets/notenoughupdates/official-wiki.css",
 		"assets/notenoughupdates/custom_trade.png",
+		"assets/notenoughupdates/custom_enchant_gui.png",
+		"assets/notenoughupdates/accessory_bag_overlay_v2.png",
+		"assets/notenoughupdates/pv_*.png",
+		"assets/notenoughupdates/auction_*.png",
+		"assets/notenoughupdates/dungeon_*.png",
 		"assets/notenoughupdates/repo.zip"
 	)
 	filesMatching(listOf("mcmod.info", "fabric.mod.json", "META-INF/mods.toml")) {
