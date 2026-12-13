@@ -49,7 +49,7 @@ public class MixinItemStack {
 	@Inject(method = "getDisplayName", at = @At("HEAD"), cancellable = true)
 	public void getDisplayName(CallbackInfoReturnable<String> returnable) {
 		try {
-			if (stackTagCompound == null || !stackTagCompound.hasKey("ExtraAttributes", 10)) {
+			if (ItemCustomizeManager.isCustomizationMapEmpty()) {
 				return;
 			}
 
