@@ -547,8 +547,8 @@ public class NotEnoughUpdates {
 			ScoreObjective sidebarObjective = scoreboard.getObjectiveInDisplaySlot(1);
 			if (sidebarObjective != null) {
 				String objectiveName = sidebarObjective.getDisplayName()
-					.replaceAll("(?i)\u00A7.", "")
-					.replaceAll("[^\x20-\x7E]", "")
+					.replaceAll("(?i)\\u00A7.", "")
+					.replaceAll("[^\\x20-\\x7E]", "")
 					.trim()
 					.toUpperCase(Locale.ROOT);
 				for (String skyblock : SKYBLOCK_IN_ALL_LANGUAGES) {
