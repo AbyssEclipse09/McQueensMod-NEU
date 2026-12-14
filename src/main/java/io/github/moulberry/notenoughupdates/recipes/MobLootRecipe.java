@@ -31,6 +31,7 @@ import io.github.moulberry.notenoughupdates.profileviewer.Panorama;
 import io.github.moulberry.notenoughupdates.util.ItemUtils;
 import io.github.moulberry.notenoughupdates.util.JsonUtils;
 import io.github.moulberry.notenoughupdates.util.Utils;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
@@ -253,19 +254,16 @@ public class MobLootRecipe implements NeuRecipe {
 
 	@Override
 	public void drawExtraBackground(GuiItemRecipe gui, int mouseX, int mouseY) {
-		if (panos == null) {
-			panos = Panorama.getPanoramasForLocation(panoName, "day");
-		}
-		Panorama.drawPanorama(
-			((System.nanoTime() / 20000000000F) % 1) * 360,
-			gui.guiLeft + PANORAMA_POS_X,
-			gui.guiTop + PANORAMA_POS_Y,
-			PANORAMA_WIDTH,
-			PANORAMA_HEIGHT,
-			0F,
-			0F,
-			panos
-		);
+		// Lightweight matte-dark preview box (avoids missing 6 MB panorama textures & saves mobile GPU)
+		int left = gui.guiLeft + PANORAMA_POS_X;
+		int top = gui.guiTop + PANORAMA_POS_Y;
+		int right = left + PANORAMA_WIDTH;
+		int bottom = top + PANORAMA_HEIGHT;
+		Gui.drawRect(left, top, right, bottom, 0xFF181A20);
+		Gui.drawRect(left, top, right, top + 1, 0xFF3A3F4B);
+		Gui.drawRect(left, bottom - 1, right, bottom, 0xFF3A3F4B);
+		Gui.drawRect(left, top, left + 1, bottom, 0xFF3A3F4B);
+		Gui.drawRect(right - 1, top, right, bottom, 0xFF3A3F4B);
 		if (getRenderEntity() != null)
 			EntityViewer.renderEntity(entityLivingBase, gui.guiLeft + MOB_POS_X, gui.guiTop + MOB_POS_Y, mouseX, mouseY);
 	}
