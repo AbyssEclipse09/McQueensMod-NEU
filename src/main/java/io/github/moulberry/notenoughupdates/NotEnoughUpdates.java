@@ -494,7 +494,9 @@ public class NotEnoughUpdates {
 		config.enchantingSolvers.enableHexGUI = false;
 		config.enchantingSolvers.enableEnchantingSolvers = false;
 		config.tradeMenu.enableCustomTrade = false;
-		config.accessoryBag.enableOverlay = false;
+		config.accessoryBag.enableOverlay = true;
+		config.customArmour.enableArmourHud = false;
+		config.petOverlay.petInvDisplay = false;
 		config.calendar.showEventTimerInInventory = false;
 		config.calendar.eventNotifications = false;
 		config.dungeons.enableDungeonWin = false;
