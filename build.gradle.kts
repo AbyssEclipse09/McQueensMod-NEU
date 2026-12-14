@@ -297,7 +297,6 @@ tasks.processResources {
 		"assets/notenoughupdates/official-wiki.css",
 		"assets/notenoughupdates/custom_trade.png",
 		"assets/notenoughupdates/custom_enchant_gui.png",
-		"assets/notenoughupdates/accessory_bag_overlay_v2.png",
 		"assets/notenoughupdates/pv_*.png",
 		"assets/notenoughupdates/auction_*.png",
 		"assets/notenoughupdates/dungeon_*.png",
