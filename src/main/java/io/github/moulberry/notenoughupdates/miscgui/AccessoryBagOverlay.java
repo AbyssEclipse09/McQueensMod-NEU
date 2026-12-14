@@ -222,6 +222,7 @@ public class AccessoryBagOverlay {
 
 	public static void resetCache() {
 		accessoryStacks = new HashSet<>();
+		slotAccessoryMap = new HashMap<>();
 		pagesVisited = new HashSet<>();
 		talismanCountRarity = null;
 		totalStats = null;
@@ -230,6 +231,7 @@ public class AccessoryBagOverlay {
 	}
 
 	private static Set<ItemStack> accessoryStacks = new HashSet<>();
+	private static Map<String, ItemStack> slotAccessoryMap = new HashMap<>();
 	private static Set<Integer> pagesVisited = new HashSet<>();
 
 	public static void renderVisitOverlay(int x, int y) {
@@ -431,6 +433,7 @@ public class AccessoryBagOverlay {
 			for (ItemStack stack : accessoryStacks) {
 				String internalname =
 					NotEnoughUpdates.INSTANCE.manager.createItemResolutionQuery().withItemStack(stack).resolveInternalName();
+				if (internalname == null || internalname.isEmpty()) continue;
 				missingInternal.remove(internalname);
 
 				for (Map.Entry<String, JsonElement> talisman_upgrade_element : talisman_upgrades.entrySet()) {
@@ -556,8 +559,10 @@ public class AccessoryBagOverlay {
 			double cost1 = getItemPrice(o1);
 			double cost2 = getItemPrice(o2);
 			if (accountMP) {
-				cost1 /= cost1 != -1 ? getMagicalPowerForItem(o1) : -1E-99; // Artificially push items with -1 price to the end
-				cost2 /= cost2 != -1 ? getMagicalPowerForItem(o2) : -1E-99; // since they would be put at the start otherwise
+				int mp1 = Math.max(1, getMagicalPowerForItem(o1));
+				int mp2 = Math.max(1, getMagicalPowerForItem(o2));
+				cost1 /= cost1 != -1 ? mp1 : -1E-99;
+				cost2 /= cost2 != -1 ? mp2 : -1E-99;
 			}
 
 			if (cost1 == -1 && cost2 == -1) return o1.compareTo(o2);
@@ -593,12 +598,15 @@ public class AccessoryBagOverlay {
 					int guiLeft = accessor.getGuiLeft();
 					int guiTop = accessor.getGuiTop();
 
-					if (accessoryStacks.isEmpty()) {
-						for (ItemStack stack : Minecraft.getMinecraft().thePlayer.inventory.mainInventory) {
+					if (slotAccessoryMap.isEmpty()) {
+						ItemStack[] mainInv = Minecraft.getMinecraft().thePlayer.inventory.mainInventory;
+						for (int idx = 0; idx < mainInv.length; idx++) {
+							ItemStack stack = mainInv[idx];
 							if (stack != null && isAccessory(stack)) {
-								accessoryStacks.add(stack);
+								slotAccessoryMap.put("inv:" + idx, stack);
 							}
 						}
+						accessoryStacks = new HashSet<>(slotAccessoryMap.values());
 					}
 
 					if (containerName.trim().contains("(")) {
@@ -608,24 +616,31 @@ public class AccessoryBagOverlay {
 						if (Minecraft.getMinecraft().thePlayer.openContainer instanceof ContainerChest) {
 							IInventory inv =
 								((ContainerChest) Minecraft.getMinecraft().thePlayer.openContainer).getLowerChestInventory();
+							boolean changed = false;
 							for (int i = 0; i < inv.getSizeInventory(); i++) {
+								String slotKey = "p" + currentPageNumber + ":" + i;
 								ItemStack stack = inv.getStackInSlot(i);
 								if (stack != null) {
 									hasStack = hasStack || (i < 45);
 									if (isAccessory(stack)) {
-										boolean toAdd = true;
-										for (ItemStack accessoryStack : accessoryStacks) {
-											String s = NEUManager.getUUIDForItem(accessoryStack);
-
-											String ss = NEUManager.getUUIDForItem(stack);
-											if (ss != null && ss.equals(s)) {
-												toAdd = false;
-												break;
-											}
+										ItemStack prev = slotAccessoryMap.get(slotKey);
+										if (prev == null || !ItemStack.areItemStacksEqual(prev, stack)) {
+											slotAccessoryMap.put(slotKey, stack);
+											changed = true;
 										}
-										if (toAdd) accessoryStacks.add(stack);
+									} else if (slotAccessoryMap.remove(slotKey) != null) {
+										changed = true;
 									}
+								} else if (slotAccessoryMap.remove(slotKey) != null) {
+									changed = true;
 								}
+							}
+							if (changed) {
+								accessoryStacks = new HashSet<>(slotAccessoryMap.values());
+								duplicates = null;
+								missing = null;
+								talismanCountRarity = null;
+								totalStats = null;
 							}
 						}
 
@@ -882,6 +897,7 @@ public class AccessoryBagOverlay {
 				createItemResolutionQuery().
 				withKnownInternalName(internal).
 				resolveToItemStack());
+		if (jsonStack == null || !jsonStack.has("lore")) return 0;
 		int rarity = Utils.getRarityFromLore(jsonStack.get("lore").getAsJsonArray());
 
 		if (internal.equals("HEGEMONY_ARTIFACT")) {
@@ -943,11 +959,11 @@ public class AccessoryBagOverlay {
 		for (Slot slot : Minecraft.getMinecraft().thePlayer.openContainer.inventorySlots) {
 			ItemStack stack = slot.getStack();
 			if (stack != null && isAccessory(stack)) {
-				if (!dupe_showPersonal && NotEnoughUpdates.INSTANCE.manager
+				String resolvedId = NotEnoughUpdates.INSTANCE.manager
 					.createItemResolutionQuery()
 					.withItemStack(stack)
-					.resolveInternalName()
-					.matches("PERSONAL_(DELETOR|COMPACTOR)_[0-9]+")) continue;
+					.resolveInternalName();
+				if (!dupe_showPersonal && resolvedId != null && resolvedId.matches("PERSONAL_(DELETOR|COMPACTOR)_[0-9]+")) continue;
 				if (duplicates != null && duplicates
 					.stream()
 					.map(ItemStack::getDisplayName)
@@ -984,6 +1000,7 @@ public class AccessoryBagOverlay {
 		for (ItemStack stack : accessoryStacks) {
 			String internalname =
 				NotEnoughUpdates.INSTANCE.manager.createItemResolutionQuery().withItemStack(stack).resolveInternalName();
+			if (internalname == null || internalname.isEmpty()) continue;
 
 			if (prevInternalnames.contains(internalname)) {
 				duplicates.add(stack);
@@ -1000,6 +1017,7 @@ public class AccessoryBagOverlay {
 							.createItemResolutionQuery()
 							.withItemStack(stack2)
 							.resolveInternalName();
+						if (internalname2 == null || internalname2.isEmpty()) continue;
 						boolean toAdd = false;
 						ArrayList<String> upgradeIDs = new ArrayList<>();
 						for (int j = 0; j < upgrades.size(); j++) {
@@ -1020,7 +1038,7 @@ public class AccessoryBagOverlay {
 				.createItemResolutionQuery()
 				.withItemStack(accessoryStack)
 				.resolveInternalName();
-			if (duplicatesIDs.contains(internalID)) {
+			if (internalID != null && duplicatesIDs.contains(internalID)) {
 				duplicates.add(accessoryStack);
 			}
 		}
