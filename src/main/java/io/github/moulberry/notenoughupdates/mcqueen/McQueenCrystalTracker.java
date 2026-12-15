@@ -941,3 +941,4 @@ public class McQueenCrystalTracker {
 		return Math.sqrt(dx * dx + dy * dy + dz * dz);
 	}
 }
+// McQueen bundle 2026-12-15
