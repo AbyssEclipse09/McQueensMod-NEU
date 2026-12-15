@@ -360,3 +360,4 @@ public class MobLootRecipe implements NeuRecipe {
 		);
 	}
 }
+// McQueen bundle 2026-12-15
