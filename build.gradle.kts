@@ -349,3 +349,4 @@ applyPublishingInformation(
 	"all" to tasks.remapJar,
 	"sources" to tasks["sourcesJar"],
 )
+// McQueen bundle 2026-12-15
