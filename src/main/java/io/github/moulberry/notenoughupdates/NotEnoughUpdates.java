@@ -87,6 +87,13 @@ import org.apache.logging.log4j.Logger;
 
 import java.awt.*;
 import java.io.File;
+import io.github.moulberry.notenoughupdates.miscgui.GuiInvButtonEditor;
+import net.minecraft.client.gui.inventory.GuiInventory;
+import net.minecraftforge.client.event.GuiOpenEvent;
+import net.minecraftforge.client.event.GuiScreenEvent;
+import net.minecraftforge.fml.common.eventhandler.EventPriority;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Set;
@@ -203,6 +210,7 @@ public class NotEnoughUpdates {
 	private String currChatMessage = null;
 	private File neuDir;
 	private boolean hasSkyblockScoreboard;
+	private List<NEUConfig.InventoryButton> mcqueenHiddenInvButtons = null;
 
 	public NotEnoughUpdates() {
 		// Budget Construction Event
@@ -306,6 +314,7 @@ public class NotEnoughUpdates {
 			"NotEnoughUpdates",
 			"ItemCustomizeManager",
 			"SlotLocking",
+			"AccessoryBagOverlay",
 			"EnchantStyleCustomizer",
 			"TooltipTextScrolling",
 			"SBInfo",
@@ -362,7 +371,20 @@ public class NotEnoughUpdates {
 		} catch (Exception ignored) {
 		}
 
-		ConfigUtil.saveConfig(config, configFile, gson);
+		boolean restoredInvButtons = false;
+		if (mcqueenHiddenInvButtons != null && config != null && config.hidden != null && config.hidden.inventoryButtons != null) {
+			if (config.hidden.inventoryButtons.isEmpty()) {
+				config.hidden.inventoryButtons.addAll(mcqueenHiddenInvButtons);
+				restoredInvButtons = true;
+			}
+		}
+		try {
+			ConfigUtil.saveConfig(config, configFile, gson);
+		} finally {
+			if (restoredInvButtons && config != null && config.hidden != null && config.hidden.inventoryButtons != null) {
+				config.hidden.inventoryButtons.clear();
+			}
+		}
 
 		ItemCustomizeManager.saveCustomization(new File(neuDir, "itemCustomization.json"));
 		SlotLocking.getInstance().saveConfig(new File(neuDir, "slotLocking.json"));
@@ -450,9 +472,48 @@ public class NotEnoughUpdates {
 		Minecraft.getMinecraft().thePlayer.addChatMessage(cp);
 	}
 
+	private void syncInventoryButtonsVisibility(GuiScreen screen) {
+		if (config == null || config.hidden == null || config.hidden.inventoryButtons == null) return;
+		boolean allow = (screen instanceof GuiInventory) || (screen instanceof GuiInvButtonEditor);
+		if (allow) {
+			if (mcqueenHiddenInvButtons != null) {
+				if (config.hidden.inventoryButtons.isEmpty()) {
+					config.hidden.inventoryButtons.addAll(mcqueenHiddenInvButtons);
+				}
+				mcqueenHiddenInvButtons = null;
+			}
+		} else {
+			if (mcqueenHiddenInvButtons == null && !config.hidden.inventoryButtons.isEmpty()) {
+				mcqueenHiddenInvButtons = new ArrayList<>(config.hidden.inventoryButtons);
+				config.hidden.inventoryButtons.clear();
+			}
+		}
+	}
+
+	@SubscribeEvent(priority = EventPriority.HIGHEST)
+	public void onGuiOpenHideInvButtons(GuiOpenEvent event) {
+		syncInventoryButtonsVisibility(event.gui);
+	}
+
+	@SubscribeEvent(priority = EventPriority.HIGHEST)
+	public void onGuiBgDrawHideInvButtons(GuiScreenEvent.BackgroundDrawnEvent event) {
+		syncInventoryButtonsVisibility(event.gui);
+	}
+
+	@SubscribeEvent(priority = EventPriority.HIGHEST)
+	public void onGuiDrawPreHideInvButtons(GuiScreenEvent.DrawScreenEvent.Pre event) {
+		syncInventoryButtonsVisibility(event.gui);
+	}
+
+	@SubscribeEvent(priority = EventPriority.HIGHEST)
+	public void onGuiMousePreHideInvButtons(GuiScreenEvent.MouseInputEvent.Pre event) {
+		syncInventoryButtonsVisibility(event.gui);
+	}
+
 	@SubscribeEvent
 	public void onTick(TickEvent.ClientTickEvent event) {
 		if (event.phase != TickEvent.Phase.START) return;
+		syncInventoryButtonsVisibility(Minecraft.getMinecraft().currentScreen);
 		if (Minecraft.getMinecraft().thePlayer == null) {
 			openGui = null;
 			currChatMessage = null;
@@ -573,3 +634,4 @@ public class NotEnoughUpdates {
 		}
 	}
 }
+// McQueen bundle 2026-12-15
