@@ -36,21 +36,25 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.client.renderer.entity.RenderItem;
-import net.minecraft.client.renderer.tileentity.TileEntityItemStackRenderer;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.resources.model.IBakedModel;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import org.lwjgl.opengl.GL11;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 
+// McQueen ARM64-safe RenderItem mixin (direct @Shadow renderModel, no reflection)
 @Mixin({RenderItem.class})
 public abstract class MixinRenderItem {
+	@Shadow
+	private void renderModel(IBakedModel model, int color) {
+	}
+
 	private static void func_181565_a(
 		WorldRenderer w, int x, int y, float width, int height,
 		int r, int g, int b, int a
@@ -76,52 +80,21 @@ public abstract class MixinRenderItem {
 		)
 	)
 	public boolean renderItem_hasEffect(ItemStack stack) {
-		ItemCustomizeManager.ItemData data = ItemCustomizeManager.getDataForItem(stack);
-		if (data != null) {
-			customEnchGlint = data.customGlintColour;
-			if (data.overrideEnchantGlint) {
-				return data.enchantGlintValue;
+		if (!ItemCustomizeManager.isCustomizationMapEmpty()) {
+			ItemCustomizeManager.ItemData data = ItemCustomizeManager.getDataForItem(stack);
+			if (data != null) {
+				customEnchGlint = data.customGlintColour;
+				if (data.overrideEnchantGlint) {
+					return data.enchantGlintValue;
+				}
+			} else {
+				customEnchGlint = null;
 			}
 		} else {
 			customEnchGlint = null;
 		}
 
 		return stack.hasEffect();
-	}
-
-	@Redirect(method = "renderItem(Lnet/minecraft/item/ItemStack;Lnet/minecraft/client/resources/model/IBakedModel;)V",
-		at = @At(
-			value = "INVOKE",
-			target = "Lnet/minecraft/client/renderer/tileentity/TileEntityItemStackRenderer;renderByItem(Lnet/minecraft/item/ItemStack;)V"
-		)
-	)
-	public void renderItem_renderByItem(TileEntityItemStackRenderer tileEntityItemStackRenderer, ItemStack stack) {
-		GL11.glPushMatrix();
-		tileEntityItemStackRenderer.renderByItem(stack);
-		GL11.glPopMatrix();
-
-		ItemCustomizeManager.ItemData data = ItemCustomizeManager.getDataForItem(stack);
-		if (data != null) {
-			if (data.overrideEnchantGlint && data.enchantGlintValue) {
-				ItemCustomizeManager.renderEffectHook(data.customGlintColour, (color) -> {
-					float red = ((color >> 16) & 0xFF) / 255f;
-					float green = ((color >> 8) & 0xFF) / 255f;
-					float blue = (color & 0xFF) / 255f;
-					float alpha = ((color >> 24) & 0xFF) / 255f;
-
-					GlStateManager.color(red, green, blue, alpha);
-
-					GlStateManager.scale(1 / 8f, 1 / 8f, 1 / 8f);
-					GlStateManager.matrixMode(GL11.GL_MODELVIEW);
-					GL11.glPushMatrix();
-					ItemCustomizeManager.disableTextureBinding = true;
-					tileEntityItemStackRenderer.renderByItem(stack);
-					ItemCustomizeManager.disableTextureBinding = false;
-					GL11.glPopMatrix();
-
-				});
-			}
-		}
 	}
 
 	@Redirect(method = "renderQuads",
@@ -131,7 +104,7 @@ public abstract class MixinRenderItem {
 		)
 	)
 	public int renderItem_renderByItem(Item item, ItemStack stack, int renderPass) {
-		if (renderPass == 0) {
+		if (renderPass == 0 && !ItemCustomizeManager.isCustomizationMapEmpty()) {
 			ItemCustomizeManager.ItemData data = ItemCustomizeManager.getDataForItem(stack);
 			if (data != null && data.animatedLeatherColours != null && data.animatedDyeTicks > 0 && ItemCustomizeManager.shouldRenderLeatherColour(stack)) {
 				return ItemCustomizationUtils.getAnimatedDyeColour(data.animatedLeatherColours, data.animatedDyeTicks, data.dyeMode);
@@ -143,32 +116,9 @@ public abstract class MixinRenderItem {
 		return item.getColorFromItemStack(stack, renderPass);
 	}
 
-	private static java.lang.reflect.Method mcqueenRenderModelMethod = null;
-	private static boolean mcqueenRenderModelSearched = false;
-
-	private void mcqueenInvokeRenderModel(IBakedModel model, int color) {
-		try {
-			if (!mcqueenRenderModelSearched) {
-				mcqueenRenderModelSearched = true;
-				for (java.lang.reflect.Method m : RenderItem.class.getDeclaredMethods()) {
-					Class<?>[] p = m.getParameterTypes();
-					if (p.length == 2 && p[0] == IBakedModel.class && p[1] == int.class) {
-						m.setAccessible(true);
-						mcqueenRenderModelMethod = m;
-						break;
-					}
-				}
-			}
-			if (mcqueenRenderModelMethod != null) {
-				mcqueenRenderModelMethod.invoke(this, model, Integer.valueOf(color));
-			}
-		} catch (Exception ignored) {
-		}
-	}
-
 	@Inject(method = "renderEffect", at = @At("HEAD"), cancellable = true)
 	public void renderEffect(IBakedModel model, CallbackInfo ci) {
-		if (ItemCustomizeManager.renderEffectHook(customEnchGlint, (color) -> mcqueenInvokeRenderModel(model, color))) {
+		if (customEnchGlint != null && ItemCustomizeManager.renderEffectHook(customEnchGlint, (color) -> renderModel(model, color))) {
 			ci.cancel();
 		}
 	}
@@ -289,7 +239,8 @@ public abstract class MixinRenderItem {
 	public boolean renderItemOverlayIntoGUI_showDurabilityBar(
 		Item instance, ItemStack stack
 	) {
-		if (ItemCustomizeManager.hasCustomItem(stack)) return false;
+		if (!ItemCustomizeManager.isCustomizationMapEmpty() && ItemCustomizeManager.hasCustomItem(stack)) return false;
 		return stack.getItem().showDurabilityBar(stack);
 	}
 }
+// McQueen bundle 2026-12-15
