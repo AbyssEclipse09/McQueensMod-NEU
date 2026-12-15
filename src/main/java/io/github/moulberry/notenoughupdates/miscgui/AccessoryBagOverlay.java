@@ -19,6 +19,7 @@
 
 package io.github.moulberry.notenoughupdates.miscgui;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -61,12 +62,18 @@ import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
 import java.awt.*;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -84,6 +91,8 @@ public class AccessoryBagOverlay {
 
 	public static final AccessoryBagOverlay INSTANCE = new AccessoryBagOverlay();
 
+	private static final Pattern PAGE_NUM_PATTERN = Pattern.compile("page\\s+(\\d+)", Pattern.CASE_INSENSITIVE);
+
 	// Arrow pages variables
 	private static int statsPageActive = 0;
 	private static int statsPagesTotal = 0;
@@ -100,6 +109,136 @@ public class AccessoryBagOverlay {
 
 	private static List<String> tooltipToDisplay = null;
 	private static boolean offsetButtons = false;
+
+	// Fallback misc.json loader in case Constants.MISC is null on startup
+	private static JsonObject fallbackMisc = null;
+	private static boolean fallbackMiscSearched = false;
+
+	// Display-name -> internalname index for Fakepixel accessories lacking Hypixel ExtraAttributes.id
+	private static Map<String, String> accessoryNameToId = null;
+
+	// Session tracking so closing & reopening Accessory Bag resets cleanly while page-flipping stays merged
+	private static long lastRenderMs = 0L;
+	private static int lastDetectedPage = 1;
+
+	// Panel Background Style (matches lightweight Inventory Button styles; saved across restarts)
+	private static final String[] BG_STYLE_NAMES = {
+		"Transparent",
+		"Glass",
+		"Dark",
+		"Grey",
+		"Minecraft"
+	};
+	private static int bgStyleIndex = 0; // Default: Transparent (lightweight, matches transparent dark UI)
+	private static boolean bgStyleLoaded = false;
+
+	private static void loadBgStyleIfNeeded() {
+		if (bgStyleLoaded) return;
+		bgStyleLoaded = true;
+		try {
+			File neuDir = NotEnoughUpdates.INSTANCE.getNeuDir();
+			if (neuDir == null) return;
+			File f = new File(neuDir, "mcqueen_ab_bg.txt");
+			if (!f.isFile()) return;
+			try (InputStreamReader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8)) {
+				char[] buf = new char[16];
+				int n = r.read(buf);
+				if (n > 0) {
+					int val = Integer.parseInt(new String(buf, 0, n).trim());
+					if (val >= 0 && val < BG_STYLE_NAMES.length) {
+						bgStyleIndex = val;
+					}
+				}
+			}
+		} catch (Exception ignored) {
+		}
+	}
+
+	private static void saveBgStyle() {
+		try {
+			File neuDir = NotEnoughUpdates.INSTANCE.getNeuDir();
+			if (neuDir == null) return;
+			File f = new File(neuDir, "mcqueen_ab_bg.txt");
+			try (FileOutputStream fos = new FileOutputStream(f)) {
+				fos.write(String.valueOf(bgStyleIndex).getBytes(StandardCharsets.UTF_8));
+			}
+		} catch (Exception ignored) {
+		}
+	}
+
+	private static boolean isMinecraftBgStyle() {
+		return bgStyleIndex == 4;
+	}
+
+	private static int getPanelFillColor() {
+		switch (bgStyleIndex) {
+			case 1: return 0x4A0C0E14; // Glass (ultra-light transparent)
+			case 2: return 0xEA181B22; // Dark
+			case 3: return 0xDC2F333B; // Grey
+			default: return 0x9410131A; // Transparent (default)
+		}
+	}
+
+	private static int getPanelBorderColor() {
+		switch (bgStyleIndex) {
+			case 1: return 0x805C6478;
+			case 2: return 0xFF3E4554;
+			case 3: return 0xFF5D6372;
+			default: return 0xAA4A5266;
+		}
+	}
+
+	private static void drawStyledRect(int x, int y, int w, int h, int fill, int border, boolean openLeftBorder) {
+		GlStateManager.disableLighting();
+		GlStateManager.enableBlend();
+		GlStateManager.color(1f, 1f, 1f, 1f);
+		GuiScreen.drawRect(x, y, x + w, y + h, fill);
+		GuiScreen.drawRect(x, y, x + w, y + 1, border);
+		GuiScreen.drawRect(x, y + h - 1, x + w, y + h, border);
+		if (!openLeftBorder) {
+			GuiScreen.drawRect(x, y, x + 1, y + h, border);
+		}
+		GuiScreen.drawRect(x + w - 1, y, x + w, y + h, border);
+		GlStateManager.color(1f, 1f, 1f, 1f);
+	}
+
+	private static void drawPanelBackground(int x, int y, int w, int h) {
+		loadBgStyleIfNeeded();
+		if (isMinecraftBgStyle()) {
+			GlStateManager.color(1, 1, 1, 1);
+			Minecraft.getMinecraft().getTextureManager().bindTexture(accessory_bag_overlay);
+			GlStateManager.disableLighting();
+			Utils.drawTexturedRect(x, y, w, h, 0, 168 / 196f, 0, 1f, GL11.GL_NEAREST);
+		} else {
+			drawStyledRect(x, y, w, h, getPanelFillColor(), getPanelBorderColor(), false);
+		}
+	}
+
+	private static void drawTabBackground(int x, int y, int w, int h, boolean selected) {
+		loadBgStyleIfNeeded();
+		if (isMinecraftBgStyle()) {
+			GlStateManager.color(1, 1, 1, 1);
+			Minecraft.getMinecraft().getTextureManager().bindTexture(accessory_bag_overlay);
+			if (selected) {
+				Utils.drawTexturedRect(x, y, w, h, 168 / 196f, 1f, 22 / 128f, 44 / 128f, GL11.GL_NEAREST);
+			} else {
+				Utils.drawTexturedRect(x, y, w, h, 168 / 196f, 193f / 196f, 0f, 22 / 128f, GL11.GL_NEAREST);
+			}
+		} else {
+			int fill = selected ? getPanelFillColor() : (bgStyleIndex == 1 ? 0x380A0C11 : 0x700B0D12);
+			int border = selected ? 0xCC7B88A8 : getPanelBorderColor();
+			drawStyledRect(x + (selected ? 3 : 4), y, w - (selected ? 3 : 4), h, fill, border, selected);
+		}
+	}
+
+	private static void renderBgToggleButton(int x, int y) {
+		loadBgStyleIfNeeded();
+		List<String> bgTooltip = new ArrayList<>();
+		bgTooltip.add("§bChange Background");
+		bgTooltip.add("§7Style: §f" + BG_STYLE_NAMES[bgStyleIndex]);
+		bgTooltip.add("§eClick to cycle style");
+		renderButton(new ItemStack(Items.painting), x + 8, y + 107, bgTooltip);
+	}
 
 	@SubscribeEvent
 	public void onButtonExclusionZones(ButtonExclusionZoneEvent event) {
@@ -132,6 +271,93 @@ public class AccessoryBagOverlay {
 
 	private static Tabs currentTab = Tabs.TAB_BASIC;
 
+	private static JsonObject getMiscJson() {
+		if (Constants.MISC != null) {
+			return Constants.MISC;
+		}
+		if (!fallbackMiscSearched) {
+			fallbackMiscSearched = true;
+			try {
+				File neuDir = NotEnoughUpdates.INSTANCE.getNeuDir();
+				if (neuDir != null) {
+					File direct = new File(neuDir, "repo/constants/misc.json");
+					File target = direct.isFile() ? direct : null;
+					if (target == null) {
+						File repoDir = new File(neuDir, "repo");
+						File[] children = repoDir.listFiles();
+						if (children != null) {
+							for (File child : children) {
+								if (child.isDirectory()) {
+									File nested = new File(child, "constants/misc.json");
+									if (nested.isFile()) {
+										target = nested;
+										break;
+									}
+								}
+							}
+						}
+					}
+					if (target != null) {
+						try (InputStreamReader reader = new InputStreamReader(new FileInputStream(target), StandardCharsets.UTF_8)) {
+							fallbackMisc = new Gson().fromJson(reader, JsonObject.class);
+						}
+					}
+				}
+			} catch (Exception ignored) {
+			}
+		}
+		return fallbackMisc;
+	}
+
+	private static String normalizeName(String raw) {
+		if (raw == null) return "";
+		String clean = Utils.cleanColour(raw);
+		clean = clean.replaceAll("[^\\x20-\\x7E]", "").trim().toLowerCase(Locale.US);
+		return clean;
+	}
+
+	private static void ensureAccessoryNameIndex() {
+		if (accessoryNameToId != null) return;
+		accessoryNameToId = new HashMap<>();
+		Map<String, JsonObject> infoMap = NotEnoughUpdates.INSTANCE.manager.getItemInformation();
+		if (infoMap == null) return;
+		for (Map.Entry<String, JsonObject> entry : infoMap.entrySet()) {
+			JsonObject obj = entry.getValue();
+			if (obj == null || !obj.has("lore") || !obj.has("displayname")) continue;
+			if (checkItemType(obj.get("lore").getAsJsonArray(), "ACCESSORY", "HATCESSORY", "DUNGEON ACCESSORY") >= 0) {
+				String clean = normalizeName(obj.get("displayname").getAsString());
+				if (!clean.isEmpty()) {
+					accessoryNameToId.put(clean, entry.getKey());
+				}
+			}
+		}
+	}
+
+	private static String resolveAccessoryId(ItemStack stack) {
+		if (stack == null) return null;
+		String id = NotEnoughUpdates.INSTANCE.manager
+			.createItemResolutionQuery()
+			.withItemStack(stack)
+			.resolveInternalName();
+		if (id != null && !id.isEmpty()) return id;
+
+		ensureAccessoryNameIndex();
+		String clean = normalizeName(stack.getDisplayName());
+		if (clean.isEmpty()) return null;
+
+		String exact = accessoryNameToId.get(clean);
+		if (exact != null) return exact;
+
+		// Strip leading reforge word(s) if reforged on Fakepixel (e.g., "forceful zombie talisman")
+		int space = clean.indexOf(' ');
+		if (space > 0 && space + 1 < clean.length()) {
+			String withoutFirstWord = clean.substring(space + 1).trim();
+			String matched = accessoryNameToId.get(withoutFirstWord);
+			if (matched != null) return matched;
+		}
+		return null;
+	}
+
 	public static boolean mouseClick() {
 		if (Minecraft.getMinecraft().currentScreen instanceof GuiChest) {
 			GuiChest eventGui = (GuiChest) Minecraft.getMinecraft().currentScreen;
@@ -151,14 +377,26 @@ public class AccessoryBagOverlay {
 			int guiLeft = accessor.getGuiLeft();
 			int guiTop = accessor.getGuiTop();
 
-			if (mouseX() < guiLeft + xSize + 3 || mouseX() > guiLeft + xSize + 168 + 28) return false;
-			if (mouseY() < guiTop || mouseY() > guiTop + 128) return false;
+			int mx = mouseX();
+			int my = mouseY();
 
-			if (mouseX() > guiLeft + xSize + 168 + 3 && mouseY() < guiTop + 20 * Tabs.values().length + 22) {
-				int tabClicked = (mouseY() - guiTop) / 20;
+			if (mx < guiLeft + xSize + 3 || mx > guiLeft + xSize + 168 + 28) return false;
+			if (my < guiTop || my > guiTop + 128) return false;
+
+			if (mx > guiLeft + xSize + 168 + 3 && my < guiTop + 20 * Tabs.values().length + 22) {
+				int tabClicked = (my - guiTop) / 20;
 				tabClicked = Math.min(Math.max(0, tabClicked), Tabs.values().length - 1);
 				currentTab = Tabs.values()[tabClicked];
 				playPressSound();
+			}
+
+			// Bottom-left Change Background button (works on every tab)
+			if (new Rectangle(guiLeft + xSize + 3 + 8, guiTop + 107, 17, 17).contains(mx, my)) {
+				loadBgStyleIfNeeded();
+				bgStyleIndex = (bgStyleIndex + 1) % BG_STYLE_NAMES.length;
+				saveBgStyle();
+				playPressSound();
+				return true;
 			}
 
 			if (currentTab == Tabs.TAB_TOTAL) {
@@ -181,12 +419,12 @@ public class AccessoryBagOverlay {
 					integer -> dupePageActive = integer
 				);
 
-				if (new Rectangle(guiLeft + xSize + 3 + 120, guiTop + 108, 16, 16).contains(mouseX(), mouseY())) {
+				if (new Rectangle(guiLeft + xSize + 3 + 120, guiTop + 108, 16, 16).contains(mx, my)) {
 					dupe_highlight = !dupe_highlight;
 					playPressSound();
 				}
 
-				if (new Rectangle(guiLeft + xSize + 3 + 141, guiTop + 108, 16, 16).contains(mouseX(), mouseY())) {
+				if (new Rectangle(guiLeft + xSize + 3 + 141, guiTop + 108, 16, 16).contains(mx, my)) {
 					dupe_showPersonal = !dupe_showPersonal;
 					playPressSound();
 				}
@@ -202,12 +440,12 @@ public class AccessoryBagOverlay {
 					integer -> missingPageActive = integer
 				);
 
-				if (new Rectangle(guiLeft + xSize + 3 + 120, guiTop + 108, 16, 16).contains(mouseX(), mouseY())) {
+				if (new Rectangle(guiLeft + xSize + 3 + 120, guiTop + 108, 16, 16).contains(mx, my)) {
 					missing_useMP = !missing_useMP;
 					missing = null;
 					playPressSound();
 				}
-				if (new Rectangle(guiLeft + xSize + 3 + 141, guiTop + 108, 16, 16).contains(mouseX(), mouseY())) {
+				if (new Rectangle(guiLeft + xSize + 3 + 141, guiTop + 108, 16, 16).contains(mx, my)) {
 					missing_showAllTiers = !missing_showAllTiers;
 					missing = null;
 					playPressSound();
@@ -228,6 +466,7 @@ public class AccessoryBagOverlay {
 		totalStats = null;
 		duplicates = null;
 		missing = null;
+		lastDetectedPage = 1;
 	}
 
 	private static Set<ItemStack> accessoryStacks = new HashSet<>();
@@ -240,6 +479,76 @@ public class AccessoryBagOverlay {
 	}
 
 	private static TreeMap<Integer, Integer> talismanCountRarity = null;
+
+	private static int computeLocalMagicalPower() {
+		Map<String, Integer> bestMpByKey = new HashMap<>();
+		JsonObject misc = getMiscJson();
+		JsonObject upgrades = (misc != null && misc.has("talisman_upgrades"))
+			? misc.get("talisman_upgrades").getAsJsonObject()
+			: null;
+
+		// Build set of owned internal IDs to skip lower tiers
+		Set<String> ownedIds = new HashSet<>();
+		for (ItemStack stack : accessoryStacks) {
+			String id = resolveAccessoryId(stack);
+			if (id != null) ownedIds.add(id);
+		}
+
+		for (ItemStack stack : accessoryStacks) {
+			if (stack == null) continue;
+			String id = resolveAccessoryId(stack);
+			if (id != null && upgrades != null && upgrades.has(id)) {
+				boolean hasHigher = false;
+				JsonArray arr = upgrades.get(id).getAsJsonArray();
+				for (int j = 0; j < arr.size(); j++) {
+					if (ownedIds.contains(arr.get(j).getAsString())) {
+						hasHigher = true;
+						break;
+					}
+				}
+				if (hasHigher) continue;
+			}
+
+			int rarity = getRarity(stack);
+			int mp = getMpFromRarity(rarity);
+			if ("HEGEMONY_ARTIFACT".equals(id)) {
+				mp *= 2;
+			}
+			String key = (id != null && !id.isEmpty()) ? id : normalizeName(stack.getDisplayName());
+			if (key.isEmpty()) continue;
+			Integer prev = bestMpByKey.get(key);
+			if (prev == null || mp > prev) {
+				bestMpByKey.put(key, mp);
+			}
+		}
+
+		int total = 0;
+		for (Integer v : bestMpByKey.values()) {
+			total += v;
+		}
+		return total;
+	}
+
+	private static int getMpFromRarity(int rarity) {
+		switch (rarity) {
+			case 0:
+			case 6:
+				return 3;
+			case 1:
+			case 7:
+				return 5;
+			case 2:
+				return 8;
+			case 3:
+				return 12;
+			case 4:
+				return 16;
+			case 5:
+				return 22;
+			default:
+				return 0;
+		}
+	}
 
 	public static void renderBasicOverlay(int x, int y) {
 		if (talismanCountRarity == null) {
@@ -256,6 +565,7 @@ public class AccessoryBagOverlay {
 
 		int yIndex = 0;
 		for (Map.Entry<Integer, Integer> entry : talismanCountRarity.descendingMap().entrySet()) {
+			if (entry.getKey() < 0 || entry.getKey() >= Utils.rarityArrC.length) continue;
 			String rarityName = Utils.rarityArrC[entry.getKey()];
 			Utils.renderAlignedString(
 				rarityName,
@@ -270,10 +580,13 @@ public class AccessoryBagOverlay {
 		NEUConfig.HiddenProfileSpecific profileSpecific = NotEnoughUpdates.INSTANCE.config.getProfileSpecific();
 		int mp = 0;
 		if (profileSpecific != null) mp = profileSpecific.magicalPower;
+		if (mp == 0) {
+			mp = computeLocalMagicalPower();
+		}
 		Utils.renderAlignedString(
 			EnumChatFormatting.AQUA + "Magical Power",
-			mp != 0 ? EnumChatFormatting.WHITE.toString() + mp : EnumChatFormatting.RED + "NO DATA, DO /PV",
-			x + 20, y + 25 + 88, 130
+			mp > 0 ? EnumChatFormatting.WHITE.toString() + mp : EnumChatFormatting.GRAY + "0",
+			x + 30, y + 111, 132
 		);
 	}
 
@@ -299,7 +612,12 @@ public class AccessoryBagOverlay {
 			if (Math.abs(val) >= 1E-5) statPairs.add(new ImmutablePair<>(statNamePretty, val));
 		}
 
-		statsPageActive = Math.min(statsPageActive, (statPairs.size() / 8));
+		if (statPairs.isEmpty()) {
+			Utils.drawStringCenteredScaledMaxWidth(EnumChatFormatting.GRAY + "No Direct Stats", x + 84, y + 54, false, 150, gray());
+			return;
+		}
+
+		statsPageActive = Math.min(statsPageActive, Math.max(0, (statPairs.size() - 1) / 8));
 		for (Pair<String, Integer> pair : statPairs.subList(statsPageActive * 8, statPairs.size())) {
 			Utils.renderAlignedString(
 				pair.getKey(),
@@ -321,14 +639,9 @@ public class AccessoryBagOverlay {
 
 	public static void renderDuplicatesOverlay(int x, int y) {
 		if (duplicates == null) {
-			JsonObject misc = Constants.MISC;
-			if (misc == null) {
-				drawTitle(x, y, "Duplicates: REPO ERROR");
-				Utils.showOutdatedRepoNotification("misc.json");
-				return;
-			}
+			fillDuplicates();
 		}
-		if (duplicates.isEmpty()) {
+		if (duplicates == null || duplicates.isEmpty()) {
 			drawTitle(x, y, "No Duplicates");
 		} else {
 			drawTitle(x, y, "Duplicates: " + duplicates.size());
@@ -337,7 +650,7 @@ public class AccessoryBagOverlay {
 			List<ItemStack> sortedDupes =
 				duplicates.stream().sorted((Comparator.comparing(ItemStack::getDisplayName))).collect(Collectors.toList());
 
-			dupePageActive = Math.min(dupePageActive, (duplicates.size() / 8));
+			dupePageActive = Math.min(dupePageActive, Math.max(0, (sortedDupes.size() - 1) / 8));
 			for (ItemStack duplicate : sortedDupes.subList(dupePageActive * 8, sortedDupes.size())) {
 				String s = duplicate.getDisplayName();
 				Utils.renderShadowedString(s.substring(0, Math.min(s.length(), 35)), x + 84, y + 20 + 11 * yIndex, 158);
@@ -378,49 +691,52 @@ public class AccessoryBagOverlay {
 			compDeletorTooltip.add("§7more things to compact and delete,");
 			compDeletorTooltip.add("§7but they do not give more MP!");
 		}
+		ItemStack compIcon = NotEnoughUpdates.INSTANCE.manager.createItem(dupe_showPersonal ? "PERSONAL_DELETOR_4000" : "DISPENSER");
+		if (compIcon == null) {
+			compIcon = new ItemStack(dupe_showPersonal ? Items.comparator : Item.getItemFromBlock(Blocks.dispenser));
+		}
 		renderButton(
-			NotEnoughUpdates.INSTANCE.manager.createItem(dupe_showPersonal ? "PERSONAL_DELETOR_4000" : "DISPENSER"),
+			compIcon,
 			x + 141,
 			y + 107,
 			compDeletorTooltip
 		);
-
 	}
 
 	private static List<ItemStack> missing = null;
 
 	public static void renderMissingOverlay(int x, int y) {
 		if (missing == null) {
-			JsonObject misc = Constants.MISC;
-			if (misc == null) {
-				drawTitle(x, y, "Missing: REPO ERROR");
-				Utils.showOutdatedRepoNotification("misc.json");
+			Map<String, JsonObject> allItems = NotEnoughUpdates.INSTANCE.manager.getItemInformation();
+			if (allItems == null || allItems.isEmpty()) {
+				drawTitle(x, y, "Missing: REPO EMPTY");
+				Utils.drawStringCenteredScaledMaxWidth(EnumChatFormatting.RED + "Check repo folder", x + 84, y + 54, false, 150, gray());
 				return;
 			}
-			JsonElement talisman_upgrades_element = misc.get("talisman_upgrades");
-			if (talisman_upgrades_element == null) {
-				drawTitle(x, y, "Missing: REPO ERROR");
-				Utils.showOutdatedRepoNotification("misc.json talisman_upgrades");
-				return;
-			}
-			JsonObject talisman_upgrades = talisman_upgrades_element.getAsJsonObject();
+
+			JsonObject misc = getMiscJson();
+			JsonObject talisman_upgrades = (misc != null && misc.has("talisman_upgrades"))
+				? misc.get("talisman_upgrades").getAsJsonObject()
+				: new JsonObject();
 
 			missing = new ArrayList<>();
 
 			List<String> missingInternal = new ArrayList<>();
 
 			List<String> ignoredTalisman = new ArrayList<>();
-			if (misc.has("ignored_talisman")) {
+			if (misc != null && misc.has("ignored_talisman")) {
 				for (JsonElement jsonElement : misc.getAsJsonArray("ignored_talisman")) {
 					ignoredTalisman.add(jsonElement.getAsString());
 				}
 			}
 
-			for (Map.Entry<String, JsonObject> entry : NotEnoughUpdates.INSTANCE.manager.getItemInformation().entrySet()) {
-				if (ignoredTalisman.contains(entry.getValue().get("internalname").getAsString())) continue;
-				if (entry.getValue().has("lore")) {
+			for (Map.Entry<String, JsonObject> entry : allItems.entrySet()) {
+				JsonObject val = entry.getValue();
+				if (val == null || !val.has("internalname")) continue;
+				if (ignoredTalisman.contains(val.get("internalname").getAsString())) continue;
+				if (val.has("lore")) {
 					if (checkItemType(
-						entry.getValue().get("lore").getAsJsonArray(),
+						val.get("lore").getAsJsonArray(),
 						"ACCESSORY",
 						"HATCESSORY",
 						"DUNGEON ACCESSORY"
@@ -431,8 +747,7 @@ public class AccessoryBagOverlay {
 			}
 
 			for (ItemStack stack : accessoryStacks) {
-				String internalname =
-					NotEnoughUpdates.INSTANCE.manager.createItemResolutionQuery().withItemStack(stack).resolveInternalName();
+				String internalname = resolveAccessoryId(stack);
 				if (internalname == null || internalname.isEmpty()) continue;
 				missingInternal.remove(internalname);
 
@@ -471,9 +786,10 @@ public class AccessoryBagOverlay {
 					}
 				}
 
-				ItemStack stack = NotEnoughUpdates.INSTANCE.manager.jsonToStack(NotEnoughUpdates.INSTANCE.manager
-					.getItemInformation()
-					.get(internal), false);
+				JsonObject itemJson = allItems.get(internal);
+				if (itemJson == null) continue;
+				ItemStack stack = NotEnoughUpdates.INSTANCE.manager.jsonToStack(itemJson, false);
+				if (stack == null) continue;
 
 				if (missingDisplayNames.contains(stack.getDisplayName())) continue;
 				missingDisplayNames.add(stack.getDisplayName());
@@ -491,20 +807,17 @@ public class AccessoryBagOverlay {
 			drawTitle(x, y, "Missing: " + missing.size());
 
 			int yIndex = 0;
-			missingPageActive = Math.min(missingPageActive, missing.size() / 8);
+			missingPageActive = Math.min(missingPageActive, Math.max(0, (missing.size() - 1) / 8));
 			for (ItemStack missingStack : missing.subList(missingPageActive * 8, missing.size())) {
 				String s = missingStack.getDisplayName();
-				String internal = NotEnoughUpdates.INSTANCE.manager
-					.createItemResolutionQuery()
-					.withItemStack(missingStack)
-					.resolveInternalName();
-				if (internal.equals("RIFT_PRISM") && hasConsumedRiftPrism()) continue;
-				double price = getItemPrice(internal);
+				String internal = resolveAccessoryId(missingStack);
+				if ("RIFT_PRISM".equals(internal) && hasConsumedRiftPrism()) continue;
+				double price = (internal != null) ? getItemPrice(internal) : -1;
 				Utils.renderAlignedString(
 					s,
 					price != -1
 						? "§6" + Utils.shortNumberFormat(price, 0)
-						: "§c" + "NO DATA",
+						: "§7-",
 					x + 5,
 					y + 20 + 11 * yIndex,
 					158
@@ -547,7 +860,12 @@ public class AccessoryBagOverlay {
 	}
 
 	private static void drawTitle(int x, int y, String abc) {
-		Utils.drawStringCenteredScaledMaxWidth(abc, x + 84, y + 12, false, 158, gray());
+		loadBgStyleIfNeeded();
+		if (isMinecraftBgStyle()) {
+			Utils.drawStringCenteredScaledMaxWidth(abc, x + 84, y + 12, false, 158, gray());
+		} else {
+			Utils.drawStringCenteredScaledMaxWidth(abc, x + 84, y + 12, true, 158, 0xFFF0F4FF);
+		}
 	}
 
 	private static int gray() {
@@ -576,6 +894,99 @@ public class AccessoryBagOverlay {
 		};
 	}
 
+	private static int extractPageFromNavStack(ItemStack stack) {
+		if (stack == null) return -1;
+		String name = Utils.cleanColour(stack.getDisplayName());
+		Matcher m = PAGE_NUM_PATTERN.matcher(name);
+		if (m.find()) {
+			try {
+				return Integer.parseInt(m.group(1));
+			} catch (NumberFormatException ignored) {}
+		}
+		NBTTagCompound tag = stack.getTagCompound();
+		if (tag != null && tag.hasKey("display", 10)) {
+			NBTTagCompound display = tag.getCompoundTag("display");
+			if (display.hasKey("Lore", 9)) {
+				NBTTagList lore = display.getTagList("Lore", 8);
+				for (int i = 0; i < lore.tagCount(); i++) {
+					String line = Utils.cleanColour(lore.getStringTagAt(i));
+					Matcher lm = PAGE_NUM_PATTERN.matcher(line);
+					if (lm.find()) {
+						try {
+							return Integer.parseInt(lm.group(1));
+						} catch (NumberFormatException ignored) {}
+					}
+				}
+			}
+		}
+		return -1;
+	}
+
+	private static int detectFakepixelPage(IInventory inv) {
+		if (inv == null || inv.getSizeInventory() <= 45) return 1;
+		boolean hasPrev = false;
+		boolean hasNext = false;
+		int prevPageNum = -1;
+		int nextPageNum = -1;
+
+		int end = Math.min(54, inv.getSizeInventory());
+		for (int i = 45; i < end; i++) {
+			ItemStack st = inv.getStackInSlot(i);
+			if (st == null) continue;
+			String clean = normalizeName(st.getDisplayName());
+			if (clean.contains("previous page")) {
+				hasPrev = true;
+				prevPageNum = extractPageFromNavStack(st);
+			} else if (clean.contains("next page")) {
+				hasNext = true;
+				nextPageNum = extractPageFromNavStack(st);
+			} else if (st.getItem() == Items.arrow) {
+				if (i < 49) {
+					hasPrev = true;
+					int p = extractPageFromNavStack(st);
+					if (p > 0) prevPageNum = p;
+				} else if (i > 49) {
+					hasNext = true;
+					int p = extractPageFromNavStack(st);
+					if (p > 0) nextPageNum = p;
+				}
+			}
+		}
+
+		if (prevPageNum > 0) return prevPageNum + 1;
+		if (nextPageNum > 1) return nextPageNum - 1;
+		if (hasPrev && !hasNext) return 2;
+		if (!hasPrev && hasNext) return 1;
+		if (hasPrev && hasNext) return Math.max(2, lastDetectedPage);
+		return 1;
+	}
+
+	private static boolean scanBagSlotsIntoMap(IInventory inv, int pageNumber) {
+		boolean changed = false;
+		int maxSlot = Math.min(45, inv.getSizeInventory());
+		for (int i = 0; i < maxSlot; i++) {
+			String slotKey = "p" + pageNumber + ":" + i;
+			ItemStack stack = inv.getStackInSlot(i);
+			if (stack != null && isAccessory(stack)) {
+				ItemStack prev = slotAccessoryMap.get(slotKey);
+				if (prev == null || !ItemStack.areItemStacksEqual(prev, stack)) {
+					slotAccessoryMap.put(slotKey, stack);
+					changed = true;
+				}
+			} else if (slotAccessoryMap.remove(slotKey) != null) {
+				changed = true;
+			}
+		}
+		if (changed) {
+			accessoryStacks = new HashSet<>(slotAccessoryMap.values());
+			duplicates = null;
+			missing = null;
+			talismanCountRarity = null;
+			totalStats = null;
+		}
+		return changed;
+	}
+
 	private static boolean inAccessoryBag = false;
 
 	public static boolean isInAccessoryBag() {
@@ -593,6 +1004,12 @@ public class AccessoryBagOverlay {
 				!containerName.contains("Upgrades")) {
 				inAccessoryBag = true;
 				try {
+					long now = System.currentTimeMillis();
+					if (lastRenderMs > 0L && (now - lastRenderMs) > 10000L) {
+						resetCache();
+					}
+					lastRenderMs = now;
+
 					AccessorGuiContainer accessor = (AccessorGuiContainer) Minecraft.getMinecraft().currentScreen;
 					int xSize = accessor.getXSize();
 					int guiLeft = accessor.getGuiLeft();
@@ -612,35 +1029,17 @@ public class AccessoryBagOverlay {
 					if (containerName.trim().contains("(")) {
 						String first = containerName.trim().split("\\(")[1].split("/")[0];
 						Integer currentPageNumber = Integer.parseInt(first);
+						lastDetectedPage = currentPageNumber;
 						boolean hasStack = false;
 						if (Minecraft.getMinecraft().thePlayer.openContainer instanceof ContainerChest) {
 							IInventory inv =
 								((ContainerChest) Minecraft.getMinecraft().thePlayer.openContainer).getLowerChestInventory();
-							boolean changed = false;
-							for (int i = 0; i < inv.getSizeInventory(); i++) {
-								String slotKey = "p" + currentPageNumber + ":" + i;
-								ItemStack stack = inv.getStackInSlot(i);
-								if (stack != null) {
-									hasStack = hasStack || (i < 45);
-									if (isAccessory(stack)) {
-										ItemStack prev = slotAccessoryMap.get(slotKey);
-										if (prev == null || !ItemStack.areItemStacksEqual(prev, stack)) {
-											slotAccessoryMap.put(slotKey, stack);
-											changed = true;
-										}
-									} else if (slotAccessoryMap.remove(slotKey) != null) {
-										changed = true;
-									}
-								} else if (slotAccessoryMap.remove(slotKey) != null) {
-									changed = true;
+							scanBagSlotsIntoMap(inv, currentPageNumber);
+							for (int i = 0; i < Math.min(45, inv.getSizeInventory()); i++) {
+								if (inv.getStackInSlot(i) != null) {
+									hasStack = true;
+									break;
 								}
-							}
-							if (changed) {
-								accessoryStacks = new HashSet<>(slotAccessoryMap.values());
-								duplicates = null;
-								missing = null;
-								talismanCountRarity = null;
-								totalStats = null;
 							}
 						}
 
@@ -656,31 +1055,23 @@ public class AccessoryBagOverlay {
 						}
 
 						if (secondInt > pagesVisited.size()) {
-							GlStateManager.color(1, 1, 1, 1);
-							Minecraft.getMinecraft().getTextureManager().bindTexture(accessory_bag_overlay);
-							GlStateManager.disableLighting();
-							Utils.drawTexturedRect(guiLeft + xSize + 4, guiTop, 168, 128, 0, 168 / 196f, 0, 1f, GL11.GL_NEAREST);
-
+							drawPanelBackground(guiLeft + xSize + 4, guiTop, 168, 128);
 							renderVisitOverlay(guiLeft + xSize + 3, guiTop);
+							renderBgToggleButton(guiLeft + xSize + 3, guiTop);
 							return;
 						}
-					} else if (pagesVisited.isEmpty()) {
-						boolean hasStack = false;
+					} else {
+						// Fakepixel Accessory Bag has no "(1/2)" in title: detect page from bottom nav arrows & scan live!
 						if (Minecraft.getMinecraft().thePlayer.openContainer instanceof ContainerChest) {
 							IInventory inv =
 								((ContainerChest) Minecraft.getMinecraft().thePlayer.openContainer).getLowerChestInventory();
-							for (int i = 0; i < inv.getSizeInventory(); i++) {
-								ItemStack stack = inv.getStackInSlot(i);
-								if (stack != null) {
-									hasStack = true;
-									if (isAccessory(stack)) {
-										accessoryStacks.add(stack);
-									}
-								}
-							}
+							int pageNum = detectFakepixelPage(inv);
+							lastDetectedPage = pageNum;
+							scanBagSlotsIntoMap(inv, pageNum);
+							pagesVisited.add(pageNum);
+						} else {
+							pagesVisited.add(1);
 						}
-
-						if (hasStack) pagesVisited.add(1);
 					}
 
 					GlStateManager.disableLighting();
@@ -688,35 +1079,32 @@ public class AccessoryBagOverlay {
 
 					for (int i = 0; i <= Tabs.values().length - 1; i++) {
 						if (i != currentTab.ordinal()) {
-							GlStateManager.color(1, 1, 1, 1);
-							Minecraft.getMinecraft().getTextureManager().bindTexture(accessory_bag_overlay);
-							Utils.drawTexturedRect(guiLeft + xSize + 168, guiTop + 20 * i, 25, 22,
-								168 / 196f, 193f / 196f, 0f, 22 / 128f, GL11.GL_NEAREST
-							);
+							drawTabBackground(guiLeft + xSize + 168, guiTop + 20 * i, 25, 22, false);
 							RenderHelper.enableGUIStandardItemLighting();
 							Utils.drawItemStack(TAB_STACKS[i], guiLeft + xSize + 168 + 5, guiTop + 20 * i + 3);
 						}
 					}
 
-					GlStateManager.color(1, 1, 1, 1);
-					Minecraft.getMinecraft().getTextureManager().bindTexture(accessory_bag_overlay);
-					Utils.drawTexturedRect(guiLeft + xSize + 4, guiTop, 168, 128, 0, 168 / 196f, 0, 1f, GL11.GL_NEAREST);
+					RenderHelper.disableStandardItemLighting();
+					GlStateManager.disableLighting();
+					drawPanelBackground(guiLeft + xSize + 4, guiTop, 168, 128);
 
 					if (pagesVisited.isEmpty()) {
 						renderVisitOverlay(guiLeft + xSize + 3, guiTop);
+						renderBgToggleButton(guiLeft + xSize + 3, guiTop);
 						return;
 					}
 
-					Minecraft.getMinecraft().getTextureManager().bindTexture(accessory_bag_overlay);
-					Utils.drawTexturedRect(guiLeft + xSize + 168, guiTop + 20 * currentTab.ordinal(), 28, 22,
-						168 / 196f, 1f, 22 / 128f, 44 / 128f, GL11.GL_NEAREST
-					);
+					drawTabBackground(guiLeft + xSize + 168, guiTop + 20 * currentTab.ordinal(), 28, 22, true);
 					RenderHelper.enableGUIStandardItemLighting();
 					Utils.drawItemStack(
 						TAB_STACKS[currentTab.ordinal()],
 						guiLeft + xSize + 168 + 8,
 						guiTop + 20 * currentTab.ordinal() + 3
 					);
+					RenderHelper.disableStandardItemLighting();
+					GlStateManager.disableLighting();
+					GlStateManager.color(1, 1, 1, 1);
 
 					fillDuplicates();
 
@@ -733,6 +1121,7 @@ public class AccessoryBagOverlay {
 						case TAB_MISSING:
 							renderMissingOverlay(guiLeft + xSize + 3, guiTop);
 					}
+					renderBgToggleButton(guiLeft + xSize + 3, guiTop);
 					if (dupe_highlight) {
 						highlightDuplicates();
 					}
@@ -752,14 +1141,9 @@ public class AccessoryBagOverlay {
 		HashMap<String, Pattern> patternMap,
 		boolean addExtras
 	) {
-		String internalname =
-			NotEnoughUpdates.INSTANCE.manager.createItemResolutionQuery().withItemStack(stack).resolveInternalName();
+		String internalname = resolveAccessoryId(stack);
 		NBTTagCompound tag = stack.getTagCompound();
 		PlayerStats.Stats stats = new PlayerStats.Stats();
-
-		if (internalname == null) {
-			return stats;
-		}
 
 		if (tag != null) {
 			NBTTagCompound display = tag.getCompoundTag("display");
@@ -770,21 +1154,24 @@ public class AccessoryBagOverlay {
 					for (Map.Entry<String, Pattern> entry : patternMap.entrySet()) {
 						Matcher matcher = entry.getValue().matcher(Utils.cleanColour(line));
 						if (matcher.find()) {
-							float bonus = Float.parseFloat(matcher.group(1));
-							stats.addStat(entry.getKey(), bonus);
+							try {
+								float bonus = Float.parseFloat(matcher.group(1));
+								stats.addStat(entry.getKey(), bonus);
+							} catch (NumberFormatException ignored) {}
 						}
 					}
 					if (line.startsWith(EnumChatFormatting.GRAY + "Current Bonus: ")) {
 						for (Map.Entry<String, Pattern> entry : patternMap.entrySet()) {
-							String prettyStatName = Utils.cleanColour(
-								PlayerStats.defaultStatNamesPretty[Arrays
-									.asList(PlayerStats.defaultStatNames)
-									.indexOf(entry.getKey())]);
+							int idx = Arrays.asList(PlayerStats.defaultStatNames).indexOf(entry.getKey());
+							if (idx < 0 || idx >= PlayerStats.defaultStatNamesPretty.length) continue;
+							String prettyStatName = Utils.cleanColour(PlayerStats.defaultStatNamesPretty[idx]);
 							if (line.contains(prettyStatName)) {
-								float bonus = Float.parseFloat(
-									line.split(prettyStatName)[0]
-										.replaceAll("§7Current Bonus: §.", ""));
-								stats.addStat(entry.getKey(), bonus);
+								try {
+									float bonus = Float.parseFloat(
+										line.split(prettyStatName)[0]
+											.replaceAll("§7Current Bonus: §.", ""));
+									stats.addStat(entry.getKey(), bonus);
+								} catch (Exception ignored) {}
 							}
 						}
 					}
@@ -792,7 +1179,7 @@ public class AccessoryBagOverlay {
 			}
 		}
 
-		if (!addExtras) return stats;
+		if (!addExtras || internalname == null) return stats;
 
 		if (internalname.equals("DAY_CRYSTAL") || internalname.equals("NIGHT_CRYSTAL")) {
 			stats.addStat(PlayerStats.STRENGTH, 2.5f);
@@ -808,19 +1195,19 @@ public class AccessoryBagOverlay {
 			if (display.hasKey("Lore", 9)) {
 				NBTTagList list = display.getTagList("Lore", 8);
 				for (int i = list.tagCount() - 1; i >= 0; i--) {
-					String line = list.getStringTagAt(i);
+					String clean = Utils.cleanColour(list.getStringTagAt(i)).trim().toUpperCase(Locale.US);
 					for (String rarity : Utils.rarityArr) {
 						for (int j = 0; j < typeMatches.length; j++) {
 							if (contains) {
-								if (line.trim().contains(rarity + " " + typeMatches[j])) {
+								if (clean.contains(rarity + " " + typeMatches[j])) {
 									return j;
-								} else if (line.trim().contains(rarity + " DUNGEON " + typeMatches[j])) {
+								} else if (clean.contains(rarity + " DUNGEON " + typeMatches[j])) {
 									return j;
 								}
 							} else {
-								if (line.trim().endsWith(rarity + " " + typeMatches[j])) {
+								if (clean.endsWith(rarity + " " + typeMatches[j])) {
 									return j;
-								} else if (line.trim().endsWith(rarity + " DUNGEON " + typeMatches[j])) {
+								} else if (clean.endsWith(rarity + " DUNGEON " + typeMatches[j])) {
 									return j;
 								}
 							}
@@ -834,11 +1221,11 @@ public class AccessoryBagOverlay {
 
 	private static int checkItemType(JsonArray lore, String... typeMatches) {
 		for (int i = lore.size() - 1; i >= 0; i--) {
-			String line = lore.get(i).getAsString();
+			String clean = Utils.cleanColour(lore.get(i).getAsString()).trim().toUpperCase(Locale.US);
 
 			for (String rarity : Utils.rarityArr) {
 				for (int j = 0; j < typeMatches.length; j++) {
-					if (line.trim().endsWith(rarity + " " + typeMatches[j])) {
+					if (clean.endsWith(rarity + " " + typeMatches[j])) {
 						return j;
 					}
 				}
@@ -852,15 +1239,19 @@ public class AccessoryBagOverlay {
 	}
 
 	public static int getRarity(ItemStack stack) {
+		if (stack == null) return -1;
 		NBTTagCompound tag = stack.getTagCompound();
 		if (tag != null) {
 			NBTTagCompound display = tag.getCompoundTag("display");
 			if (display.hasKey("Lore", 9)) {
 				NBTTagList list = display.getTagList("Lore", 8);
-				for (int i = list.tagCount(); i >= 0; i--) {
-					String line = list.getStringTagAt(i);
-					for (int j = 0; j < Utils.rarityArrC.length; j++) {
-						if (line.contains(Utils.rarityArrC[j])) {
+				for (int i = list.tagCount() - 1; i >= 0; i--) {
+					String rawLine = list.getStringTagAt(i);
+					String clean = Utils.cleanColour(rawLine).trim().toUpperCase(Locale.US);
+					// Check from highest index down so VERY SPECIAL matches before SPECIAL and UNCOMMON before COMMON
+					for (int j = Utils.rarityArr.length - 1; j >= 0; j--) {
+						String r = Utils.rarityArr[j];
+						if (clean.contains(r + " ") || clean.endsWith(r)) {
 							return j;
 						}
 					}
@@ -871,6 +1262,7 @@ public class AccessoryBagOverlay {
 	}
 
 	public static double getItemPrice(String internal) {
+		if (internal == null || internal.isEmpty()) return -1;
 		APIManager.CraftInfo info = NotEnoughUpdates.INSTANCE.manager.auctionManager.getCraftCost(internal);
 		double bin = NotEnoughUpdates.INSTANCE.manager.auctionManager.getLowestBin(internal);
 		if (info == null) return bin;
@@ -900,7 +1292,7 @@ public class AccessoryBagOverlay {
 		if (jsonStack == null || !jsonStack.has("lore")) return 0;
 		int rarity = Utils.getRarityFromLore(jsonStack.get("lore").getAsJsonArray());
 
-		if (internal.equals("HEGEMONY_ARTIFACT")) {
+		if ("HEGEMONY_ARTIFACT".equals(internal)) {
 			switch (rarity) {
 				case 4:
 					return 16;
@@ -909,37 +1301,28 @@ public class AccessoryBagOverlay {
 			}
 		}
 
-		if (internal.contains("ABICASE")) {
+		if (internal != null && internal.contains("ABICASE")) {
 			abi = getAbiphoneMagicPower();
 		}
 
-		switch (rarity) {
-			case 0:
-			case 6:
-				return abi + 3;
-			case 1:
-			case 7:
-				return abi + 5;
-			case 2:
-				return abi + 8;
-			case 3:
-				return abi + 12;
-			case 4:
-				return abi + 16;
-			case 5:
-				return abi + 22;
-		}
-
-		return 0;
+		int base = getMpFromRarity(rarity);
+		return base > 0 ? (abi + base) : 0;
 	}
 
 	public static void renderButton(ItemStack stack, int x, int y, List<String> tooltip) {
-		GlStateManager.color(1, 1, 1, 1);
-		Minecraft.getMinecraft().getTextureManager().bindTexture(accessory_bag_overlay);
-		GlStateManager.disableLighting();
-		Utils.drawTexturedRect(x, y, 17, 17, 168f / 196f, 184f / 196f, 112f / 128f, 1f, GL11.GL_NEAREST); // slot
+		if (stack == null) return;
+		loadBgStyleIfNeeded();
+		if (isMinecraftBgStyle()) {
+			GlStateManager.color(1, 1, 1, 1);
+			Minecraft.getMinecraft().getTextureManager().bindTexture(accessory_bag_overlay);
+			GlStateManager.disableLighting();
+			Utils.drawTexturedRect(x, y, 17, 17, 168f / 196f, 184f / 196f, 112f / 128f, 1f, GL11.GL_NEAREST); // slot
+		} else {
+			drawStyledRect(x, y, 17, 17, 0x66000000, getPanelBorderColor(), false);
+		}
 		RenderHelper.enableGUIStandardItemLighting();
 		Minecraft.getMinecraft().getRenderItem().renderItemIntoGUI(stack, x, y); // item
+		RenderHelper.disableStandardItemLighting();
 		if (new Rectangle(x, y, 16, 16).contains(mouseX(), mouseY())) {
 			Utils.drawHoveringText(
 				tooltip,
@@ -952,23 +1335,22 @@ public class AccessoryBagOverlay {
 	}
 
 	public static void highlightDuplicates() {
+		if (duplicates == null || duplicates.isEmpty()) return;
 		AccessorGuiContainer accessor = (AccessorGuiContainer) Minecraft.getMinecraft().currentScreen;
 		int guiLeft = accessor.getGuiLeft();
 		int guiTop = accessor.getGuiTop();
 
+		Set<String> dupeNames = new HashSet<>();
+		for (ItemStack d : duplicates) {
+			if (d != null) dupeNames.add(d.getDisplayName());
+		}
+
 		for (Slot slot : Minecraft.getMinecraft().thePlayer.openContainer.inventorySlots) {
 			ItemStack stack = slot.getStack();
 			if (stack != null && isAccessory(stack)) {
-				String resolvedId = NotEnoughUpdates.INSTANCE.manager
-					.createItemResolutionQuery()
-					.withItemStack(stack)
-					.resolveInternalName();
+				String resolvedId = resolveAccessoryId(stack);
 				if (!dupe_showPersonal && resolvedId != null && resolvedId.matches("PERSONAL_(DELETOR|COMPACTOR)_[0-9]+")) continue;
-				if (duplicates != null && duplicates
-					.stream()
-					.map(ItemStack::getDisplayName)
-					.collect(Collectors.toList())
-					.contains(stack.getDisplayName())) {
+				if (dupeNames.contains(stack.getDisplayName())) {
 					GlStateManager.translate(0, 0, 50);
 					GuiScreen.drawRect(
 						guiLeft + slot.xDisplayPosition,
@@ -985,38 +1367,39 @@ public class AccessoryBagOverlay {
 
 	public static void fillDuplicates() {
 		if (duplicates != null) return;
-		JsonObject misc = Constants.MISC;
-		JsonElement talisman_upgrades_element = misc.get("talisman_upgrades");
-		if (talisman_upgrades_element == null) {
-			Utils.showOutdatedRepoNotification("misc.json talisman_upgrades");
-			return;
-		}
-		JsonObject talisman_upgrades = talisman_upgrades_element.getAsJsonObject();
-
 		duplicates = new HashSet<>();
+
+		JsonObject misc = getMiscJson();
+		JsonObject talisman_upgrades = (misc != null && misc.has("talisman_upgrades"))
+			? misc.get("talisman_upgrades").getAsJsonObject()
+			: null;
+
 		ArrayList<String> duplicatesIDs = new ArrayList<>();
+		Set<String> prevKeys = new HashSet<>();
+		Map<String, ItemStack> firstByKey = new HashMap<>();
 
-		Set<String> prevInternalnames = new HashSet<>();
 		for (ItemStack stack : accessoryStacks) {
-			String internalname =
-				NotEnoughUpdates.INSTANCE.manager.createItemResolutionQuery().withItemStack(stack).resolveInternalName();
-			if (internalname == null || internalname.isEmpty()) continue;
+			if (stack == null) continue;
+			String internalname = resolveAccessoryId(stack);
+			String key = (internalname != null && !internalname.isEmpty())
+				? internalname
+				: ("name:" + normalizeName(stack.getDisplayName()));
 
-			if (prevInternalnames.contains(internalname)) {
+			if (prevKeys.contains(key)) {
 				duplicates.add(stack);
-				duplicatesIDs.add(internalname);
+				ItemStack first = firstByKey.get(key);
+				if (first != null) duplicates.add(first);
+				if (internalname != null) duplicatesIDs.add(internalname);
 				continue;
 			}
-			prevInternalnames.add(internalname);
+			prevKeys.add(key);
+			firstByKey.put(key, stack);
 
-			if (talisman_upgrades.has(internalname)) {
+			if (internalname != null && talisman_upgrades != null && talisman_upgrades.has(internalname)) {
 				JsonArray upgrades = talisman_upgrades.get(internalname).getAsJsonArray();
 				for (ItemStack stack2 : accessoryStacks) {
-					if (stack != stack2) {
-						String internalname2 = NotEnoughUpdates.INSTANCE.manager
-							.createItemResolutionQuery()
-							.withItemStack(stack2)
-							.resolveInternalName();
+					if (stack != stack2 && stack2 != null) {
+						String internalname2 = resolveAccessoryId(stack2);
 						if (internalname2 == null || internalname2.isEmpty()) continue;
 						boolean toAdd = false;
 						ArrayList<String> upgradeIDs = new ArrayList<>();
@@ -1033,23 +1416,20 @@ public class AccessoryBagOverlay {
 				}
 			}
 		}
-		for (ItemStack accessoryStack : accessoryStacks) {
-			String internalID = NotEnoughUpdates.INSTANCE.manager
-				.createItemResolutionQuery()
-				.withItemStack(accessoryStack)
-				.resolveInternalName();
-			if (internalID != null && duplicatesIDs.contains(internalID)) {
-				duplicates.add(accessoryStack);
+
+		if (!duplicatesIDs.isEmpty()) {
+			for (ItemStack accessoryStack : accessoryStacks) {
+				String internalID = resolveAccessoryId(accessoryStack);
+				if (internalID != null && duplicatesIDs.contains(internalID)) {
+					duplicates.add(accessoryStack);
+				}
 			}
 		}
 	}
 
 	public static void renderAccessoryHover(Rectangle rect, ItemStack stack) {
 		if (rect.contains(mouseX(), mouseY())) {
-			String internal = NotEnoughUpdates.INSTANCE.manager
-				.createItemResolutionQuery()
-				.withItemStack(stack)
-				.resolveInternalName();
+			String internal = resolveAccessoryId(stack);
 			tooltipToDisplay = Arrays.asList(
 				stack.getDisplayName().replace("*", ""),
 				"",
@@ -1110,3 +1490,4 @@ public class AccessoryBagOverlay {
 		if (NotEnoughUpdates.INSTANCE.config.misc.guiButtonClicks) Utils.playPressSound();
 	}
 }
+// McQueen bundle 2026-12-15
