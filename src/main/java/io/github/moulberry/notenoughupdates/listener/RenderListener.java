@@ -380,6 +380,7 @@ public class RenderListener {
 				renderDungKuudraChestOverlay(event.gui);
 				if (NotEnoughUpdates.INSTANCE.config.accessoryBag.enableOverlay) {
 					AccessoryBagOverlay.renderOverlay();
+					AccessoryBagOverlay.restoreGuiGlState();
 				}
 			}
 		}
@@ -572,6 +573,7 @@ public class RenderListener {
 			renderDungKuudraChestOverlay(event.gui);
 			if (NotEnoughUpdates.INSTANCE.config.accessoryBag.enableOverlay) {
 				AccessoryBagOverlay.renderOverlay();
+				AccessoryBagOverlay.restoreGuiGlState();
 			}
 		}
 
