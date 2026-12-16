@@ -30,6 +30,7 @@ import io.github.moulberry.notenoughupdates.auction.APIManager;
 import io.github.moulberry.notenoughupdates.autosubscribe.NEUAutoSubscribe;
 import io.github.moulberry.notenoughupdates.core.util.ArrowPagesUtils;
 import io.github.moulberry.notenoughupdates.events.ButtonExclusionZoneEvent;
+import io.github.moulberry.notenoughupdates.events.RepositoryReloadEvent;
 import io.github.moulberry.notenoughupdates.mixins.AccessorGuiContainer;
 import io.github.moulberry.notenoughupdates.options.NEUConfig;
 import io.github.moulberry.notenoughupdates.profileviewer.GuiProfileViewer;
@@ -188,9 +189,20 @@ public class AccessoryBagOverlay {
 		}
 	}
 
+	public static void restoreGuiGlState() {
+		RenderHelper.disableStandardItemLighting();
+		GlStateManager.disableLighting();
+		GlStateManager.enableTexture2D();
+		GlStateManager.enableBlend();
+		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+		GlStateManager.enableAlpha();
+		GlStateManager.color(1f, 1f, 1f, 1f);
+	}
+
 	private static void drawStyledRect(int x, int y, int w, int h, int fill, int border, boolean openLeftBorder) {
 		GlStateManager.disableLighting();
 		GlStateManager.enableBlend();
+		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
 		GlStateManager.color(1f, 1f, 1f, 1f);
 		GuiScreen.drawRect(x, y, x + w, y + h, fill);
 		GuiScreen.drawRect(x, y, x + w, y + 1, border);
@@ -199,7 +211,7 @@ public class AccessoryBagOverlay {
 			GuiScreen.drawRect(x, y, x + 1, y + h, border);
 		}
 		GuiScreen.drawRect(x + w - 1, y, x + w, y + h, border);
-		GlStateManager.color(1f, 1f, 1f, 1f);
+		restoreGuiGlState();
 	}
 
 	private static void drawPanelBackground(int x, int y, int w, int h) {
@@ -238,6 +250,14 @@ public class AccessoryBagOverlay {
 		bgTooltip.add("§7Style: §f" + BG_STYLE_NAMES[bgStyleIndex]);
 		bgTooltip.add("§eClick to cycle style");
 		renderButton(new ItemStack(Items.painting), x + 8, y + 107, bgTooltip);
+	}
+
+	@SubscribeEvent
+	public void onRepositoryReload(RepositoryReloadEvent event) {
+		accessoryNameToId = null;
+		fallbackMisc = null;
+		fallbackMiscSearched = false;
+		resetCache();
 	}
 
 	@SubscribeEvent
@@ -317,10 +337,10 @@ public class AccessoryBagOverlay {
 	}
 
 	private static void ensureAccessoryNameIndex() {
-		if (accessoryNameToId != null) return;
-		accessoryNameToId = new HashMap<>();
+		if (accessoryNameToId != null && !accessoryNameToId.isEmpty()) return;
 		Map<String, JsonObject> infoMap = NotEnoughUpdates.INSTANCE.manager.getItemInformation();
-		if (infoMap == null) return;
+		if (infoMap == null || infoMap.isEmpty()) return;
+		accessoryNameToId = new HashMap<>();
 		for (Map.Entry<String, JsonObject> entry : infoMap.entrySet()) {
 			JsonObject obj = entry.getValue();
 			if (obj == null || !obj.has("lore") || !obj.has("displayname")) continue;
@@ -342,6 +362,7 @@ public class AccessoryBagOverlay {
 		if (id != null && !id.isEmpty()) return id;
 
 		ensureAccessoryNameIndex();
+		if (accessoryNameToId == null || accessoryNameToId.isEmpty()) return null;
 		String clean = normalizeName(stack.getDisplayName());
 		if (clean.isEmpty()) return null;
 
@@ -719,22 +740,24 @@ public class AccessoryBagOverlay {
 				? misc.get("talisman_upgrades").getAsJsonObject()
 				: new JsonObject();
 
-			missing = new ArrayList<>();
-
+			List<ItemStack> computedMissing = new ArrayList<>();
 			List<String> missingInternal = new ArrayList<>();
 
-			List<String> ignoredTalisman = new ArrayList<>();
-			if (misc != null && misc.has("ignored_talisman")) {
+			Set<String> ignoredTalisman = new HashSet<>();
+			if (misc != null && misc.has("ignored_talisman") && misc.get("ignored_talisman").isJsonArray()) {
 				for (JsonElement jsonElement : misc.getAsJsonArray("ignored_talisman")) {
-					ignoredTalisman.add(jsonElement.getAsString());
+					if (jsonElement != null && jsonElement.isJsonPrimitive()) {
+						ignoredTalisman.add(jsonElement.getAsString());
+					}
 				}
 			}
 
 			for (Map.Entry<String, JsonObject> entry : allItems.entrySet()) {
 				JsonObject val = entry.getValue();
 				if (val == null || !val.has("internalname")) continue;
-				if (ignoredTalisman.contains(val.get("internalname").getAsString())) continue;
-				if (val.has("lore")) {
+				String idKey = val.get("internalname").getAsString();
+				if (ignoredTalisman.contains(idKey)) continue;
+				if (val.has("lore") && val.get("lore").isJsonArray()) {
 					if (checkItemType(
 						val.get("lore").getAsJsonArray(),
 						"ACCESSORY",
@@ -746,12 +769,18 @@ public class AccessoryBagOverlay {
 				}
 			}
 
+			Set<String> ownedCleanNames = new HashSet<>();
 			for (ItemStack stack : accessoryStacks) {
+				if (stack == null) continue;
+				String cleanOwned = normalizeName(stack.getDisplayName());
+				if (!cleanOwned.isEmpty()) ownedCleanNames.add(cleanOwned);
+
 				String internalname = resolveAccessoryId(stack);
 				if (internalname == null || internalname.isEmpty()) continue;
 				missingInternal.remove(internalname);
 
 				for (Map.Entry<String, JsonElement> talisman_upgrade_element : talisman_upgrades.entrySet()) {
+					if (talisman_upgrade_element.getValue() == null || !talisman_upgrade_element.getValue().isJsonArray()) continue;
 					JsonArray upgrades = talisman_upgrade_element.getValue().getAsJsonArray();
 					for (int j = 0; j < upgrades.size(); j++) {
 						String upgrade = upgrades.get(j).getAsString();
@@ -769,37 +798,62 @@ public class AccessoryBagOverlay {
 						.collect(Collectors.toList()));
 				}
 			}
-			missingInternal.sort(getItemComparator(missing_useMP));
 
+			// Crash-proof sort: precompute sort keys so TimSort comparator can never violate transitivity or throw
+			final Map<String, Double> sortScore = new HashMap<>();
+			for (String id : missingInternal) {
+				double cost = getItemPrice(id);
+				int mp = Math.max(1, getMagicalPowerForItem(id));
+				if (Double.isNaN(cost) || Double.isInfinite(cost) || cost <= 0) {
+					// No Hypixel AH/BZ data (Fakepixel): sort by MP (highest MP first if missing_useMP, lowest rarity/easiest first otherwise)
+					sortScore.put(id, missing_useMP ? (1e15 - mp * 1e12) : (1e15 + mp * 1e12));
+				} else {
+					sortScore.put(id, missing_useMP ? (cost / mp) : cost);
+				}
+			}
+			missingInternal.sort((o1, o2) -> {
+				double s1 = sortScore.getOrDefault(o1, Double.MAX_VALUE);
+				double s2 = sortScore.getOrDefault(o2, Double.MAX_VALUE);
+				int cmp = Double.compare(s1, s2);
+				return cmp != 0 ? cmp : o1.compareTo(o2);
+			});
+
+			Set<String> missingInternalSet = new HashSet<>(missingInternal);
 			Set<String> missingDisplayNames = new HashSet<>();
 			for (String internal : missingInternal) {
-				boolean hasDup = false;
-
-				if (talisman_upgrades.has(internal)) {
-					JsonArray upgrades = talisman_upgrades.get(internal).getAsJsonArray();
-					for (int j = 0; j < upgrades.size(); j++) {
-						String upgrade = upgrades.get(j).getAsString();
-						if (missingInternal.contains(upgrade)) {
-							hasDup = true;
-							break;
+				try {
+					boolean hasDup = false;
+					if (talisman_upgrades.has(internal) && talisman_upgrades.get(internal).isJsonArray()) {
+						JsonArray upgrades = talisman_upgrades.get(internal).getAsJsonArray();
+						for (int j = 0; j < upgrades.size(); j++) {
+							String upgrade = upgrades.get(j).getAsString();
+							if (missingInternalSet.contains(upgrade)) {
+								hasDup = true;
+								break;
+							}
 						}
 					}
+
+					JsonObject itemJson = allItems.get(internal);
+					if (itemJson == null) continue;
+					ItemStack stack = NotEnoughUpdates.INSTANCE.manager.jsonToStack(itemJson, false);
+					if (stack == null) continue;
+
+					String disp = stack.getDisplayName();
+					if (disp == null || disp.isEmpty()) continue;
+					if (ownedCleanNames.contains(normalizeName(disp))) continue;
+					if (missingDisplayNames.contains(disp)) continue;
+					missingDisplayNames.add(disp);
+
+					if (hasDup) {
+						if (!missing_showAllTiers) continue;
+						stack.setStackDisplayName(disp + "*");
+					}
+					computedMissing.add(stack);
+				} catch (Exception ignored) {
 				}
-
-				JsonObject itemJson = allItems.get(internal);
-				if (itemJson == null) continue;
-				ItemStack stack = NotEnoughUpdates.INSTANCE.manager.jsonToStack(itemJson, false);
-				if (stack == null) continue;
-
-				if (missingDisplayNames.contains(stack.getDisplayName())) continue;
-				missingDisplayNames.add(stack.getDisplayName());
-
-				if (hasDup) {
-					if (!missing_showAllTiers) continue;
-					stack.setStackDisplayName(stack.getDisplayName() + "*");
-				}
-				missing.add(stack);
 			}
+			missing = computedMissing;
 		}
 		if (missing.isEmpty()) {
 			drawTitle(x, y, "No Missing");
@@ -813,11 +867,13 @@ public class AccessoryBagOverlay {
 				String internal = resolveAccessoryId(missingStack);
 				if ("RIFT_PRISM".equals(internal) && hasConsumedRiftPrism()) continue;
 				double price = (internal != null) ? getItemPrice(internal) : -1;
+				int itemMp = (internal != null) ? getMagicalPowerForItem(internal) : 0;
+				String rightTxt = (price > 0)
+					? ("§6" + Utils.shortNumberFormat(price, 0))
+					: (itemMp > 0 ? ("§b+" + itemMp + " MP") : "§7-");
 				Utils.renderAlignedString(
 					s,
-					price != -1
-						? "§6" + Utils.shortNumberFormat(price, 0)
-						: "§7-",
+					rightTxt,
 					x + 5,
 					y + 20 + 11 * yIndex,
 					158
@@ -1082,6 +1138,7 @@ public class AccessoryBagOverlay {
 							drawTabBackground(guiLeft + xSize + 168, guiTop + 20 * i, 25, 22, false);
 							RenderHelper.enableGUIStandardItemLighting();
 							Utils.drawItemStack(TAB_STACKS[i], guiLeft + xSize + 168 + 5, guiTop + 20 * i + 3);
+							restoreGuiGlState();
 						}
 					}
 
@@ -1127,10 +1184,13 @@ public class AccessoryBagOverlay {
 					}
 				} catch (Exception e) {
 					e.printStackTrace();
+				} finally {
+					restoreGuiGlState();
 				}
 				if (tooltipToDisplay != null) {
 					Utils.drawHoveringText(tooltipToDisplay, mouseX(), mouseY(), eventGui.width, eventGui.height, -1);
 					tooltipToDisplay = null;
+					restoreGuiGlState();
 				}
 			}
 		}
@@ -1220,12 +1280,16 @@ public class AccessoryBagOverlay {
 	}
 
 	private static int checkItemType(JsonArray lore, String... typeMatches) {
+		if (lore == null) return -1;
 		for (int i = lore.size() - 1; i >= 0; i--) {
-			String clean = Utils.cleanColour(lore.get(i).getAsString()).trim().toUpperCase(Locale.US);
+			JsonElement el = lore.get(i);
+			if (el == null || !el.isJsonPrimitive()) continue;
+			String clean = Utils.cleanColour(el.getAsString()).trim().toUpperCase(Locale.US);
 
 			for (String rarity : Utils.rarityArr) {
 				for (int j = 0; j < typeMatches.length; j++) {
-					if (clean.endsWith(rarity + " " + typeMatches[j])) {
+					if (clean.contains(rarity + " " + typeMatches[j]) ||
+						clean.contains(rarity + " DUNGEON " + typeMatches[j])) {
 						return j;
 					}
 				}
@@ -1283,13 +1347,11 @@ public class AccessoryBagOverlay {
 	}
 
 	public static int getMagicalPowerForItem(String internal) {
+		if (internal == null || internal.isEmpty()) return 0;
 		int abi = 0;
-		JsonObject jsonStack = NotEnoughUpdates.INSTANCE.manager.getJsonForItem(
-			NotEnoughUpdates.INSTANCE.manager.
-				createItemResolutionQuery().
-				withKnownInternalName(internal).
-				resolveToItemStack());
-		if (jsonStack == null || !jsonStack.has("lore")) return 0;
+		Map<String, JsonObject> allItems = NotEnoughUpdates.INSTANCE.manager.getItemInformation();
+		JsonObject jsonStack = (allItems != null) ? allItems.get(internal) : null;
+		if (jsonStack == null || !jsonStack.has("lore") || !jsonStack.get("lore").isJsonArray()) return 0;
 		int rarity = Utils.getRarityFromLore(jsonStack.get("lore").getAsJsonArray());
 
 		if ("HEGEMONY_ARTIFACT".equals(internal)) {
@@ -1322,7 +1384,7 @@ public class AccessoryBagOverlay {
 		}
 		RenderHelper.enableGUIStandardItemLighting();
 		Minecraft.getMinecraft().getRenderItem().renderItemIntoGUI(stack, x, y); // item
-		RenderHelper.disableStandardItemLighting();
+		restoreGuiGlState();
 		if (new Rectangle(x, y, 16, 16).contains(mouseX(), mouseY())) {
 			Utils.drawHoveringText(
 				tooltip,
@@ -1331,6 +1393,7 @@ public class AccessoryBagOverlay {
 				getScaledResolution().getScaledHeight(),
 				-1
 			);
+			restoreGuiGlState();
 		}
 	}
 
@@ -1363,6 +1426,7 @@ public class AccessoryBagOverlay {
 				}
 			}
 		}
+		restoreGuiGlState();
 	}
 
 	public static void fillDuplicates() {
