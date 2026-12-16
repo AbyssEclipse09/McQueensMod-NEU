@@ -1,5 +1,10 @@
 package io.github.moulberry.notenoughupdates.mcqueen;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenRoutesConfig;
 import net.minecraft.client.Minecraft;
@@ -15,6 +20,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -24,7 +30,8 @@ public class McQueenRoutes {
 
 	public enum RouteScope {
 		CRYSTAL_HOLLOWS,
-		SKYBLOCK
+		SKYBLOCK,
+		GARDEN
 	}
 
 	public static class PathNode {
@@ -32,12 +39,22 @@ public class McQueenRoutes {
 		public final double y;
 		public final double z;
 		public final boolean stopPoint;
+		public final float yaw;
+		public final float pitch;
+		public final boolean hasAngle;
 
 		public PathNode(double x, double y, double z, boolean stopPoint) {
+			this(x, y, z, stopPoint, 0.0F, 0.0F, false);
+		}
+
+		public PathNode(double x, double y, double z, boolean stopPoint, float yaw, float pitch, boolean hasAngle) {
 			this.x = x;
 			this.y = y;
 			this.z = z;
 			this.stopPoint = stopPoint;
+			this.yaw = yaw;
+			this.pitch = pitch;
+			this.hasAngle = hasAngle;
 		}
 	}
 
@@ -56,13 +73,18 @@ public class McQueenRoutes {
 		}
 	}
 
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
 	private final McQueenCrystalTracker tracker;
 	private final File permanentFile;
+	private final File gardenFile;
 
 	// Section 1: Crystal Hollows (Lobby-Only, auto-clears on lobby change)
 	private final List<SavedRoute> chRoutes = new ArrayList<SavedRoute>();
 	// Section 2: SkyBlock Permanent (Anywhere in SkyBlock, saved to disk forever)
 	private final List<SavedRoute> sbRoutes = new ArrayList<SavedRoute>();
+	// Section 3: Garden Permanent (Saved to mcqueen_garden_routes.json until manually deleted)
+	private final List<SavedRoute> gardenRoutes = new ArrayList<SavedRoute>();
 
 	private boolean recording = false;
 	private boolean paused = false;
@@ -78,7 +100,9 @@ public class McQueenRoutes {
 	public McQueenRoutes(McQueenCrystalTracker tracker, File neuDir) {
 		this.tracker = tracker;
 		this.permanentFile = new File(neuDir, "mcqueen_routes.cfg");
+		this.gardenFile = new File(neuDir, "mcqueen_garden_routes.json");
 		loadPermanentRoutes();
+		loadGardenRoutes();
 	}
 
 	private McQueenRoutesConfig cfg() {
@@ -87,6 +111,16 @@ public class McQueenRoutes {
 
 	public List<SavedRoute> getCrystalHollowsRoutes() { return chRoutes; }
 	public List<SavedRoute> getSkyBlockRoutes() { return sbRoutes; }
+	public List<SavedRoute> getGardenRoutes() { return gardenRoutes; }
+
+	public List<SavedRoute> getAllSavedRoutes() {
+		List<SavedRoute> all = new ArrayList<SavedRoute>();
+		all.addAll(gardenRoutes);
+		all.addAll(chRoutes);
+		all.addAll(sbRoutes);
+		return all;
+	}
+
 	public boolean isRecording() { return recording && recordingRoute != null; }
 	public boolean isPaused() { return paused; }
 	public SavedRoute getRecordingRoute() { return recordingRoute; }
@@ -97,6 +131,16 @@ public class McQueenRoutes {
 		if (activeRoute == null || activeRoute.nodes.isEmpty()) return 0;
 		if (activeNodeIndex < 0 || activeNodeIndex >= activeRoute.nodes.size()) activeNodeIndex = 0;
 		return activeNodeIndex;
+	}
+
+	public void setActiveNodeIndex(int idx) {
+		if (activeRoute == null || activeRoute.nodes.isEmpty()) {
+			activeNodeIndex = 0;
+			return;
+		}
+		if (idx < 0) idx = 0;
+		if (idx >= activeRoute.nodes.size()) idx = activeRoute.nodes.size() - 1;
+		activeNodeIndex = idx;
 	}
 
 	public void onWorldUnload() {
@@ -131,13 +175,31 @@ public class McQueenRoutes {
 
 		RouteScope scope = forcedScope;
 		if (scope == null) {
-			scope = tracker.isInCrystalHollows() ? RouteScope.CRYSTAL_HOLLOWS : RouteScope.SKYBLOCK;
+			McQueenGardenUtil g = McQueenManager.getInstance().getGarden();
+			if (g != null && g.isInGarden()) {
+				scope = RouteScope.GARDEN;
+			} else if (tracker.isInCrystalHollows()) {
+				scope = RouteScope.CRYSTAL_HOLLOWS;
+			} else {
+				scope = RouteScope.SKYBLOCK;
+			}
 		}
 
 		String cleanName = (rawName == null) ? "" : rawName.trim().replace("|", "").replace(";", "");
 		if (cleanName.isEmpty()) {
-			int nextNum = (scope == RouteScope.CRYSTAL_HOLLOWS ? chRoutes.size() : sbRoutes.size()) + 1;
-			cleanName = (scope == RouteScope.CRYSTAL_HOLLOWS ? "CH Route " : "SB Route ") + nextNum;
+			int nextNum;
+			String pfx;
+			if (scope == RouteScope.GARDEN) {
+				nextNum = gardenRoutes.size() + 1;
+				pfx = "Garden Route ";
+			} else if (scope == RouteScope.CRYSTAL_HOLLOWS) {
+				nextNum = chRoutes.size() + 1;
+				pfx = "CH Route ";
+			} else {
+				nextNum = sbRoutes.size() + 1;
+				pfx = "SB Route ";
+			}
+			cleanName = pfx + nextNum;
 		}
 
 		String area = detectAreaTag(mc, scope);
@@ -149,19 +211,25 @@ public class McQueenRoutes {
 		double px = Math.floor(mc.thePlayer.posX) + 0.5;
 		double py = Math.floor(mc.thePlayer.posY);
 		double pz = Math.floor(mc.thePlayer.posZ) + 0.5;
-		recordingRoute.nodes.add(new PathNode(px, py, pz, true));
+		boolean saveAngles = (scope == RouteScope.GARDEN);
+		recordingRoute.nodes.add(new PathNode(px, py, pz, true, mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch, saveAngles));
 		lastRecX = px;
 		lastRecY = py;
 		lastRecZ = pz;
 		lastRecYaw = mc.thePlayer.rotationYaw;
 
-		String scopeLabel = (scope == RouteScope.CRYSTAL_HOLLOWS)
-			? (EnumChatFormatting.LIGHT_PURPLE + "Crystal Hollows [Lobby-Only]")
-			: (EnumChatFormatting.GREEN + "SkyBlock [Permanent]");
+		String scopeLabel;
+		if (scope == RouteScope.GARDEN) {
+			scopeLabel = EnumChatFormatting.GREEN + "Garden [Permanent + Angles]";
+		} else if (scope == RouteScope.CRYSTAL_HOLLOWS) {
+			scopeLabel = EnumChatFormatting.LIGHT_PURPLE + "Crystal Hollows [Lobby-Only]";
+		} else {
+			scopeLabel = EnumChatFormatting.AQUA + "SkyBlock [Permanent]";
+		}
 
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "Recording started: "
 			+ EnumChatFormatting.AQUA + cleanName + EnumChatFormatting.GRAY + " (" + scopeLabel + EnumChatFormatting.GRAY + ")");
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.GRAY + "Walk/Etherwarp your path, then use "
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.GRAY + "Walk your farm/mining path, then use "
 			+ EnumChatFormatting.YELLOW + "/mq r stop");
 	}
 
@@ -182,18 +250,23 @@ public class McQueenRoutes {
 		double px = Math.floor(mc.thePlayer.posX) + 0.5;
 		double py = Math.floor(mc.thePlayer.posY);
 		double pz = Math.floor(mc.thePlayer.posZ) + 0.5;
+		float yaw = mc.thePlayer.rotationYaw;
+		float pitch = mc.thePlayer.rotationPitch;
 
 		if (isRecording()) {
-			recordingRoute.nodes.add(new PathNode(px, py, pz, true));
+			boolean saveAngles = (recordingRoute.scope == RouteScope.GARDEN);
+			recordingRoute.nodes.add(new PathNode(px, py, pz, true, yaw, pitch, saveAngles));
 			lastRecX = px; lastRecY = py; lastRecZ = pz;
-			lastRecYaw = mc.thePlayer.rotationYaw;
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Marked Vein/Stop #" + recordingRoute.nodes.size()
+			lastRecYaw = yaw;
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Marked Corner/Stop #" + recordingRoute.nodes.size()
 				+ EnumChatFormatting.GRAY + " on " + EnumChatFormatting.AQUA + recordingRoute.name);
 			return;
 		}
 		if (activeRoute != null) {
-			activeRoute.nodes.add(new PathNode(px, py, pz, true));
+			boolean saveAngles = (activeRoute.scope == RouteScope.GARDEN);
+			activeRoute.nodes.add(new PathNode(px, py, pz, true, yaw, pitch, saveAngles));
 			if (activeRoute.scope == RouteScope.SKYBLOCK) savePermanentRoutes();
+			else if (activeRoute.scope == RouteScope.GARDEN) saveGardenRoutes();
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Added Stop #" + activeRoute.nodes.size()
 				+ EnumChatFormatting.GRAY + " to " + EnumChatFormatting.AQUA + activeRoute.name);
 			return;
@@ -222,12 +295,13 @@ public class McQueenRoutes {
 			double px = Math.floor(mc.thePlayer.posX) + 0.5;
 			double py = Math.floor(mc.thePlayer.posY);
 			double pz = Math.floor(mc.thePlayer.posZ) + 0.5;
-			if (McQueenCrystalTracker.distance3D(px, py, pz, lastRecX, lastRecY, lastRecZ) >= 1.2) {
-				finished.nodes.add(new PathNode(px, py, pz, true));
+			if (McQueenCrystalTracker.distance3D(px, py, pz, lastRecX, lastRecY, lastRecZ) >= 1.0) {
+				boolean saveAngles = (finished.scope == RouteScope.GARDEN);
+				finished.nodes.add(new PathNode(px, py, pz, true, mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch, saveAngles));
 			}
 		}
 
-		List<SavedRoute> targetList = (finished.scope == RouteScope.CRYSTAL_HOLLOWS) ? chRoutes : sbRoutes;
+		List<SavedRoute> targetList = getListForScope(finished.scope);
 		boolean replaced = false;
 		for (int i = 0; i < targetList.size(); i++) {
 			if (targetList.get(i).name.equalsIgnoreCase(finished.name)) {
@@ -238,6 +312,7 @@ public class McQueenRoutes {
 		}
 		if (!replaced) targetList.add(finished);
 		if (finished.scope == RouteScope.SKYBLOCK) savePermanentRoutes();
+		else if (finished.scope == RouteScope.GARDEN) saveGardenRoutes();
 
 		activeRoute = finished;
 		activeNodeIndex = 0;
@@ -246,6 +321,12 @@ public class McQueenRoutes {
 
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Saved & Loaded route "
 			+ EnumChatFormatting.AQUA + finished.name + EnumChatFormatting.GRAY + " (" + finished.nodes.size() + " pts)");
+	}
+
+	private List<SavedRoute> getListForScope(RouteScope scope) {
+		if (scope == RouteScope.GARDEN) return gardenRoutes;
+		if (scope == RouteScope.CRYSTAL_HOLLOWS) return chRoutes;
+		return sbRoutes;
 	}
 
 	public void loadRoute(SavedRoute route) {
@@ -274,26 +355,40 @@ public class McQueenRoutes {
 
 	public void cycleSavedRoute() {
 		List<SavedRoute> pool = new ArrayList<SavedRoute>();
+		McQueenGardenUtil g = McQueenManager.getInstance().getGarden();
+		if (g != null && g.isInGarden()) {
+			pool.addAll(gardenRoutes);
+		}
 		if (tracker.isInCrystalHollows()) {
 			pool.addAll(chRoutes);
 		}
-		pool.addAll(sbRoutes);
 		if (pool.isEmpty()) {
+			pool.addAll(gardenRoutes);
+			pool.addAll(chRoutes);
+		}
+		pool.addAll(sbRoutes);
+
+		// Deduplicate preserving order
+		List<SavedRoute> unique = new ArrayList<SavedRoute>();
+		for (SavedRoute r : pool) {
+			if (!unique.contains(r)) unique.add(r);
+		}
+		if (unique.isEmpty()) {
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "No saved routes yet. Start one with /mq r start <name>");
 			return;
 		}
-		int idx = pool.indexOf(activeRoute);
-		int next = (idx + 1) % pool.size();
-		loadRoute(pool.get(next));
+		int idx = unique.indexOf(activeRoute);
+		int next = (idx + 1) % unique.size();
+		loadRoute(unique.get(next));
 	}
 
 	public boolean loadRouteByName(String query) {
 		if (query == null || query.trim().isEmpty()) return false;
 		String q = query.trim().toLowerCase(Locale.US);
-		for (SavedRoute r : chRoutes) {
-			if (r.name.toLowerCase(Locale.US).contains(q)) { loadRoute(r); return true; }
+		for (SavedRoute r : getAllSavedRoutes()) {
+			if (r.name.equalsIgnoreCase(q)) { loadRoute(r); return true; }
 		}
-		for (SavedRoute r : sbRoutes) {
+		for (SavedRoute r : getAllSavedRoutes()) {
 			if (r.name.toLowerCase(Locale.US).contains(q)) { loadRoute(r); return true; }
 		}
 		return false;
@@ -302,10 +397,10 @@ public class McQueenRoutes {
 	public boolean deleteRouteByName(String query) {
 		if (query == null || query.trim().isEmpty()) return false;
 		String q = query.trim().toLowerCase(Locale.US);
-		for (SavedRoute r : chRoutes) {
-			if (r.name.toLowerCase(Locale.US).contains(q)) { deleteRoute(r); return true; }
+		for (SavedRoute r : getAllSavedRoutes()) {
+			if (r.name.equalsIgnoreCase(q)) { deleteRoute(r); return true; }
 		}
-		for (SavedRoute r : sbRoutes) {
+		for (SavedRoute r : getAllSavedRoutes()) {
 			if (r.name.toLowerCase(Locale.US).contains(q)) { deleteRoute(r); return true; }
 		}
 		return false;
@@ -313,13 +408,26 @@ public class McQueenRoutes {
 
 	public void deleteRoute(SavedRoute route) {
 		if (route == null) return;
-		if (activeRoute == route) { activeRoute = null; activeNodeIndex = 0; }
-		if (route.scope == RouteScope.CRYSTAL_HOLLOWS) chRoutes.remove(route);
-		else { sbRoutes.remove(route); savePermanentRoutes(); }
+		if (activeRoute == route) {
+			unloadRoute();
+		}
+		if (route.scope == RouteScope.CRYSTAL_HOLLOWS) {
+			chRoutes.remove(route);
+		} else if (route.scope == RouteScope.GARDEN) {
+			gardenRoutes.remove(route);
+			saveGardenRoutes();
+		} else {
+			sbRoutes.remove(route);
+			savePermanentRoutes();
+		}
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "Deleted route: " + EnumChatFormatting.AQUA + route.name);
 	}
 
 	public void unloadRoute() {
+		McQueenGardenUtil g = McQueenManager.getInstance().getGarden();
+		if (g != null && g.isAutoFollowActive()) {
+			g.stopAllAutomation("Route unloaded", false);
+		}
 		if (activeRoute != null) {
 			String old = activeRoute.name;
 			activeRoute = null;
@@ -347,8 +455,11 @@ public class McQueenRoutes {
 	}
 
 	public void printRouteListToChat() {
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Garden Permanent (" + gardenRoutes.size() + "): " + formatNames(gardenRoutes));
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.LIGHT_PURPLE + "CH Lobby Routes (" + chRoutes.size() + "): " + formatNames(chRoutes));
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "SkyBlock Permanent (" + sbRoutes.size() + "): " + formatNames(sbRoutes));
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "SkyBlock Permanent (" + sbRoutes.size() + "): " + formatNames(sbRoutes));
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.GRAY + "Tip: Use " + EnumChatFormatting.YELLOW + "/mq r gui"
+			+ EnumChatFormatting.GRAY + " to load, unload, farm, or delete routes with 1 tap.");
 	}
 
 	private static String formatNames(List<SavedRoute> list) {
@@ -382,28 +493,35 @@ public class McQueenRoutes {
 			double dist = McQueenCrystalTracker.distance3D(px, py, pz, lastRecX, lastRecY, lastRecZ);
 			float yawDiff = Math.abs(wrapAngle(mc.thePlayer.rotationYaw - lastRecYaw));
 			float spacing = (cfg() != null) ? Math.max(1.5F, cfg().routeRecordSpacing) : 3.0F;
+			if (recordingRoute.scope == RouteScope.GARDEN) {
+				spacing = Math.min(spacing, 4.0F);
+			}
 
 			boolean teleportJump = dist >= 6.0;
 			boolean spacingReached = dist >= spacing;
-			boolean sharpTurn = dist >= 1.8 && yawDiff >= 45.0F;
-			boolean verticalShift = dist >= 2.0 && Math.abs(py - lastRecY) >= 1.6;
+			boolean sharpTurn = dist >= 1.5 && yawDiff >= 35.0F;
+			boolean verticalShift = dist >= 1.8 && Math.abs(py - lastRecY) >= 1.4;
 
 			if (teleportJump || spacingReached || sharpTurn || verticalShift) {
-				if (recordingRoute.nodes.size() < 600) {
+				if (recordingRoute.nodes.size() < 800) {
 					double nx = Math.floor(px) + 0.5;
 					double ny = Math.floor(py);
 					double nz = Math.floor(pz) + 0.5;
-					recordingRoute.nodes.add(new PathNode(nx, ny, nz, teleportJump));
+					boolean saveAngles = (recordingRoute.scope == RouteScope.GARDEN);
+					recordingRoute.nodes.add(new PathNode(nx, ny, nz, teleportJump || sharpTurn, mc.thePlayer.rotationYaw, mc.thePlayer.rotationPitch, saveAngles));
 					lastRecX = nx; lastRecY = ny; lastRecZ = nz;
 					lastRecYaw = mc.thePlayer.rotationYaw;
 				} else {
-					McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Max 600 nodes reached - saving route.");
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Max 800 nodes reached - saving route.");
 					stopRecording(true);
 				}
 			}
 		}
 
-		if (cfg() != null && cfg().routesRenderEnabled && activeRoute != null && !activeRoute.nodes.isEmpty()) {
+		// Standard proximity node advance when NOT being driven by Garden auto-follow (auto-follow advances precisely itself)
+		McQueenGardenUtil g = McQueenManager.getInstance().getGarden();
+		boolean gardenDriving = (g != null && g.isAutoFollowActive() && activeRoute != null && activeRoute.scope == RouteScope.GARDEN);
+		if (!gardenDriving && cfg() != null && cfg().routesRenderEnabled && activeRoute != null && !activeRoute.nodes.isEmpty()) {
 			int idx = getActiveNodeIndex();
 			PathNode target = activeRoute.nodes.get(idx);
 			double dist = McQueenCrystalTracker.distance3D(mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ, target.x, target.y, target.z);
@@ -412,6 +530,79 @@ public class McQueenRoutes {
 			}
 		}
 	}
+
+	// --- Permanent Garden Routes JSON Storage (mcqueen_garden_routes.json) ---
+
+	public void saveGardenRoutes() {
+		BufferedWriter bw = null;
+		try {
+			JsonArray root = new JsonArray();
+			for (SavedRoute r : gardenRoutes) {
+				JsonObject ro = new JsonObject();
+				ro.addProperty("name", r.name);
+				ro.addProperty("areaTag", r.areaTag);
+				ro.addProperty("loop", r.loop);
+				JsonArray arr = new JsonArray();
+				for (PathNode n : r.nodes) {
+					JsonObject no = new JsonObject();
+					no.addProperty("x", n.x);
+					no.addProperty("y", n.y);
+					no.addProperty("z", n.z);
+					no.addProperty("stop", n.stopPoint);
+					no.addProperty("yaw", n.yaw);
+					no.addProperty("pitch", n.pitch);
+					no.addProperty("hasAngle", n.hasAngle);
+					arr.add(no);
+				}
+				ro.add("nodes", arr);
+				root.add(ro);
+			}
+			bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(gardenFile), StandardCharsets.UTF_8));
+			bw.write(GSON.toJson(root));
+		} catch (IOException ignored) {
+		} finally {
+			if (bw != null) try { bw.close(); } catch (IOException ignored) {}
+		}
+	}
+
+	public void loadGardenRoutes() {
+		gardenRoutes.clear();
+		if (!gardenFile.exists()) return;
+		BufferedReader br = null;
+		try {
+			br = new BufferedReader(new InputStreamReader(new FileInputStream(gardenFile), StandardCharsets.UTF_8));
+			JsonArray root = GSON.fromJson(br, JsonArray.class);
+			if (root == null) return;
+			for (JsonElement el : root) {
+				if (el == null || !el.isJsonObject()) continue;
+				JsonObject ro = el.getAsJsonObject();
+				String name = ro.has("name") ? ro.get("name").getAsString() : "Garden Route";
+				String area = ro.has("areaTag") ? ro.get("areaTag").getAsString() : "Garden";
+				boolean loop = !ro.has("loop") || ro.get("loop").getAsBoolean();
+				SavedRoute route = new SavedRoute(name, RouteScope.GARDEN, area, loop);
+				if (ro.has("nodes") && ro.get("nodes").isJsonArray()) {
+					for (JsonElement nel : ro.getAsJsonArray("nodes")) {
+						if (nel == null || !nel.isJsonObject()) continue;
+						JsonObject no = nel.getAsJsonObject();
+						double x = no.has("x") ? no.get("x").getAsDouble() : 0.0;
+						double y = no.has("y") ? no.get("y").getAsDouble() : 0.0;
+						double z = no.has("z") ? no.get("z").getAsDouble() : 0.0;
+						boolean stop = no.has("stop") && no.get("stop").getAsBoolean();
+						float yaw = no.has("yaw") ? no.get("yaw").getAsFloat() : 0.0F;
+						float pitch = no.has("pitch") ? no.get("pitch").getAsFloat() : 0.0F;
+						boolean hasAngle = no.has("hasAngle") && no.get("hasAngle").getAsBoolean();
+						route.nodes.add(new PathNode(x, y, z, stop, yaw, pitch, hasAngle));
+					}
+				}
+				if (!route.nodes.isEmpty()) gardenRoutes.add(route);
+			}
+		} catch (Exception ignored) {
+		} finally {
+			if (br != null) try { br.close(); } catch (IOException ignored) {}
+		}
+	}
+
+	// --- Permanent SkyBlock Routes Storage (mcqueen_routes.cfg) ---
 
 	public void savePermanentRoutes() {
 		BufferedWriter bw = null;
@@ -471,6 +662,9 @@ public class McQueenRoutes {
 	}
 
 	private String detectAreaTag(Minecraft mc, RouteScope scope) {
+		if (scope == RouteScope.GARDEN) {
+			return "Garden";
+		}
 		if (scope == RouteScope.CRYSTAL_HOLLOWS) {
 			String lob = tracker.getLobbyId();
 			return (lob != null && !lob.isEmpty()) ? ("CH [" + lob + "]") : "Crystal Hollows";

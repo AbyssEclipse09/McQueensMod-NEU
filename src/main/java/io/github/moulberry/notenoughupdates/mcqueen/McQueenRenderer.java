@@ -32,10 +32,12 @@ public class McQueenRenderer {
 
 	private final McQueenCrystalTracker tracker;
 	private final McQueenRoutes routes;
+	private final McQueenGardenUtil garden;
 
-	public McQueenRenderer(McQueenCrystalTracker tracker, McQueenRoutes routes) {
+	public McQueenRenderer(McQueenCrystalTracker tracker, McQueenRoutes routes, McQueenGardenUtil garden) {
 		this.tracker = tracker;
 		this.routes = routes;
+		this.garden = garden;
 	}
 
 	private McQueenHollowsConfig hCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenHollows; }
@@ -63,7 +65,6 @@ public class McQueenRenderer {
 		double camY = event.player.lastTickPosY + (event.player.posY - event.player.lastTickPosY) * event.partialTicks;
 		double camZ = event.player.lastTickPosZ + (event.player.posZ - event.player.lastTickPosZ) * event.partialTicks;
 
-		// Expand by 0.002 like vanilla selection box and draw outline only so block-breaking cracks never turn black
 		drawBoxOutline(
 			(pos.getX() - 0.002) - camX,
 			(pos.getY() - 0.002) - camY,
@@ -156,12 +157,14 @@ public class McQueenRenderer {
 			renderRecordingPath(mc, routes.getRecordingRoute(), camX, camY, camZ);
 		}
 
-		// 5. Active Loaded Route
+		// 5. Active Loaded Route (CH, SkyBlock, or Garden)
 		McQueenRoutesConfig rc = rCfg();
 		if (rc != null && rc.routesRenderEnabled) {
 			McQueenRoutes.SavedRoute activeRoute = routes.getActiveRoute();
 			if (activeRoute != null && !activeRoute.nodes.isEmpty()) {
-				boolean allow = (activeRoute.scope == McQueenRoutes.RouteScope.SKYBLOCK) || tracker.isInCrystalHollows();
+				boolean allow = (activeRoute.scope == McQueenRoutes.RouteScope.SKYBLOCK)
+					|| (activeRoute.scope == McQueenRoutes.RouteScope.GARDEN)
+					|| tracker.isInCrystalHollows();
 				if (allow) {
 					renderLoadedRoute(mc, c, rc, activeRoute, routes.getActiveNodeIndex(), routes.isActiveReversed(), camX, camY, camZ);
 				}
@@ -181,8 +184,9 @@ public class McQueenRenderer {
 		if (fr == null) return;
 
 		boolean inCH = tracker.isInCrystalHollows();
-		int routeHudX = hud.hudX;
-		int routeHudY = hud.hudY;
+		boolean inGarden = garden != null && garden.isInGarden();
+		int x = hud.checklistX;
+		int y = hud.checklistY;
 
 		if (inCH) {
 			if (hud.timerHudEnabled) {
@@ -193,16 +197,13 @@ public class McQueenRenderer {
 				fr.drawStringWithShadow(txt, hud.hudX, hud.hudY, 0xFFFFFF);
 			}
 
-			int cx = hud.checklistX;
-			int cy = hud.checklistY;
-
 			if (hud.lobbyDayEnabled) {
 				int day = tracker.getLobbyDay();
 				EnumChatFormatting dc = day < 10 ? EnumChatFormatting.GREEN : (day <= 16 ? EnumChatFormatting.YELLOW : EnumChatFormatting.RED);
 				String lob = tracker.getLobbyId();
 				String lobTag = (lob != null && !lob.isEmpty()) ? (EnumChatFormatting.GRAY + "[" + lob + "] ") : "";
-				fr.drawStringWithShadow(lobTag + EnumChatFormatting.WHITE + "Day " + dc + day, cx, cy, 0xFFFFFF);
-				cy += 10;
+				fr.drawStringWithShadow(lobTag + EnumChatFormatting.WHITE + "Day " + dc + day, x, y, 0xFFFFFF);
+				y += 10;
 			}
 
 			if (hud.checklistHudEnabled) {
@@ -213,71 +214,141 @@ public class McQueenRenderer {
 					+ colorCrystal("Topz", tracker.getTopaz()) + " "
 					+ colorCrystal("Amet", tracker.getAmethyst()) + " "
 					+ colorCrystal("Ambr", tracker.getAmber());
-				fr.drawStringWithShadow(line, cx, cy, 0xFFFFFF);
-				cy += 10;
+				fr.drawStringWithShadow(line, x, y, 0xFFFFFF);
+				y += 10;
 
 				if (tracker.isInPrecursorRemnants()) {
 					List<String> miss = tracker.getMissingAutomatonNames();
 					if (miss.isEmpty()) {
-						fr.drawStringWithShadow(EnumChatFormatting.GREEN + "Automaton: 6/6 Ready!", cx, cy, 0xFFFFFF);
+						fr.drawStringWithShadow(EnumChatFormatting.GREEN + "Automaton: 6/6 Ready!", x, y, 0xFFFFFF);
 					} else {
 						StringBuilder sb = new StringBuilder();
 						for (int i = 0; i < miss.size(); i++) {
 							if (i > 0) sb.append(", ");
 							sb.append(shortPart(miss.get(i)));
 						}
-						fr.drawStringWithShadow(EnumChatFormatting.AQUA + "Need (" + (6 - miss.size()) + "/6): " + EnumChatFormatting.RED + sb.toString(), cx, cy, 0xFFFFFF);
+						fr.drawStringWithShadow(EnumChatFormatting.AQUA + "Need (" + (6 - miss.size()) + "/6): " + EnumChatFormatting.RED + sb.toString(), x, y, 0xFFFFFF);
 					}
-					cy += 10;
+					y += 10;
 				}
 
 				if (tracker.getCurrentZone().toLowerCase(Locale.US).contains("jungle")
 					&& !tracker.isCrystalDone(tracker.getAmethyst())) {
 					int k = tracker.getJungleKeyCount();
-					fr.drawStringWithShadow(EnumChatFormatting.DARK_GREEN + "Jungle Keys: " + (k > 0 ? EnumChatFormatting.GREEN : EnumChatFormatting.RED) + k, cx, cy, 0xFFFFFF);
-					cy += 10;
+					fr.drawStringWithShadow(EnumChatFormatting.DARK_GREEN + "Jungle Keys: " + (k > 0 ? EnumChatFormatting.GREEN : EnumChatFormatting.RED) + k, x, y, 0xFFFFFF);
+					y += 10;
 				}
 			}
 
-			routeHudX = cx;
-			routeHudY = cy + 2;
+			// Powder Grinding Session HUD
+			if (hud.powderHudEnabled && garden != null && (garden.getPowderChestsOpened() > 0 || garden.getTotalMithrilPowder() > 0 || garden.getTotalGemstonePowder() > 0)) {
+				String powLine = EnumChatFormatting.GOLD + "Chests: " + EnumChatFormatting.WHITE + garden.getPowderChestsOpened()
+					+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.DARK_GREEN + formatCompact(garden.getMithrilPowderPerHour()) + "/h"
+					+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.LIGHT_PURPLE + formatCompact(garden.getGemstonePowderPerHour()) + "/h";
+				fr.drawStringWithShadow(powLine, x, y, 0xFFFFFF);
+				y += 10;
+			}
+			y += 2;
+		} else {
+			x = hud.hudX;
+			y = hud.hudY;
+		}
+
+		// Mining Ability & Drill Fuel HUD (anywhere when holding drill or ability active)
+		if (hud.miningAbilityHudEnabled && garden != null) {
+			String ab = garden.getMiningAbilityStatusText();
+			if (!ab.isEmpty()) {
+				fr.drawStringWithShadow(ab, x, y, 0xFFFFFF);
+				y += 10;
+			}
+			String fuel = garden.getDrillFuelText();
+			if (!fuel.isEmpty()) {
+				fr.drawStringWithShadow(fuel, x, y, 0xFFFFFF);
+				y += 10;
+			}
+		}
+
+		// Yaw & Pitch HUD (in Garden or when Camera Lock / Garden Farm active)
+		if (hud.angleHudEnabled && garden != null && (inGarden || garden.isCameraLocked() || garden.isAutoFollowActive() || garden.isAutoMelonActive())) {
+			float curY = McQueenGardenUtil.normalizeYaw(mc.thePlayer.rotationYaw);
+			float curP = McQueenGardenUtil.clampPitch(mc.thePlayer.rotationPitch);
+			String lockBadge = garden.isCameraLocked() ? (EnumChatFormatting.RED + " [LOCK]") : "";
+			String saverBadge = garden.isBatterySaverActive() ? (EnumChatFormatting.GREEN + " [20FPS]") : "";
+			fr.drawStringWithShadow(EnumChatFormatting.AQUA + String.format(Locale.US, "Yaw: %.1f  Pitch: %.1f", curY, curP) + lockBadge + saverBadge, x, y, 0xFFFFFF);
+			y += 10;
+		}
+
+		// Garden Auto-Farm & Live Melon Rate/Profit HUD
+		if (garden != null && (inGarden || garden.isAutoFollowActive() || garden.isAutoMelonActive())) {
+			if (garden.isAutoFollowActive() || garden.isAutoMelonActive()) {
+				String mode = EnumChatFormatting.GREEN + "Garden Farm: "
+					+ (garden.isAutoFollowActive() ? (EnumChatFormatting.AQUA + "Follow ") : "")
+					+ (garden.isAutoMelonActive() ? (EnumChatFormatting.GREEN + "Melon") : "");
+				fr.drawStringWithShadow(mode.trim(), x, y, 0xFFFFFF);
+				y += 10;
+			}
+			if (hud.farmingHudEnabled && (garden.getMelonsBroken() > 0 || garden.isAutoMelonActive())) {
+				String rateLine = EnumChatFormatting.GREEN + String.format(Locale.US, "%.1f blk/s", garden.getMelonsPerSecond())
+					+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.YELLOW + formatCompact(garden.getMelonsPerHour()) + " mel/h"
+					+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.GOLD + formatCompact(garden.getEstimatedCoinsPerHour()) + "/h";
+				fr.drawStringWithShadow(rateLine, x, y, 0xFFFFFF);
+				y += 10;
+			}
 		}
 
 		// Live Route Recording / Active Route Status (Works anywhere in SkyBlock)
 		if (routes.isRecording()) {
 			McQueenRoutes.SavedRoute rec = routes.getRecordingRoute();
 			String st = routes.isPaused() ? (EnumChatFormatting.YELLOW + "PAUSED") : (EnumChatFormatting.RED + "REC");
-			String sc = (rec.scope == McQueenRoutes.RouteScope.CRYSTAL_HOLLOWS) ? (EnumChatFormatting.LIGHT_PURPLE + "[CH]") : (EnumChatFormatting.GREEN + "[SB]");
-			fr.drawStringWithShadow(st + " " + sc + " " + EnumChatFormatting.AQUA + rec.name + EnumChatFormatting.GRAY + " (" + rec.nodes.size() + " pts)", routeHudX, routeHudY, 0xFFFFFF);
-			routeHudY += 10;
+			String sc = scopeHudTag(rec.scope);
+			fr.drawStringWithShadow(st + " " + sc + " " + EnumChatFormatting.AQUA + rec.name + EnumChatFormatting.GRAY + " (" + rec.nodes.size() + " pts)", x, y, 0xFFFFFF);
+			y += 10;
 		}
 
 		McQueenRoutesConfig rc = rCfg();
 		if (rc != null && rc.routesRenderEnabled && routes.getActiveRoute() != null) {
 			McQueenRoutes.SavedRoute act = routes.getActiveRoute();
-			boolean allow = (act.scope == McQueenRoutes.RouteScope.SKYBLOCK) || inCH;
+			boolean allow = (act.scope == McQueenRoutes.RouteScope.SKYBLOCK)
+				|| (act.scope == McQueenRoutes.RouteScope.GARDEN)
+				|| inCH;
 			if (allow && !act.nodes.isEmpty()) {
 				int idx = routes.getActiveNodeIndex();
-				String sc = (act.scope == McQueenRoutes.RouteScope.CRYSTAL_HOLLOWS) ? (EnumChatFormatting.LIGHT_PURPLE + "[CH]") : (EnumChatFormatting.GREEN + "[SB]");
+				String sc = scopeHudTag(act.scope);
 				String dir = routes.isActiveReversed() ? (EnumChatFormatting.YELLOW + " <") : "";
 				fr.drawStringWithShadow(EnumChatFormatting.GOLD + "Route " + sc + " " + EnumChatFormatting.AQUA + act.name
-					+ EnumChatFormatting.GRAY + " (" + (idx + 1) + "/" + act.nodes.size() + ")" + dir, routeHudX, routeHudY, 0xFFFFFF);
+					+ EnumChatFormatting.GRAY + " (" + (idx + 1) + "/" + act.nodes.size() + ")" + dir, x, y, 0xFFFFFF);
 			}
 		}
 
-		// Rare Mob / Fairy Grotto Alert Banner
-		if (inCH) {
-			String alert = tracker.getActiveAlertText();
-			if (alert != null && !alert.isEmpty()) {
-				ScaledResolution sr = event.resolution;
-				float scale = 1.6F;
-				GlStateManager.pushMatrix();
-				GlStateManager.scale(scale, scale, 1.0F);
-				int w = fr.getStringWidth(alert);
-				fr.drawStringWithShadow(alert, (sr.getScaledWidth() / (2.0F * scale)) - (w / 2.0F), (sr.getScaledHeight() * 0.22F) / scale, 0xFFFFFF);
-				GlStateManager.popMatrix();
-			}
+		// Center Screen Alert Banners (CH Rare Mobs/Grotto OR Garden Pest/Visitor/Safety Auto-Stop)
+		String banner = "";
+		if (garden != null) {
+			banner = garden.getActiveGardenAlert();
 		}
+		if ((banner == null || banner.isEmpty()) && inCH) {
+			banner = tracker.getActiveAlertText();
+		}
+		if (banner != null && !banner.isEmpty()) {
+			ScaledResolution sr = event.resolution;
+			float scale = 1.55F;
+			GlStateManager.pushMatrix();
+			GlStateManager.scale(scale, scale, 1.0F);
+			int w = fr.getStringWidth(banner);
+			fr.drawStringWithShadow(banner, (sr.getScaledWidth() / (2.0F * scale)) - (w / 2.0F), (sr.getScaledHeight() * 0.22F) / scale, 0xFFFFFF);
+			GlStateManager.popMatrix();
+		}
+	}
+
+	private static String scopeHudTag(McQueenRoutes.RouteScope scope) {
+		if (scope == McQueenRoutes.RouteScope.GARDEN) return EnumChatFormatting.GREEN + "[GDN]";
+		if (scope == McQueenRoutes.RouteScope.CRYSTAL_HOLLOWS) return EnumChatFormatting.LIGHT_PURPLE + "[CH]";
+		return EnumChatFormatting.AQUA + "[SB]";
+	}
+
+	private static String formatCompact(long n) {
+		if (n >= 1_000_000L) return String.format(Locale.US, "%.2fM", n / 1_000_000.0);
+		if (n >= 1_000L) return String.format(Locale.US, "%.1fk", n / 1_000.0);
+		return String.valueOf(n);
 	}
 
 	private void renderRecordingPath(Minecraft mc, McQueenRoutes.SavedRoute rec, double camX, double camY, double camZ) {
@@ -312,8 +383,15 @@ public class McQueenRenderer {
 		}
 
 		if (rc.routeShowLines && size > 1) {
-			boolean isCh = (route.scope == McQueenRoutes.RouteScope.CRYSTAL_HOLLOWS);
-			drawPathLineBatch(nodes, route.loop, camX, camY, camZ, isCh ? 0.85F : 0.20F, isCh ? 0.40F : 0.92F, isCh ? 1.00F : 0.82F, 0.72F, 2.0F, false, 0, 0, 0);
+			float lr, lg, lb;
+			if (route.scope == McQueenRoutes.RouteScope.GARDEN) {
+				lr = 0.18F; lg = 0.95F; lb = 0.32F;
+			} else if (route.scope == McQueenRoutes.RouteScope.CRYSTAL_HOLLOWS) {
+				lr = 0.85F; lg = 0.40F; lb = 1.00F;
+			} else {
+				lr = 0.20F; lg = 0.92F; lb = 0.82F;
+			}
+			drawPathLineBatch(nodes, route.loop, camX, camY, camZ, lr, lg, lb, 0.72F, 2.0F, false, 0, 0, 0);
 		}
 
 		for (int i = 0; i < size; i++) {

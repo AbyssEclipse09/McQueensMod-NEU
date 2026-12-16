@@ -40,6 +40,7 @@ public class McQueenManager {
 	private NotEnoughUpdates neu;
 	private McQueenCrystalTracker tracker;
 	private McQueenRoutes routes;
+	private McQueenGardenUtil garden;
 	private McQueenRenderer renderer;
 	private boolean initialized = false;
 
@@ -55,6 +56,10 @@ public class McQueenManager {
 		return routes;
 	}
 
+	public McQueenGardenUtil getGarden() {
+		return garden;
+	}
+
 	public void init(NotEnoughUpdates neu) {
 		if (initialized) return;
 		this.initialized = true;
@@ -62,10 +67,12 @@ public class McQueenManager {
 
 		this.tracker = new McQueenCrystalTracker();
 		this.routes = new McQueenRoutes(tracker, neu.getNeuDir());
-		this.renderer = new McQueenRenderer(tracker, routes);
+		this.garden = new McQueenGardenUtil(routes);
+		this.renderer = new McQueenRenderer(tracker, routes, garden);
 
 		MinecraftForge.EVENT_BUS.register(this);
 		MinecraftForge.EVENT_BUS.register(tracker);
+		MinecraftForge.EVENT_BUS.register(garden);
 		MinecraftForge.EVENT_BUS.register(renderer);
 
 		ClientCommandHandler.instance.registerCommand(new MqNeuCommand());
@@ -80,6 +87,7 @@ public class McQueenManager {
 		ensurePacketHandler(mc);
 		tracker.onClientTick(mc);
 		routes.onClientTick(mc);
+		garden.onClientTick(mc);
 	}
 
 	@SubscribeEvent
@@ -87,6 +95,7 @@ public class McQueenManager {
 		if (event.world != null && event.world.isRemote) {
 			tracker.onWorldUnload();
 			routes.onWorldUnload();
+			garden.onWorldUnload();
 		}
 	}
 
@@ -150,7 +159,7 @@ public class McQueenManager {
 
 		@Override
 		public String getCommandUsage(ICommandSender sender) {
-			return "/mq [inv|cust|ec|lock|sync|b|c|n|coords|a|s|r|t|d|help]";
+			return "/mq [r|garden|follow|melon|yaw|pitch|angle|lock|fps|inv|cust|ench|slotlock|sync|g|ch|bz|ah|ec|help]";
 		}
 
 		@Override
@@ -184,9 +193,9 @@ public class McQueenManager {
 					return;
 				}
 				neu.openGui = new GuiItemCustomize(held, key);
-			} else if (sub.equals("ec") || sub.equals("enchants")) {
+			} else if (sub.equals("enchants") || sub.equals("ench")) {
 				neu.openGui = new GuiEnchantColour();
-			} else if (sub.equals("lock")) {
+			} else if (sub.equals("slotlock") || sub.equals("slock")) {
 				Minecraft mc = Minecraft.getMinecraft();
 				if (mc.thePlayer != null) {
 					int slot = mc.thePlayer.inventory.currentItem;
@@ -198,8 +207,83 @@ public class McQueenManager {
 						McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Toggled NEU Slot Lock on hotbar slot #" + (slot + 1));
 					}
 				}
+			} else if (sub.equals("lock") || sub.equals("camlock") || sub.equals("alock") || sub.equals("anglelock")) {
+				garden.toggleCameraLock();
+			} else if (sub.equals("yaw")) {
+				if (args.length < 2) {
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Usage: /mq yaw <angle> (e.g. /mq yaw 90)");
+					return;
+				}
+				try {
+					float y = Float.parseFloat(args[1]);
+					garden.setTargetAngle(y, null, true);
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Setting Yaw to " + EnumChatFormatting.GREEN + y);
+				} catch (NumberFormatException e) {
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "Invalid yaw number: " + args[1]);
+				}
+			} else if (sub.equals("pitch")) {
+				if (args.length < 2) {
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Usage: /mq pitch <angle> (e.g. /mq pitch -58.5)");
+					return;
+				}
+				try {
+					float p = Float.parseFloat(args[1]);
+					garden.setTargetAngle(null, p, true);
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Setting Pitch to " + EnumChatFormatting.GREEN + p);
+				} catch (NumberFormatException e) {
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "Invalid pitch number: " + args[1]);
+				}
+			} else if (sub.equals("angle")) {
+				if (args.length < 3) {
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Usage: /mq angle <yaw> <pitch> (e.g. /mq angle 90 -58.5)");
+					return;
+				}
+				try {
+					float y = Float.parseFloat(args[1]);
+					float p = Float.parseFloat(args[2]);
+					garden.setTargetAngle(y, p, true);
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Setting Angle to Yaw " + EnumChatFormatting.GREEN + y
+						+ EnumChatFormatting.AQUA + ", Pitch " + EnumChatFormatting.GREEN + p);
+				} catch (NumberFormatException e) {
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "Invalid angle numbers.");
+				}
+			} else if (sub.equals("garden") || sub.equals("farm")) {
+				if (args.length >= 2 && args[1].equalsIgnoreCase("reset")) {
+					garden.resetFarmingSession();
+				} else {
+					garden.toggleGardenAutoFarm();
+				}
+			} else if (sub.equals("follow")) {
+				garden.toggleAutoFollow();
+			} else if (sub.equals("melon")) {
+				garden.toggleAutoMelon();
+			} else if (sub.equals("fps") || sub.equals("saver")) {
+				garden.toggleBatterySaver();
+			} else if (sub.equals("powder")) {
+				if (args.length >= 2 && args[1].equalsIgnoreCase("reset")) {
+					garden.resetPowderSession();
+				} else {
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Powder Session: "
+						+ EnumChatFormatting.GOLD + garden.getPowderChestsOpened() + " chests"
+						+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.DARK_GREEN + garden.getTotalMithrilPowder() + " Mithril"
+						+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.LIGHT_PURPLE + garden.getTotalGemstonePowder() + " Gemstone");
+				}
+			} else if (sub.equals("g")) {
+				sendWarp("/warp garden");
+			} else if (sub.equals("ch")) {
+				sendWarp("/warp hollows");
+			} else if (sub.equals("hub")) {
+				sendWarp("/warp hub");
+			} else if (sub.equals("is") || sub.equals("home")) {
+				sendWarp("/warp home");
+			} else if (sub.equals("bz")) {
+				sendWarp("/bz");
+			} else if (sub.equals("ah")) {
+				sendWarp("/ah");
+			} else if (sub.equals("ec")) {
+				sendWarp("/ec");
 			} else if (sub.equals("sync")) {
-				McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Refreshing NotEnoughUpdates-REPO item & recipe database...");
+				McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Syncing classic 1.8.9 (pre-paper) NotEnoughUpdates-REPO...");
 				neu.manager.userFacingRepositoryReload().thenAccept(strings ->
 					NotificationHandler.displayNotification(strings, true, true));
 			} else if (sub.equals("b") || sub.equals("toggle")) {
@@ -227,29 +311,41 @@ public class McQueenManager {
 				hc.debugMode = !hc.debugMode;
 				neu.saveConfig();
 				McQueenCrystalTracker.sendChat("Debug Mode: " + (hc.debugMode ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
-			} else if (sub.equals("r") || sub.equals("route")) {
+			} else if (sub.equals("r") || sub.equals("route") || sub.equals("routes")) {
 				handleRouteCmd(args);
 			} else {
 				showHelp();
 			}
 		}
 
+		private void sendWarp(String cmd) {
+			Minecraft mc = Minecraft.getMinecraft();
+			if (mc.thePlayer != null) {
+				mc.thePlayer.sendChatMessage(cmd);
+			}
+		}
+
 		private void handleRouteCmd(String[] args) {
 			McQueenRoutesConfig rc = neu.config.mcqueenRoutes;
 			if (args.length < 2) {
-				rc.routesRenderEnabled = !rc.routesRenderEnabled;
-				neu.saveConfig();
-				McQueenCrystalTracker.sendChat("Route Display: " + (rc.routesRenderEnabled ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
+				neu.openGui = new McQueenRouteBrowserGui();
 				return;
 			}
 			String act = args[1].toLowerCase(Locale.US);
-			if (act.equals("start") || act.equals("rec")) {
+			if (act.equals("gui") || act.equals("menu") || act.equals("ui")) {
+				neu.openGui = new McQueenRouteBrowserGui();
+			} else if (act.equals("toggle")) {
+				rc.routesRenderEnabled = !rc.routesRenderEnabled;
+				neu.saveConfig();
+				McQueenCrystalTracker.sendChat("Route Display: " + (rc.routesRenderEnabled ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
+			} else if (act.equals("start") || act.equals("rec")) {
 				McQueenRoutes.RouteScope forced = null;
 				int nameStart = 2;
 				if (args.length >= 3) {
 					String maybe = args[2].toLowerCase(Locale.US);
 					if (maybe.equals("ch") || maybe.equals("hollows")) { forced = McQueenRoutes.RouteScope.CRYSTAL_HOLLOWS; nameStart = 3; }
 					else if (maybe.equals("sb") || maybe.equals("skyblock")) { forced = McQueenRoutes.RouteScope.SKYBLOCK; nameStart = 3; }
+					else if (maybe.equals("g") || maybe.equals("garden") || maybe.equals("gdn")) { forced = McQueenRoutes.RouteScope.GARDEN; nameStart = 3; }
 				}
 				routes.startRecording(joinArgs(args, nameStart), forced);
 			} else if (act.equals("stop") || act.equals("save")) routes.stopRecording(true);
@@ -259,7 +355,7 @@ public class McQueenManager {
 			else if (act.equals("cycle")) routes.cycleSavedRoute();
 			else if (act.equals("load")) {
 				String q = joinArgs(args, 2);
-				if (!routes.loadRouteByName(q)) McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "No route matched '" + q + "'. Use /mq r list");
+				if (!routes.loadRouteByName(q)) McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "No route matched '" + q + "'. Use /mq r gui");
 			} else if (act.equals("del") || act.equals("delete")) {
 				String q = joinArgs(args, 2);
 				if (!routes.deleteRouteByName(q)) McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "No route matched '" + q + "'.");
@@ -268,18 +364,18 @@ public class McQueenManager {
 			else if (act.equals("rev") || act.equals("reverse")) routes.toggleActiveReversed();
 			else if (act.equals("list")) routes.printRouteListToChat();
 			else {
-				McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Usage: /mq r [start [ch|sb] <name> | stop | cancel | pause | mark | load <name> | cycle | del <name> | unload | next | rev | list]");
+				McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Usage: /mq r [gui | start [garden|ch|sb] <name> | stop | cancel | pause | mark | load <name> | cycle | del <name> | unload | next | rev | list]");
 			}
 		}
 
 		private void showHelp() {
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "--- McQueen's mod [Fakepixel] (NEU Lite) ---");
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq" + EnumChatFormatting.GRAY + " - Open clean 9-tab MoulConfig panel");
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq inv | /mq cust | /mq ec" + EnumChatFormatting.GRAY + " - NEU Buttons / Full Item Customizer / Enchant Colors");
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq lock | /mq sync" + EnumChatFormatting.GRAY + " - Lock held slot / Sync NEU Recipe Repo");
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq r start [ch|sb] <name>" + EnumChatFormatting.GRAY + " - Auto-record CH Lobby or SkyBlock Permanent route");
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq r stop / mark / load <name> / list" + EnumChatFormatting.GRAY + " - Manage routes");
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq b | c | n | coords | a <name> | s" + EnumChatFormatting.GRAY + " - Beacons & Share Coords");
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq" + EnumChatFormatting.GRAY + " - Open settings panel | " + EnumChatFormatting.AQUA + "/mq r" + EnumChatFormatting.GRAY + " - Saved Routes Manager GUI");
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq r start garden <name>" + EnumChatFormatting.GRAY + " / " + EnumChatFormatting.AQUA + "/mq r stop" + EnumChatFormatting.GRAY + " - Record permanent Garden path");
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq garden | /mq follow | /mq melon | /mq fps" + EnumChatFormatting.GRAY + " - Garden Auto-Farm & 20 FPS Saver");
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq yaw <n> | /mq pitch <n> | /mq angle <y> <p> | /mq lock" + EnumChatFormatting.GRAY + " - Smooth Angle & Camera Lock");
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq g | ch | hub | is | bz | ah | ec" + EnumChatFormatting.GRAY + " - Quick Warps & Shortcuts");
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq inv | cust | ench | slotlock | sync" + EnumChatFormatting.GRAY + " - NEU Tools & Classic 1.8.9 Repo Sync");
 		}
 
 		private String joinArgs(String[] args, int start) {
