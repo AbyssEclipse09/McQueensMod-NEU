@@ -51,7 +51,7 @@ group = "io.github.moulberry"
 
 val baseVersion = setVersionFromEnvironment()
 if (baseVersion.isEmpty()) {
-	version = "6.0"
+	version = "7.0"
 }
 
 // Minecraft configuration:
