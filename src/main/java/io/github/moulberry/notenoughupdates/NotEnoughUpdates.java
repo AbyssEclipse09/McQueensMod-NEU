@@ -49,6 +49,7 @@ import io.github.moulberry.notenoughupdates.miscfeatures.inventory.MuseumItemHig
 import io.github.moulberry.notenoughupdates.miscgui.itemcustomization.ItemCustomizeManager;
 import io.github.moulberry.notenoughupdates.mixins.AccessorMinecraft;
 import io.github.moulberry.notenoughupdates.options.NEUConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.ApiData;
 import io.github.moulberry.notenoughupdates.overlays.OverlayManager;
 import io.github.moulberry.notenoughupdates.profileviewer.ProfileViewer;
 import io.github.moulberry.notenoughupdates.recipes.RecipeGenerator;
@@ -274,16 +275,20 @@ public class NotEnoughUpdates {
 				config.profileViewer.pageLayout.add(13);
 			}
 
-			if ((config.apiData.repoUser.isEmpty() || config.apiData.repoName.isEmpty() ||
-				config.apiData.repoBranch.isEmpty()) && config.apiData.autoupdate_new) {
+			if (config.apiData.repoUser == null || config.apiData.repoUser.trim().isEmpty()) {
 				config.apiData.repoUser = "NotEnoughUpdates";
-				config.apiData.repoName = "NotEnoughUpdates-REPO";
-				config.apiData.repoBranch = "master";
 			}
-
-			// When this is changed next, also change it in the build gradle
-			if ("prerelease".equals(config.apiData.repoBranch)) {
-				config.apiData.repoBranch = "master";
+			if (config.apiData.repoName == null || config.apiData.repoName.trim().isEmpty()) {
+				config.apiData.repoName = "NotEnoughUpdates-REPO";
+			}
+			// Pin official NotEnoughUpdates-REPO to pre-paper 1.8.9 classic-skull commit
+			if ("NotEnoughUpdates".equalsIgnoreCase(config.apiData.repoUser) &&
+				"NotEnoughUpdates-REPO".equalsIgnoreCase(config.apiData.repoName)) {
+				if (config.apiData.repoBranch == null || config.apiData.repoBranch.trim().isEmpty() ||
+					"master".equalsIgnoreCase(config.apiData.repoBranch.trim()) ||
+					"prerelease".equalsIgnoreCase(config.apiData.repoBranch.trim())) {
+					config.apiData.repoBranch = ApiData.CLASSIC_189_COMMIT;
+				}
 			}
 
 			if (config.apiData.moulberryCodesApi.isEmpty()) {
@@ -549,6 +554,7 @@ public class NotEnoughUpdates {
 		if (config == null) return;
 		// Disable all heavy unused NEU GUIs, overlays, blur shaders, and updaters for mobile FPS
 		config.about.autoUpdates = false;
+		config.apiData.autoupdate_new = false;
 		config.storageGUI.enableStorageGUI3 = false;
 		config.storageGUI.showInvBackpack = false;
 		config.enchantingSolvers.enableTableGUI = false;

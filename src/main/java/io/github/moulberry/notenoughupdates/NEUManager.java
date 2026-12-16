@@ -31,6 +31,7 @@ import io.github.moulberry.notenoughupdates.events.RepositoryReloadEvent;
 import io.github.moulberry.notenoughupdates.miscgui.GuiItemRecipe;
 import io.github.moulberry.notenoughupdates.miscgui.KatSitterOverlay;
 import io.github.moulberry.notenoughupdates.options.customtypes.NEUDebugFlag;
+import io.github.moulberry.notenoughupdates.options.separatesections.ApiData;
 import io.github.moulberry.notenoughupdates.recipes.CraftingOverlay;
 import io.github.moulberry.notenoughupdates.recipes.CraftingRecipe;
 import io.github.moulberry.notenoughupdates.recipes.Ingredient;
@@ -201,11 +202,23 @@ public class NEUManager {
 				JsonObject currentCommitJSON = getJsonFromFile(new File(configLocation, "currentCommit.json"));
 
 				latestRepoCommit = null;
-				try (Reader inReader = new InputStreamReader(new URL(neu.config.apiData.getCommitApiUrl()).openStream())) {
-					JsonObject commits = gson.fromJson(inReader, JsonObject.class);
-					latestRepoCommit = commits.get("sha").getAsString();
-				} catch (Exception e) {
-					e.printStackTrace();
+				String configuredBranch = (neu.config.apiData.repoBranch != null) ? neu.config.apiData.repoBranch.trim() : "";
+				if ("NotEnoughUpdates".equalsIgnoreCase(neu.config.apiData.repoUser) &&
+					"NotEnoughUpdates-REPO".equalsIgnoreCase(neu.config.apiData.repoName) &&
+					(configuredBranch.isEmpty() || "master".equalsIgnoreCase(configuredBranch) || "prerelease".equalsIgnoreCase(configuredBranch))) {
+					configuredBranch = ApiData.CLASSIC_189_COMMIT;
+					neu.config.apiData.repoBranch = configuredBranch;
+				}
+				// If pinned to a 40-char commit SHA, download archive directly (avoids GitHub API rate-limits on mobile)
+				if (configuredBranch.matches("[0-9a-fA-F]{40}")) {
+					latestRepoCommit = configuredBranch;
+				} else {
+					try (Reader inReader = new InputStreamReader(new URL(neu.config.apiData.getCommitApiUrl()).openStream())) {
+						JsonObject commits = gson.fromJson(inReader, JsonObject.class);
+						latestRepoCommit = commits.get("sha").getAsString();
+					} catch (Exception e) {
+						e.printStackTrace();
+					}
 				}
 				if (latestRepoCommit == null || latestRepoCommit.isEmpty()) {
 					repoDownloadFailed = true;
@@ -1544,43 +1557,48 @@ public class NEUManager {
 			stack.stackSize = json.get("count").getAsInt();
 		}
 
+		boolean usedFallback = false;
 		if (stack.getItem() == null) {
-			stack = new ItemStack(Item.getItemFromBlock(Blocks.stone), 0, 255); //Purple broken texture item
-		} else {
-			if (json.has("damage")) {
-				stack.setItemDamage(json.get("damage").getAsInt());
-			}
+			// Clean 1.8.9 fallback icon instead of pink/black missing-texture stone:255 cube
+			stack = new ItemStack(Items.name_tag, 1, 0);
+			usedFallback = true;
+		}
 
-			if (json.has("nbttag")) {
-				try {
-					NBTTagCompound tag = JsonToNBT.getTagFromJson(json.get("nbttag").getAsString());
-					stack.setTagCompound(tag);
-				} catch (NBTException ignored) {
-				}
-			}
+		if (!usedFallback && json.has("damage")) {
+			stack.setItemDamage(json.get("damage").getAsInt());
+		}
 
-			HashMap<String, String> replacements = new HashMap<>();
-
-			if (useReplacements) {
-				replacements = getPetLoreReplacements(stack.getTagCompound(), -1);
-
-				String displayName = json.get("displayname").getAsString();
-				for (Map.Entry<String, String> entry : replacements.entrySet()) {
-					displayName = displayName.replace("{" + entry.getKey() + "}", entry.getValue());
-				}
-				stack.setStackDisplayName(displayName);
-			}
-
-			if (json.has("lore")) {
-				NBTTagCompound display = new NBTTagCompound();
-				if (stack.getTagCompound() != null && stack.getTagCompound().hasKey("display")) {
-					display = stack.getTagCompound().getCompoundTag("display");
-				}
-				display.setTag("Lore", processLore(json.get("lore").getAsJsonArray(), replacements));
-				NBTTagCompound tag = stack.getTagCompound() != null ? stack.getTagCompound() : new NBTTagCompound();
-				tag.setTag("display", display);
+		if (json.has("nbttag")) {
+			try {
+				NBTTagCompound tag = JsonToNBT.getTagFromJson(json.get("nbttag").getAsString());
 				stack.setTagCompound(tag);
+			} catch (NBTException ignored) {
 			}
+		}
+
+		HashMap<String, String> replacements = new HashMap<>();
+
+		if (useReplacements) {
+			replacements = getPetLoreReplacements(stack.getTagCompound(), -1);
+
+			String displayName = json.get("displayname").getAsString();
+			for (Map.Entry<String, String> entry : replacements.entrySet()) {
+				displayName = displayName.replace("{" + entry.getKey() + "}", entry.getValue());
+			}
+			stack.setStackDisplayName(displayName);
+		} else if (usedFallback && json.has("displayname")) {
+			stack.setStackDisplayName(json.get("displayname").getAsString());
+		}
+
+		if (json.has("lore")) {
+			NBTTagCompound display = new NBTTagCompound();
+			if (stack.getTagCompound() != null && stack.getTagCompound().hasKey("display")) {
+				display = stack.getTagCompound().getCompoundTag("display");
+			}
+			display.setTag("Lore", processLore(json.get("lore").getAsJsonArray(), replacements));
+			NBTTagCompound tag = stack.getTagCompound() != null ? stack.getTagCompound() : new NBTTagCompound();
+			tag.setTag("display", display);
+			stack.setTagCompound(tag);
 		}
 
 		if (useCache) itemstackCache.put(internalname, stack);
