@@ -2,7 +2,7 @@
   {
     "modid": "notenoughupdates",
     "name": "McQueen's mod [Fakepixel] (NEU Lite)",
-    "description": "Lightweight Fakepixel SkyBlock edition of NotEnoughUpdates with Wishing Compass tracker, Crystal Hollows ESP, 2-Section Auto Route Recorder, NEU Recipe/Uses Viewer, Inventory Buttons, Full Item Customizer, and Slot Locking.",
+    "description": "Lightweight Fakepixel SkyBlock edition of NotEnoughUpdates.",
     "version": "${version}",
     "mcversion": "${mcversion}",
     "url": "https://github.com/NotEnoughUpdates/NotEnoughUpdates/",
