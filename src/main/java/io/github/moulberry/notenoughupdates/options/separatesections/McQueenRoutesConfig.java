@@ -27,8 +27,8 @@ public class McQueenRoutesConfig {
 	@ConfigOption(name = "Record Garden Route (Permanent)", desc = "Saves path + Yaw/Pitch permanently in mcqueen_garden_routes.json until manually deleted")
 	@ConfigEditorButton(buttonText = "Rec Garden")
 	public Runnable startGardenRec = () -> {
-		McQueenManager.getInstance().getRoutes().startRecording(nextRouteName, McQueenRoutes.RouteScope.GARDEN);
-		nextRouteName = "";
+	McQueenManager.getInstance().getRoutes().startRecording(this.nextRouteName, McQueenRoutes.RouteScope.GARDEN);
+  this.nextRouteName = "";
 	};
 
 	@Expose
