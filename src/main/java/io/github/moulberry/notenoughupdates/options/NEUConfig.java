@@ -222,7 +222,7 @@ public class NEUConfig extends Config {
 			case 23:
 				NotEnoughUpdates.INSTANCE.config.apiData.repoUser = "NotEnoughUpdates";
 				NotEnoughUpdates.INSTANCE.config.apiData.repoName = "NotEnoughUpdates-REPO";
-				NotEnoughUpdates.INSTANCE.config.apiData.repoBranch = "master";
+				NotEnoughUpdates.INSTANCE.config.apiData.repoBranch = ApiData.CLASSIC_189_COMMIT;
 				return;
 			case 26:
 				OverlayManager.powderGrindingOverlay.reset();
