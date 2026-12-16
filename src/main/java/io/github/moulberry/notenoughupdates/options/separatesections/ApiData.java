@@ -31,6 +31,8 @@ import org.lwjgl.input.Keyboard;
 
 public class ApiData {
 
+	public static final String CLASSIC_189_COMMIT = "2bd18209659fb4d039aeebdd3f790da9b4566ef8";
+
 	@Expose
 	@ConfigOption(
 		name = "Unlock the API data tab",
@@ -50,7 +52,7 @@ public class ApiData {
 	)
 	@ConfigEditorBoolean()
 	@ConfigAccordionId(id = 0)
-	public boolean autoupdate_new = true;
+	public boolean autoupdate_new = false;
 
 	@ConfigAccordionId(id = 0)
 	@ConfigOption(
@@ -101,7 +103,7 @@ public class ApiData {
 		desc = "Repository Branch"
 	)
 	@ConfigEditorText
-	public String repoBranch = "master";
+	public String repoBranch = CLASSIC_189_COMMIT;
 
 	@Expose
 	@ConfigAccordionId(id = 0)

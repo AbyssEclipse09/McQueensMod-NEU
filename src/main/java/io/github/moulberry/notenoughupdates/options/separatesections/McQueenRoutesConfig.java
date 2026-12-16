@@ -1,15 +1,83 @@
 package io.github.moulberry.notenoughupdates.options.separatesections;
 
 import com.google.gson.annotations.Expose;
+import io.github.moulberry.moulconfig.annotations.ConfigAccordionId;
+import io.github.moulberry.moulconfig.annotations.ConfigEditorAccordion;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorBoolean;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorButton;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorSlider;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorText;
 import io.github.moulberry.moulconfig.annotations.ConfigOption;
+import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenRouteBrowserGui;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenRoutes;
 
 public class McQueenRoutesConfig {
+
+	@ConfigOption(name = "Saved Routes Manager (/mq r gui)", desc = "View ALL saved Garden, CH & SkyBlock routes with 1-tap Load, Unload, Auto-Farm & Delete")
+	@ConfigEditorButton(buttonText = "Open GUI")
+	public Runnable openRouteBrowser = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenRouteBrowserGui();
+
+	@ConfigOption(name = "Garden Route & Melon Auto-Farm", desc = "Permanent Garden paths, stem-safe Melon Auto-Farm, Yaw/Pitch lock & Split-Screen helpers")
+	@ConfigEditorAccordion(id = 1)
+	public boolean gardenSectionAccordion = false;
+
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Record Garden Route (Permanent)", desc = "Saves path + Yaw/Pitch permanently in mcqueen_garden_routes.json until manually deleted")
+	@ConfigEditorButton(buttonText = "Rec Garden")
+	public Runnable startGardenRec = () -> {
+		McQueenManager.getInstance().getRoutes().startRecording(nextRouteName, McQueenRoutes.RouteScope.GARDEN);
+		nextRouteName = "";
+	};
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Garden Path Auto-Follow", desc = "Automatically walk along your loaded Garden path using standard movement keys (/mq follow)")
+	@ConfigEditorBoolean
+	public boolean gardenAutoFollow = false;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Stem-Safe Melon Auto-Farm", desc = "Automatically breaks Melon Blocks only (never breaks stems, dirt, or slabs) (/mq melon)")
+	@ConfigEditorBoolean
+	public boolean gardenAutoMelon = false;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Auto-Set Node Yaw & Pitch", desc = "Smoothly adjust camera angle to each Garden node's saved Yaw/Pitch while following")
+	@ConfigEditorBoolean
+	public boolean gardenAutoAngle = true;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Loop via /warp garden at End", desc = "Automatically run /warp garden and restart from node #1 when reaching the end of a Garden route")
+	@ConfigEditorBoolean
+	public boolean gardenWarpLoop = false;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Camera Yaw & Pitch Lock", desc = "Lock camera rotation so stray phone touches in Split Screen never drift your angle (/mq lock)")
+	@ConfigEditorBoolean
+	public boolean cameraAngleLock = false;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Split-Screen Battery Saver (20 FPS)", desc = "Caps FPS to 20 and disables Pause on Lost Focus to keep phone cool while using another app (/mq fps)")
+	@ConfigEditorBoolean
+	public boolean splitScreenBatterySaver = false;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Emergency Safety Auto-Stop", desc = "Instantly stop movement/breaking + play loud alarm on teleport, forced rotation, lobby kick, or stall")
+	@ConfigEditorBoolean
+	public boolean gardenSafetyStop = true;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Est. NPC Coins per Melon Block", desc = "Used by Farming Profit HUD to estimate NPC coins/hr based on your Farming Fortune")
+	@ConfigEditorSlider(minValue = 20, maxValue = 500, minStep = 10)
+	public int melonNpcCoinsPerBlock = 150;
 
 	@Expose
 	@ConfigOption(name = "Render Loaded Route", desc = "Show 3D path lines & next-point markers for your active route")
@@ -50,7 +118,7 @@ public class McQueenRoutesConfig {
 		nextRouteName = "";
 	};
 
-	@ConfigOption(name = "Mark Vein / Stop Point", desc = "Mark your exact standing spot as a highlighted stop (/mq r mark)")
+	@ConfigOption(name = "Mark Vein / Stop Point", desc = "Mark your exact standing spot (+ angle in Garden) as a highlighted stop (/mq r mark)")
 	@ConfigEditorButton(buttonText = "+ Mark")
 	public Runnable markStopBtn = () -> McQueenManager.getInstance().getRoutes().markStopPoint();
 
@@ -66,7 +134,7 @@ public class McQueenRoutesConfig {
 	@ConfigEditorButton(buttonText = "Cancel")
 	public Runnable cancelRecBtn = () -> McQueenManager.getInstance().getRoutes().stopRecording(false);
 
-	@ConfigOption(name = "Cycle / Load Next Route", desc = "Switch between your saved CH & SkyBlock routes (or use /mq r load <name>)")
+	@ConfigOption(name = "Cycle / Load Next Route", desc = "Switch between your saved Garden, CH & SkyBlock routes (or use /mq r load <name>)")
 	@ConfigEditorButton(buttonText = "Cycle")
 	public Runnable cycleRouteBtn = () -> McQueenManager.getInstance().getRoutes().cycleSavedRoute();
 
@@ -78,7 +146,7 @@ public class McQueenRoutesConfig {
 	@ConfigEditorButton(buttonText = "Unload")
 	public Runnable unloadRouteBtn = () -> McQueenManager.getInstance().getRoutes().unloadRoute();
 
-	@ConfigOption(name = "List All Saved Routes", desc = "Print CH Lobby & SkyBlock Permanent routes to chat (/mq r list)")
+	@ConfigOption(name = "List All Saved Routes", desc = "Print Garden, CH Lobby & SkyBlock Permanent routes to chat (/mq r list)")
 	@ConfigEditorButton(buttonText = "List")
 	public Runnable listRoutesBtn = () -> McQueenManager.getInstance().getRoutes().printRouteListToChat();
 }
