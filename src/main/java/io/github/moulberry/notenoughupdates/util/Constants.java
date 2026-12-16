@@ -133,6 +133,7 @@ public class Constants {
 	}
 
 	public void parseEssenceCosts() {
+		if (ESSENCECOSTS == null) return;
 		for (Map.Entry<String, JsonElement> entry : ESSENCECOSTS.entrySet()) {
 			NeuRecipe parsed = EssenceUpgrades.parseFromEssenceCostEntry(entry);
 			if (parsed != null) {
