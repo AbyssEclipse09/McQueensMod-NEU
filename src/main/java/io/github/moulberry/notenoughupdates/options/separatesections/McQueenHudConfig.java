@@ -2,10 +2,18 @@ package io.github.moulberry.notenoughupdates.options.separatesections;
 
 import com.google.gson.annotations.Expose;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorBoolean;
+import io.github.moulberry.moulconfig.annotations.ConfigEditorButton;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorSlider;
 import io.github.moulberry.moulconfig.annotations.ConfigOption;
+import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenHudEditorGui;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
 
 public class McQueenHudConfig {
+
+	@ConfigOption(name = "Touch Drag-to-Move HUD Editor (/mq hud)", desc = "Drag Compass Timer, Checklist/Day, Forge HUD & Pickup Log anywhere on screen with your finger")
+	@ConfigEditorButton(buttonText = "Move HUDs")
+	public Runnable openHudEditor = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenHudEditorGui();
 
 	@Expose
 	@ConfigOption(name = "Compass Cooldown HUD", desc = "Show the 20s Wishing Compass cooldown timer inside Crystal Hollows")
@@ -14,12 +22,12 @@ public class McQueenHudConfig {
 
 	@Expose
 	@ConfigOption(name = "Timer HUD X", desc = "Horizontal position of Compass Cooldown HUD")
-	@ConfigEditorSlider(minValue = 2, maxValue = 500, minStep = 2)
+	@ConfigEditorSlider(minValue = 2, maxValue = 1200, minStep = 2)
 	public int hudX = 10;
 
 	@Expose
 	@ConfigOption(name = "Timer HUD Y", desc = "Vertical position of Compass Cooldown HUD")
-	@ConfigEditorSlider(minValue = 2, maxValue = 300, minStep = 2)
+	@ConfigEditorSlider(minValue = 2, maxValue = 700, minStep = 2)
 	public int hudY = 10;
 
 	@Expose
@@ -28,42 +36,75 @@ public class McQueenHudConfig {
 	public boolean checklistHudEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Lobby Day & ID HUD", desc = "Show current Crystal Hollows lobby day & server ID")
+	@ConfigOption(name = "Lobby Day & Reset Warning HUD", desc = "Show true CH lobby day, server ID & Old / Resetting Soon / LOBBY RESETTING alerts")
 	@ConfigEditorBoolean
 	public boolean lobbyDayEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Checklist HUD X", desc = "Horizontal position of Crystal Checklist, Farming & Route HUDs")
-	@ConfigEditorSlider(minValue = 2, maxValue = 500, minStep = 2)
+	@ConfigOption(name = "Main HUD X", desc = "Horizontal position of Lobby Day, Checklist, Mining, Farming & Route HUDs")
+	@ConfigEditorSlider(minValue = 2, maxValue = 1200, minStep = 2)
 	public int checklistX = 10;
 
 	@Expose
-	@ConfigOption(name = "Checklist HUD Y", desc = "Vertical position of Crystal Checklist, Farming & Route HUDs")
-	@ConfigEditorSlider(minValue = 2, maxValue = 300, minStep = 2)
+	@ConfigOption(name = "Main HUD Y", desc = "Vertical position of Lobby Day, Checklist, Mining, Farming & Route HUDs")
+	@ConfigEditorSlider(minValue = 2, maxValue = 700, minStep = 2)
 	public int checklistY = 24;
 
 	@Expose
-	@ConfigOption(name = "Yaw & Pitch Angle HUD", desc = "Show live decimal Yaw / Pitch and Lock status in Garden or when Camera Lock is active")
+	@ConfigOption(name = "Read-Only Yaw & Pitch HUD", desc = "Display live decimal Yaw & Pitch in Garden (read-only informational display)")
 	@ConfigEditorBoolean
 	public boolean angleHudEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Farming Rate & Profit HUD", desc = "Show live Blocks/sec, Melons/hr, session timer & est. NPC coins/hr in Garden")
+	@ConfigOption(name = "All-Crop Farming Rate & Profit HUD", desc = "Show live Blocks/sec, Crops/hr & est. NPC coins/hr for all Garden crops")
 	@ConfigEditorBoolean
 	public boolean farmingHudEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Pest, Visitor & Limbo Alarms", desc = "Play loud chimes and show screen banners for Pests, Visitors, and Kicks/Limbo")
+	@ConfigOption(name = "Est. NPC Coins per Crop Block", desc = "Used by Farming Profit HUD to estimate NPC coins/hr based on your Farming Fortune")
+	@ConfigEditorSlider(minValue = 20, maxValue = 500, minStep = 10)
+	public int cropNpcCoinsPerBlock = 150;
+
+	@ConfigOption(name = "Reset Farming Session (/mq farm reset)", desc = "Clear current crop counter, blocks/sec, and estimated coins/hr stats")
+	@ConfigEditorButton(buttonText = "Reset")
+	public Runnable resetFarmBtn = () -> McQueenManager.getInstance().getGarden().resetFarmingSession();
+
+	@Expose
+	@ConfigOption(name = "Pest, Visitor & Limbo Alarms", desc = "Play chimes and show screen banners for Pests, Visitors, and Server Kicks/Reboots")
 	@ConfigEditorBoolean
 	public boolean gardenAlertsEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Mining Ability & Drill Fuel HUD", desc = "Show Mining Speed Boost / Pickobulus cooldown and held drill fuel percentage")
+	@ConfigOption(name = "Mining Ability & Drill Fuel HUD", desc = "Show Mining Speed Boost / Pickobulus cooldown and held drill fuel % (supports k-suffix fuel)")
 	@ConfigEditorBoolean
 	public boolean miningAbilityHudEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Powder Grinding Session HUD", desc = "Show Treasure Chests opened and Mithril/Gemstone powder per hour in CH")
+	@ConfigOption(name = "Powder Grinding Session HUD", desc = "Show Treasure Chests opened (accurate single-count) and Mithril/Gemstone powder/hr in CH")
 	@ConfigEditorBoolean
 	public boolean powderHudEnabled = true;
+
+	@ConfigOption(name = "Reset Powder Session (/mq powder reset)", desc = "Clear current Crystal Hollows Treasure Chest & Powder/hr counters")
+	@ConfigEditorButton(buttonText = "Reset")
+	public Runnable resetPowderBtn = () -> McQueenManager.getInstance().getGarden().resetPowderSession();
+
+	@Expose
+	@ConfigOption(name = "Forge HUD X", desc = "Horizontal position of Forge Countdown HUD")
+	@ConfigEditorSlider(minValue = 2, maxValue = 1200, minStep = 2)
+	public int forgeHudX = 10;
+
+	@Expose
+	@ConfigOption(name = "Forge HUD Y", desc = "Vertical position of Forge Countdown HUD")
+	@ConfigEditorSlider(minValue = 2, maxValue = 700, minStep = 2)
+	public int forgeHudY = 120;
+
+	@Expose
+	@ConfigOption(name = "Pickup Log HUD X", desc = "Horizontal position of Item & Powder Pickup Log HUD")
+	@ConfigEditorSlider(minValue = 2, maxValue = 1200, minStep = 2)
+	public int pickupHudX = 10;
+
+	@Expose
+	@ConfigOption(name = "Pickup Log HUD Y", desc = "Vertical position of Item & Powder Pickup Log HUD")
+	@ConfigEditorSlider(minValue = 2, maxValue = 700, minStep = 2)
+	public int pickupHudY = 190;
 }
