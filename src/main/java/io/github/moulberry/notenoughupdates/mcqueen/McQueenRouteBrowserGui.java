@@ -11,8 +11,8 @@ import java.util.List;
 
 public class McQueenRouteBrowserGui extends GuiScreen {
 
-	private static final int PANEL_W = 320;
-	private static final int PANEL_H = 216;
+	private static final int PANEL_W = 340;
+	private static final int PANEL_H = 224;
 	private static final int ROWS_PER_PAGE = 7;
 
 	private int page = 0;
@@ -36,11 +36,9 @@ public class McQueenRouteBrowserGui extends GuiScreen {
 		int right = left + PANEL_W;
 		int bottom = top + PANEL_H;
 
-		// Transparent dark minimalist panel
 		drawBorderedBox(left, top, PANEL_W, PANEL_H, 0xB810131A, 0xCC4A5266);
 
 		McQueenRoutes routes = McQueenManager.getInstance().getRoutes();
-		McQueenGardenUtil garden = McQueenManager.getInstance().getGarden();
 		List<McQueenRoutes.SavedRoute> all = routes.getAllSavedRoutes();
 
 		int totalPages = Math.max(1, (int) Math.ceil(all.size() / (double) ROWS_PER_PAGE));
@@ -51,7 +49,6 @@ public class McQueenRouteBrowserGui extends GuiScreen {
 			+ "(" + all.size() + " saved - Page " + (page + 1) + "/" + totalPages + ")";
 		this.drawCenteredString(this.fontRendererObj, title, left + PANEL_W / 2, top + 8, 0xFFFFFF);
 
-		// Active status line
 		McQueenRoutes.SavedRoute active = routes.getActiveRoute();
 		String status;
 		if (routes.isRecording()) {
@@ -65,20 +62,20 @@ public class McQueenRouteBrowserGui extends GuiScreen {
 		}
 		this.fontRendererObj.drawStringWithShadow(status, left + 10, top + 22, 0xFFFFFF);
 
-		// Divider
-		drawRect(left + 6, top + 34, right - 6, top + 35, 0x804A5266);
+		drawSmallButton(right - 56, top + 19, 48, 13, EnumChatFormatting.AQUA + "Import", mouseX, mouseY, 0xAA14384D);
 
-		// Route rows
+		drawRect(left + 6, top + 35, right - 6, top + 36, 0x804A5266);
+
 		if (all.isEmpty()) {
-			this.drawCenteredString(this.fontRendererObj, EnumChatFormatting.GRAY + "No saved routes yet.", left + PANEL_W / 2, top + 88, 0xAAAAAA);
-			this.drawCenteredString(this.fontRendererObj, EnumChatFormatting.YELLOW + "Tap '+ Rec Garden' or use /mq r start <name>", left + PANEL_W / 2, top + 102, 0xFFFF55);
+			this.drawCenteredString(this.fontRendererObj, EnumChatFormatting.GRAY + "No saved routes yet.", left + PANEL_W / 2, top + 90, 0xAAAAAA);
+			this.drawCenteredString(this.fontRendererObj, EnumChatFormatting.YELLOW + "Tap +CH / +SB / +GDN below or Import from clipboard", left + PANEL_W / 2, top + 104, 0xFFFF55);
 		} else {
 			int start = page * ROWS_PER_PAGE;
 			int end = Math.min(all.size(), start + ROWS_PER_PAGE);
 			for (int i = start; i < end; i++) {
 				McQueenRoutes.SavedRoute r = all.get(i);
 				int rowIdx = i - start;
-				int ry = top + 39 + rowIdx * 21;
+				int ry = top + 40 + rowIdx * 21;
 				boolean isActive = (r == active);
 
 				int rowBg = isActive ? 0x901A3326 : 0x66161B24;
@@ -90,24 +87,14 @@ public class McQueenRouteBrowserGui extends GuiScreen {
 					+ EnumChatFormatting.GRAY + " (" + r.nodes.size() + ")";
 				this.fontRendererObj.drawStringWithShadow(label, left + 13, ry + 5, 0xFFFFFF);
 
-				// Buttons on the right side of each row
 				int delX = right - 44;
-				int farmX = right - 88;
-				int loadX = (r.scope == McQueenRoutes.RouteScope.GARDEN) ? (right - 138) : (right - 94);
-				int loadW = 46;
+				int expX = right - 88;
+				int loadX = right - 138;
 
-				// Load / Unload button
 				String loadLbl = isActive ? (EnumChatFormatting.YELLOW + "Unload") : (EnumChatFormatting.GREEN + "Load");
-				drawSmallButton(loadX, ry + 2, loadW, 14, loadLbl, mouseX, mouseY, isActive ? 0xAA4D3E12 : 0xAA174428);
+				drawSmallButton(loadX, ry + 2, 46, 14, loadLbl, mouseX, mouseY, isActive ? 0xAA4D3E12 : 0xAA174428);
+				drawSmallButton(expX, ry + 2, 40, 14, EnumChatFormatting.AQUA + "Share", mouseX, mouseY, 0xAA14384D);
 
-				// Farm button (Garden routes only)
-				if (r.scope == McQueenRoutes.RouteScope.GARDEN) {
-					boolean farmingThis = isActive && garden != null && (garden.isAutoFollowActive() || garden.isAutoMelonActive());
-					String farmLbl = farmingThis ? (EnumChatFormatting.RED + "Stop") : (EnumChatFormatting.AQUA + "Farm");
-					drawSmallButton(farmX, ry + 2, 40, 14, farmLbl, mouseX, mouseY, farmingThis ? 0xAA5A1818 : 0xAA14384D);
-				}
-
-				// Delete button (2-tap confirm)
 				String key = r.scope.name() + ":" + r.name;
 				boolean confirm = key.equals(pendingDeleteKey) && (System.currentTimeMillis() - pendingDeleteTime < 3500L);
 				String delLbl = confirm ? (EnumChatFormatting.RED + "Sure?") : (EnumChatFormatting.RED + "Del");
@@ -115,7 +102,6 @@ public class McQueenRouteBrowserGui extends GuiScreen {
 			}
 		}
 
-		// Bottom action bar
 		int barY = bottom - 26;
 		drawRect(left + 6, barY - 4, right - 6, barY - 3, 0x804A5266);
 
@@ -123,11 +109,11 @@ public class McQueenRouteBrowserGui extends GuiScreen {
 			drawSmallButton(left + 8, barY, 74, 18, EnumChatFormatting.GREEN + "Stop & Save", mouseX, mouseY, 0xAA174428);
 			drawSmallButton(left + 86, barY, 54, 18, EnumChatFormatting.RED + "Cancel", mouseX, mouseY, 0xAA5A1818);
 		} else {
-			drawSmallButton(left + 8, barY, 78, 18, EnumChatFormatting.GREEN + "+ Rec Garden", mouseX, mouseY, 0xAA174428);
-			drawSmallButton(left + 90, barY, 58, 18, EnumChatFormatting.YELLOW + "Unload", mouseX, mouseY, 0xAA4D3E12);
+			drawSmallButton(left + 8, barY, 52, 18, EnumChatFormatting.LIGHT_PURPLE + "+Rec CH", mouseX, mouseY, 0xAA3A1B4D);
+			drawSmallButton(left + 64, barY, 52, 18, EnumChatFormatting.AQUA + "+Rec SB", mouseX, mouseY, 0xAA14384D);
+			drawSmallButton(left + 120, barY, 56, 18, EnumChatFormatting.GREEN + "+Rec GDN", mouseX, mouseY, 0xAA174428);
 		}
 
-		// Pagination + Close
 		drawSmallButton(right - 134, barY, 38, 18, EnumChatFormatting.WHITE + "< Prev", mouseX, mouseY, 0x88242A36);
 		drawSmallButton(right - 92, barY, 38, 18, EnumChatFormatting.WHITE + "Next >", mouseX, mouseY, 0x88242A36);
 		drawSmallButton(right - 48, barY, 40, 18, EnumChatFormatting.GRAY + "Close", mouseX, mouseY, 0x88242A36);
@@ -147,35 +133,32 @@ public class McQueenRouteBrowserGui extends GuiScreen {
 		int bottom = top + PANEL_H;
 
 		McQueenRoutes routes = McQueenManager.getInstance().getRoutes();
-		McQueenGardenUtil garden = McQueenManager.getInstance().getGarden();
 		List<McQueenRoutes.SavedRoute> all = routes.getAllSavedRoutes();
 		int totalPages = Math.max(1, (int) Math.ceil(all.size() / (double) ROWS_PER_PAGE));
 
-		// Check row buttons
+		if (inRect(mouseX, mouseY, right - 56, top + 19, 48, 13)) {
+			routes.importRouteFromClipboard();
+			return;
+		}
+
 		int start = page * ROWS_PER_PAGE;
 		int end = Math.min(all.size(), start + ROWS_PER_PAGE);
 		for (int i = start; i < end; i++) {
 			McQueenRoutes.SavedRoute r = all.get(i);
-			int ry = top + 39 + (i - start) * 21;
+			int ry = top + 40 + (i - start) * 21;
 			boolean isActive = (r == routes.getActiveRoute());
 
 			int delX = right - 44;
-			int farmX = right - 88;
-			int loadX = (r.scope == McQueenRoutes.RouteScope.GARDEN) ? (right - 138) : (right - 94);
+			int expX = right - 88;
+			int loadX = right - 138;
 
 			if (inRect(mouseX, mouseY, loadX, ry + 2, 46, 14)) {
 				if (isActive) routes.unloadRoute();
 				else routes.loadRoute(r);
 				return;
 			}
-			if (r.scope == McQueenRoutes.RouteScope.GARDEN && inRect(mouseX, mouseY, farmX, ry + 2, 40, 14)) {
-				boolean farmingThis = isActive && garden != null && (garden.isAutoFollowActive() || garden.isAutoMelonActive());
-				if (farmingThis) {
-					garden.stopAllAutomation("Stopped from Routes GUI", false);
-				} else if (garden != null) {
-					garden.startGardenRouteFarm(r);
-					this.mc.displayGuiScreen(null);
-				}
+			if (inRect(mouseX, mouseY, expX, ry + 2, 40, 14)) {
+				routes.exportRouteToClipboard(r);
 				return;
 			}
 			if (inRect(mouseX, mouseY, delX, ry + 2, 34, 14)) {
@@ -191,7 +174,6 @@ public class McQueenRouteBrowserGui extends GuiScreen {
 			}
 		}
 
-		// Bottom action bar clicks
 		int barY = bottom - 26;
 		if (routes.isRecording()) {
 			if (inRect(mouseX, mouseY, left + 8, barY, 74, 18)) {
@@ -203,18 +185,16 @@ public class McQueenRouteBrowserGui extends GuiScreen {
 				return;
 			}
 		} else {
-			if (inRect(mouseX, mouseY, left + 8, barY, 78, 18)) {
-				String name = (NotEnoughUpdates.INSTANCE.config.mcqueenRoutes != null)
-					? NotEnoughUpdates.INSTANCE.config.mcqueenRoutes.nextRouteName : "";
-				routes.startRecording(name, McQueenRoutes.RouteScope.GARDEN);
-				if (NotEnoughUpdates.INSTANCE.config.mcqueenRoutes != null) {
-					NotEnoughUpdates.INSTANCE.config.mcqueenRoutes.nextRouteName = "";
-				}
-				this.mc.displayGuiScreen(null);
+			if (inRect(mouseX, mouseY, left + 8, barY, 52, 18)) {
+				startWithConfigName(routes, McQueenRoutes.RouteScope.CRYSTAL_HOLLOWS);
 				return;
 			}
-			if (inRect(mouseX, mouseY, left + 90, barY, 58, 18)) {
-				routes.unloadRoute();
+			if (inRect(mouseX, mouseY, left + 64, barY, 52, 18)) {
+				startWithConfigName(routes, McQueenRoutes.RouteScope.SKYBLOCK);
+				return;
+			}
+			if (inRect(mouseX, mouseY, left + 120, barY, 56, 18)) {
+				startWithConfigName(routes, McQueenRoutes.RouteScope.GARDEN);
 				return;
 			}
 		}
@@ -230,6 +210,16 @@ public class McQueenRouteBrowserGui extends GuiScreen {
 		if (inRect(mouseX, mouseY, right - 48, barY, 40, 18)) {
 			this.mc.displayGuiScreen(null);
 		}
+	}
+
+	private void startWithConfigName(McQueenRoutes routes, McQueenRoutes.RouteScope scope) {
+		String name = (NotEnoughUpdates.INSTANCE.config.mcqueenRoutes != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenRoutes.nextRouteName : "";
+		routes.startRecording(name, scope);
+		if (NotEnoughUpdates.INSTANCE.config.mcqueenRoutes != null) {
+			NotEnoughUpdates.INSTANCE.config.mcqueenRoutes.nextRouteName = "";
+		}
+		this.mc.displayGuiScreen(null);
 	}
 
 	private void drawSmallButton(int x, int y, int w, int h, String label, int mx, int my, int baseBg) {
