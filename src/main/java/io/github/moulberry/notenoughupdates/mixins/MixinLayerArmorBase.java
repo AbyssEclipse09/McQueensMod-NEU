@@ -46,6 +46,10 @@ public abstract class MixinLayerArmorBase<T extends ModelBase> {
 		)
 	)
 	public boolean renderItem_hasEffect(ItemStack stack) {
+		if (ItemCustomizeManager.isGlobalGlintDisabled()) {
+			customEnchGlint = null;
+			return false;
+		}
 		ItemCustomizeManager.ItemData data = ItemCustomizeManager.getDataForItem(stack);
 		if (data != null) {
 			customEnchGlint = data.customGlintColour;

@@ -80,6 +80,10 @@ public abstract class MixinRenderItem {
 		)
 	)
 	public boolean renderItem_hasEffect(ItemStack stack) {
+		if (ItemCustomizeManager.isGlobalGlintDisabled()) {
+			customEnchGlint = null;
+			return false;
+		}
 		if (!ItemCustomizeManager.isCustomizationMapEmpty()) {
 			ItemCustomizeManager.ItemData data = ItemCustomizeManager.getDataForItem(stack);
 			if (data != null) {
@@ -118,7 +122,7 @@ public abstract class MixinRenderItem {
 
 	@Inject(method = "renderEffect", at = @At("HEAD"), cancellable = true)
 	public void renderEffect(IBakedModel model, CallbackInfo ci) {
-		if (customEnchGlint != null && ItemCustomizeManager.renderEffectHook(customEnchGlint, (color) -> renderModel(model, color))) {
+		if (ItemCustomizeManager.renderEffectHook(customEnchGlint, (color) -> renderModel(model, color))) {
 			ci.cancel();
 		}
 	}

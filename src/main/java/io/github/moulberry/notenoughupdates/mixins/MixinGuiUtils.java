@@ -21,6 +21,8 @@ package io.github.moulberry.notenoughupdates.mixins;
 
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
 import io.github.moulberry.notenoughupdates.TooltipTextScrolling;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenQolUtil;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
 import io.github.moulberry.notenoughupdates.util.Utils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
@@ -39,6 +41,18 @@ public class MixinGuiUtils {
 	@Inject(method = "drawHoveringText", at = @At("HEAD"), cancellable = true)
 	private static void drawHoveringText_head(
 		List<String> textLines, int mouseX, int mouseY, int screenWidth, int screenHeight, int maxTextWidth, FontRenderer font, CallbackInfo ci) {
+		McQueenQolConfig q = (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenQol : null;
+		if (q != null && (q.androidTooltipScale < 0.99f || q.tooltipStartAtTop) &&
+			!NotEnoughUpdates.INSTANCE.config.tooltipTweaks.customTooltips) {
+			List<String> scrolled = TooltipTextScrolling.handleTextLineRendering(textLines);
+			McQueenQolUtil.drawAndroidScaledTooltip(
+				scrolled, mouseX, mouseY, screenWidth, screenHeight, maxTextWidth, font,
+				q.androidTooltipScale, q.tooltipStartAtTop
+			);
+			ci.cancel();
+			return;
+		}
 		if (NotEnoughUpdates.INSTANCE.config.tooltipTweaks.customTooltips) {
 			Utils.drawHoveringText(textLines, mouseX, mouseY, screenWidth, screenHeight, maxTextWidth, font);
 			ci.cancel();
@@ -58,7 +72,6 @@ public class MixinGuiUtils {
 			Mouse.getY() * Utils.pushGuiScale(NotEnoughUpdates.INSTANCE.config.tooltipTweaks.guiScale).getScaledHeight() / Minecraft.getMinecraft().displayHeight;
 	}
 
-
 	@ModifyVariable(method = "drawHoveringText", at = @At(value = "HEAD"), ordinal = 2, argsOnly = true)
 	private static int drawHoveringText_modifyWidth(int width) {
 		return Utils.pushGuiScale(NotEnoughUpdates.INSTANCE.config.tooltipTweaks.guiScale).getScaledWidth();
@@ -74,6 +87,7 @@ public class MixinGuiUtils {
 		List<String> textLines, int mouseX, int mouseY, int screenWidth, int screenHeight, int maxTextWidth, FontRenderer font, CallbackInfo ci) {
 		Utils.resetGuiScale();
 	}
+
 	@ModifyVariable(at = @At("HEAD"), method = "drawHoveringText")
 	private static List<String> onDrawHoveringText(
 		List<String> textLines
