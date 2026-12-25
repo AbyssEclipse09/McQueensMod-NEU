@@ -26,6 +26,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.moulberry.notenoughupdates.NEUManager;
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
 import io.github.moulberry.notenoughupdates.autosubscribe.NEUAutoSubscribe;
 import io.github.moulberry.notenoughupdates.core.ChromaColour;
 import io.github.moulberry.notenoughupdates.core.config.ConfigUtil;
@@ -50,7 +51,6 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL14;
 
 import javax.imageio.ImageIO;
 import java.awt.*;
@@ -115,20 +115,67 @@ public class ItemCustomizeManager {
         float[] hsv = Color.RGBtoHSB((argb >> 16) & 0xff, (argb >> 8) & 0xff, argb & 0xff, null);
         GL14.glBlendColor(1, 1, 1, hsv[2]);*/
 
-		GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_CONSTANT_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ZERO);
 		//GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE);
 	}
 
-	private static void renderEffect(Consumer<Integer> renderModelCallback, int color) {
-		GL11.glPushMatrix();
+	private static McQueenQolConfig getQolCfg() {
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenQol : null;
+	}
 
-		GlStateManager.enableBlend();
+	public static boolean isGlobalGlintDisabled() {
+		McQueenQolConfig q = getQolCfg();
+		return q != null && (!q.globalGlintEnabled || q.globalGlintOpacity <= 0);
+	}
+
+	public static float getGlobalGlintOpacityFactor() {
+		McQueenQolConfig q = getQolCfg();
+		if (q == null) return 1.0F;
+		if (!q.globalGlintEnabled || q.globalGlintOpacity <= 0) return 0.0F;
+		return Math.min(1.0F, Math.max(0.0F, q.globalGlintOpacity / 100.0F));
+	}
+
+	public static boolean hasGlobalGlintModification() {
+		McQueenQolConfig q = getQolCfg();
+		if (q == null) return false;
+		return !q.globalGlintEnabled || q.globalGlintOpacity < 100 || q.globalGlintColorIndex > 0;
+	}
+
+	private static int getGlobalGlintBaseRgb() {
+		McQueenQolConfig q = getQolCfg();
+		int idx = (q != null) ? q.globalGlintColorIndex : 0;
+		switch (idx) {
+			case 1: return 0xFF8040CC; // Purple
+			case 2: return 0xFF20E0FF; // Cyan
+			case 3: return 0xFFFFCC22; // Gold
+			case 4: return 0xFFFF3838; // Red
+			case 5: return 0xFF38EE66; // Green
+			case 6: return 0xFFFF66CC; // Pink
+			case 7: return 0xFFEFEFEF; // White
+			case 8: return 0xFF000000 | (Color.HSBtoRGB((System.currentTimeMillis() % 3500L) / 3500.0F, 0.82F, 1.0F) & 0xFFFFFF); // Rainbow
+			default: return 0xFF8040CC; // Vanilla Enchant Purple
+		}
+	}
+
+	private static int scaleColorByOpacity(int argb, float factor) {
+		int a = Math.min(255, Math.max(0, Math.round(((argb >> 24) & 0xFF) * factor)));
+		int r = Math.min(255, Math.max(0, Math.round(((argb >> 16) & 0xFF) * factor)));
+		int g = Math.min(255, Math.max(0, Math.round(((argb >> 8) & 0xFF) * factor)));
+		int b = Math.min(255, Math.max(0, Math.round((argb & 0xFF) * factor)));
+		return (a << 24) | (r << 16) | (g << 8) | b;
+	}
+
+	// GL4ES-safe item glint renderer (zero GL14 or raw GL11 matrix calls)
+	private static void renderEffect(Consumer<Integer> renderModelCallback, int color) {
+		GlStateManager.pushMatrix();
+
 		GlStateManager.depthMask(false);
 		GlStateManager.depthFunc(GL11.GL_EQUAL);
 		GlStateManager.disableLighting();
+		GlStateManager.enableBlend();
+		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ZERO);
 		Minecraft.getMinecraft().getTextureManager().bindTexture(getCustomGlintTexture());
-		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
 
 		GlStateManager.matrixMode(5890);
 		GlStateManager.pushMatrix();
@@ -137,7 +184,6 @@ public class ItemCustomizeManager {
 		GlStateManager.translate(f, 0.0F, 0.0F);
 		GlStateManager.rotate(-50.0F, 0.0F, 0.0F, 1.0F);
 		renderModelCallback.accept(color);
-		GlStateManager.matrixMode(5890);
 		GlStateManager.popMatrix();
 
 		GlStateManager.pushMatrix();
@@ -146,37 +192,33 @@ public class ItemCustomizeManager {
 		GlStateManager.translate(-f1, 0.0F, 0.0F);
 		GlStateManager.rotate(10.0F, 0.0F, 0.0F, 1.0F);
 		renderModelCallback.accept(color);
-		GlStateManager.matrixMode(5890);
 		GlStateManager.popMatrix();
 
 		GlStateManager.matrixMode(5888);
-		GlStateManager.blendFunc(770, 771);
+		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ZERO);
 		GlStateManager.enableLighting();
 		GlStateManager.depthFunc(515);
 		GlStateManager.depthMask(true);
+		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		Minecraft.getMinecraft().getTextureManager().bindTexture(TextureMap.locationBlocksTexture);
 
-		GL11.glPopMatrix();
+		GlStateManager.popMatrix();
 	}
 
 	private static void renderArmorGlint(Runnable renderModelCallback, float existed, int color) {
 		Minecraft.getMinecraft().getTextureManager().bindTexture(getCustomGlintTexture());
-		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-		GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
 		GlStateManager.enableBlend();
 		GlStateManager.depthFunc(514);
 		GlStateManager.depthMask(false);
-		float f1 = 0.5F;
-		GlStateManager.color(f1, f1, f1, 1.0F);
+		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ZERO);
+
+		float red = ((color >> 16) & 0xFF) / 255.0F;
+		float green = ((color >> 8) & 0xFF) / 255.0F;
+		float blue = (color & 0xFF) / 255.0F;
+		float alpha = ((color >> 24) & 0xFF) / 255.0F;
 
 		for (int i = 0; i < 2; ++i) {
 			GlStateManager.disableLighting();
-
-			float red = ((color >> 16) & 0xFF) / 255f;
-			float green = ((color >> 8) & 0xFF) / 255f;
-			float blue = (color & 0xFF) / 255f;
-			float alpha = ((color >> 24) & 0xFF) / 255f;
-
 			GlStateManager.color(red, green, blue, alpha);
 			GlStateManager.matrixMode(5890);
 			GlStateManager.loadIdentity();
@@ -191,6 +233,7 @@ public class ItemCustomizeManager {
 		GlStateManager.matrixMode(5890);
 		GlStateManager.loadIdentity();
 		GlStateManager.matrixMode(5888);
+		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		GlStateManager.enableLighting();
 		GlStateManager.depthMask(true);
 		GlStateManager.depthFunc(515);
@@ -202,50 +245,36 @@ public class ItemCustomizeManager {
 	}
 
 	public static boolean render3DGlint(String customEnchantGlint, float existed, Runnable renderModelCallback) {
+		if (isGlobalGlintDisabled()) {
+			return true;
+		}
+		float opacity = getGlobalGlintOpacityFactor();
 		if (customEnchantGlint != null) {
 			int colour = ChromaColour.specialToChromaRGB(customEnchantGlint);
-
-			float[] hsv = Color.RGBtoHSB((colour >> 16) & 0xff, (colour >> 8) & 0xff, colour & 0xff, null);
-			GL14.glBlendColor(1, 1, 1, hsv[2]);
-
-			GlStateManager.tryBlendFuncSeparate(
-				GL11.GL_ZERO,
-				GL11.GL_ONE_MINUS_SRC_ALPHA,
-				GL11.GL_ZERO,
-				GL11.GL_ONE_MINUS_SRC_ALPHA
-			);
-			int alphaValue = (int) ((1 - hsv[2] * hsv[2]) * 0xff) * ((colour >> 24) & 0xff) / 0xff;
-			renderArmorGlint(renderModelCallback, existed, alphaValue << 24);
-			GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE);
+			renderArmorGlint(renderModelCallback, existed, scaleColorByOpacity(colour, opacity));
+			return true;
+		}
+		if (hasGlobalGlintModification()) {
+			int colour = scaleColorByOpacity(getGlobalGlintBaseRgb(), opacity);
 			renderArmorGlint(renderModelCallback, existed, colour);
-
 			return true;
 		}
 		return false;
 	}
 
 	public static boolean renderEffectHook(String customEnchantGlint, Consumer<Integer> renderModelCallback) {
+		if (isGlobalGlintDisabled()) {
+			return true;
+		}
+		float opacity = getGlobalGlintOpacityFactor();
 		if (customEnchantGlint != null) {
 			int colour = ChromaColour.specialToChromaRGB(customEnchantGlint);
-
-			float[] hsv = Color.RGBtoHSB((colour >> 16) & 0xff, (colour >> 8) & 0xff, colour & 0xff, null);
-			GL14.glBlendColor(1, 1, 1, hsv[2]);
-
-			GL11.glPushMatrix();
-
-			GlStateManager.tryBlendFuncSeparate(
-				GL11.GL_ZERO,
-				GL11.GL_ONE_MINUS_SRC_ALPHA,
-				GL11.GL_ZERO,
-				GL11.GL_ONE_MINUS_SRC_ALPHA
-			);
-			int alphaValue = (int) ((1 - hsv[2] * hsv[2]) * 0xff) * ((colour >> 24) & 0xff) / 0xff;
-			renderEffect(renderModelCallback, alphaValue << 24);
-			GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE);
+			renderEffect(renderModelCallback, scaleColorByOpacity(colour, opacity));
+			return true;
+		}
+		if (hasGlobalGlintModification()) {
+			int colour = scaleColorByOpacity(getGlobalGlintBaseRgb(), opacity);
 			renderEffect(renderModelCallback, colour);
-
-			GL11.glPopMatrix();
-
 			return true;
 		}
 		return false;
