@@ -107,6 +107,10 @@ object SettingsCommand {
     var lastEditor = null as MoulConfigEditor<NEUConfig>?
     fun createConfigScreen(search: String): GuiScreen {
         return object : GuiScreenElementWrapper(createConfigElement(search)) {
+            override fun onGuiClosed() {
+                super.onGuiClosed()
+                NotEnoughUpdates.INSTANCE.saveConfig()
+            }
         }
     }
 
