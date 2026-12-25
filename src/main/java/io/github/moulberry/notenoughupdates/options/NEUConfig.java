@@ -41,6 +41,7 @@ import io.github.moulberry.notenoughupdates.options.customtypes.NEUDebugFlag;
 import io.github.moulberry.notenoughupdates.options.separatesections.AHGraph;
 import io.github.moulberry.notenoughupdates.options.separatesections.AHTweaks;
 import io.github.moulberry.notenoughupdates.options.separatesections.About;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAssistantConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCustomizerConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
@@ -155,7 +156,7 @@ public class NEUConfig extends Config {
 
 	@Override
 	public String getTitle() {
-		return "§6McQueen's mod §b[Fakepixel] §ev9.0";
+		return "§6McQueen's mod §b[Fakepixel] §ev10.0";
 	}
 
 	@Override
@@ -259,8 +260,15 @@ public class NEUConfig extends Config {
 
 	@Expose
 	@Category(
+		name = "AI Assistant",
+		desc = "Personal SkyBlock Companion (/mq ai, /mq ask): Custom Name, Per-Profile Scanner, Mayor Advice & Gemini Hybrid"
+	)
+	public McQueenAssistantConfig mcqueenAssistant = new McQueenAssistantConfig();
+
+	@Expose
+	@Category(
 		name = "Hollows & Beacons",
-		desc = "Wishing Compass Tracker, 3D Visual Pathfinder, Beacons, Grotto, Metal Detector & Full-Block Panes"
+		desc = "Wishing Compass Tracker, Nucleus-Gate 3D Pathfinder, Beacons, Grotto, Metal Detector & Full-Block Panes"
 	)
 	public McQueenHollowsConfig mcqueenHollows = new McQueenHollowsConfig();
 
@@ -274,14 +282,14 @@ public class NEUConfig extends Config {
 	@Expose
 	@Category(
 		name = "McQueen HUDs",
-		desc = "Touch HUD Editor (/mq hud), Compass Timer, Lobby Day Reset Warnings, Checklist & Trackers"
+		desc = "Touch HUD Editor (/mq hud), Live TPS, Nucleus Run Timer, Mining Ticks, Goal Tracker & Checklists"
 	)
 	public McQueenHudConfig mcqueenHud = new McQueenHudConfig();
 
 	@Expose
 	@Category(
 		name = "McQueen QoL",
-		desc = "Global Glint ON/OFF + Opacity, Android Tooltip Scale, Low-Fire, Block Outline, Time/Weather, Forge HUD & Muter"
+		desc = "Global Glint ON/OFF + Opacity, Android Tooltips, Low-Fire, Block Outline, Time/Weather, Pings & RNG Journal"
 	)
 	public McQueenQolConfig mcqueenQol = new McQueenQolConfig();
 
