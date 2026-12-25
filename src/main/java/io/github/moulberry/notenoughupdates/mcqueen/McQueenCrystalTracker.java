@@ -117,6 +117,12 @@ public class McQueenCrystalTracker {
 	private long rawServerTotalTime = -1L;
 	private long rawServerWorldTime = -1L;
 	private boolean lobbyResettingAlert = false;
+	private final double[] tpsSamples = new double[6];
+	private int tpsSampleCount = 0;
+	private int tpsSampleCursor = 0;
+	private long lastTimePacketMs = 0L;
+	private long lastTimePacketWorldTicks = -1L;
+	private double estimatedTps = 20.0;
 	private long nucleusResetGraceUntilMs = 0L;
 
 	private CrystalStatus jade = CrystalStatus.UNKNOWN;
@@ -170,6 +176,40 @@ public class McQueenCrystalTracker {
 		if (lobbyDay >= 15) return EnumChatFormatting.RED + " (Resetting Soon!)";
 		if (lobbyDay >= 10) return EnumChatFormatting.YELLOW + " (Old)";
 		return "";
+	}
+
+	public double getEstimatedTps() {
+		return estimatedTps;
+	}
+
+	public String getTpsFormattedTag() {
+		if (tpsSampleCount == 0) return "";
+		EnumChatFormatting col = estimatedTps >= 18.5 ? EnumChatFormatting.GREEN
+			: (estimatedTps >= 15.0 ? EnumChatFormatting.YELLOW : EnumChatFormatting.RED);
+		return EnumChatFormatting.GRAY + " | " + col + String.format(Locale.US, "%.1f TPS", estimatedTps);
+	}
+
+	public Waypoint findActiveWaypointMatching(String query) {
+		if (query == null || query.trim().isEmpty()) return null;
+		String q = query.trim().toLowerCase(Locale.US);
+		List<Waypoint> active = getActiveWaypoints();
+		for (Waypoint wp : active) {
+			if (wp.name != null && wp.name.toLowerCase(Locale.US).equals(q)) return wp;
+		}
+		for (Waypoint wp : active) {
+			if (wp.name != null && wp.name.toLowerCase(Locale.US).contains(q)) return wp;
+		}
+		return null;
+	}
+
+	public List<Waypoint> getNonNucleusActiveWaypoints() {
+		List<Waypoint> out = new ArrayList<Waypoint>();
+		for (Waypoint wp : getActiveWaypoints()) {
+			if (!"Crystal Nucleus".equalsIgnoreCase(wp.name)) {
+				out.add(wp);
+			}
+		}
+		return out;
 	}
 
 	public CrystalStatus getJade() { return jade; }
@@ -268,6 +308,27 @@ public class McQueenCrystalTracker {
 	}
 
 	public void onTimeUpdatePacket(long totalWorldTime, long worldTime) {
+		long now = System.currentTimeMillis();
+		if (lastTimePacketMs > 0L) {
+			long elapsedMs = now - lastTimePacketMs;
+			if (elapsedMs >= 250L && elapsedMs <= 10000L) {
+				long tickDelta = 20L;
+				if (totalWorldTime > lastTimePacketWorldTicks && lastTimePacketWorldTicks >= 0L) {
+					long d = totalWorldTime - lastTimePacketWorldTicks;
+					if (d >= 5L && d <= 200L) tickDelta = d;
+				}
+				double sample = Math.max(0.0, Math.min(20.0, (tickDelta * 1000.0) / (double) elapsedMs));
+				tpsSamples[tpsSampleCursor] = sample;
+				tpsSampleCursor = (tpsSampleCursor + 1) % tpsSamples.length;
+				if (tpsSampleCount < tpsSamples.length) tpsSampleCount++;
+				double sum = 0.0;
+				for (int i = 0; i < tpsSampleCount; i++) sum += tpsSamples[i];
+				estimatedTps = sum / tpsSampleCount;
+			}
+		}
+		lastTimePacketMs = now;
+		lastTimePacketWorldTicks = totalWorldTime;
+
 		if (totalWorldTime >= 0L) {
 			rawServerTotalTime = totalWorldTime;
 		}
@@ -347,6 +408,11 @@ public class McQueenCrystalTracker {
 		rawServerWorldTime = -1L;
 		lobbyDay = 0;
 		lobbyResettingAlert = false;
+		tpsSampleCount = 0;
+		tpsSampleCursor = 0;
+		lastTimePacketMs = 0L;
+		lastTimePacketWorldTicks = -1L;
+		estimatedTps = 20.0;
 		jade = CrystalStatus.UNKNOWN;
 		sapphire = CrystalStatus.UNKNOWN;
 		topaz = CrystalStatus.UNKNOWN;
@@ -651,8 +717,6 @@ public class McQueenCrystalTracker {
 		} else {
 			String guessedName = guessStructureName(sx, sy, sz);
 			addOrUpdateWaypoint(guessedName, sx, sy, sz, true, false);
-			McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
-			if (pf != null) pf.forceRecalculate();
 		}
 	}
 
@@ -691,8 +755,6 @@ public class McQueenCrystalTracker {
 		hasFirstRay = false;
 		String name = guessStructureName((int) ix, (int) iy, (int) iz);
 		addOrUpdateWaypoint(name, ix, iy, iz, true, false);
-		McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
-		if (pf != null) pf.forceRecalculate();
 	}
 
 	private int countJungleKeysLive(Minecraft mc) {
@@ -807,6 +869,8 @@ public class McQueenCrystalTracker {
 			wp.hidden = false;
 		}
 		saveUnifiedChCache();
+		McQueenExtrasUtil ex = McQueenManager.getInstance().getExtras();
+		if (ex != null) ex.onNucleusRunCompleted();
 		if (mc != null && mc.thePlayer != null) {
 			sendChat(EnumChatFormatting.GREEN + "Nucleus run completed! All discovered structure beacons are visible again.");
 		}

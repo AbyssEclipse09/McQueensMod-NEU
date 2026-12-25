@@ -13,7 +13,7 @@ public class McQueenHudEditorGui extends GuiScreen {
 
 	private static final int BOX_TIMER = 0;
 	private static final int BOX_MAIN = 1;
-	private static final int BOX_FORGE = 2;
+	private static final int BOX_GOAL = 2;
 	private static final int BOX_PICKUP = 3;
 
 	private int draggingBox = -1;
@@ -41,9 +41,9 @@ public class McQueenHudEditorGui extends GuiScreen {
 	private int[] getBoxRect(int id, McQueenHudConfig h) {
 		switch (id) {
 			case BOX_TIMER: return new int[]{h.hudX, h.hudY, 108, 16};
-			case BOX_MAIN: return new int[]{h.checklistX, h.checklistY, 178, 56};
-			case BOX_FORGE: return new int[]{h.forgeHudX, h.forgeHudY, 148, 42};
-			case BOX_PICKUP: return new int[]{h.pickupHudX, h.pickupHudY, 142, 42};
+			case BOX_MAIN: return new int[]{h.checklistX, h.checklistY, 198, 66};
+			case BOX_GOAL: return new int[]{h.goalHudX, h.goalHudY, 160, 44};
+			case BOX_PICKUP: return new int[]{h.pickupHudX, h.pickupHudY, 146, 42};
 			default: return new int[]{10, 10, 100, 20};
 		}
 	}
@@ -61,9 +61,9 @@ public class McQueenHudEditorGui extends GuiScreen {
 				h.checklistX = clampedX;
 				h.checklistY = clampedY;
 				break;
-			case BOX_FORGE:
-				h.forgeHudX = clampedX;
-				h.forgeHudY = clampedY;
+			case BOX_GOAL:
+				h.goalHudX = clampedX;
+				h.goalHudY = clampedY;
 				break;
 			case BOX_PICKUP:
 				h.pickupHudX = clampedX;
@@ -79,7 +79,7 @@ public class McQueenHudEditorGui extends GuiScreen {
 		if (h == null) return;
 
 		this.drawCenteredString(this.fontRendererObj,
-			EnumChatFormatting.GOLD + "McQueen Touch HUD Editor " + EnumChatFormatting.GRAY + "- Drag any box to move",
+			EnumChatFormatting.GOLD + "McQueen Touch HUD Editor v10 " + EnumChatFormatting.GRAY + "- Drag any box to move",
 			this.width / 2, 8, 0xFFFFFF);
 
 		drawHudBox(BOX_TIMER, h, mouseX, mouseY, new String[]{
@@ -87,17 +87,18 @@ public class McQueenHudEditorGui extends GuiScreen {
 		}, "Compass Timer");
 
 		drawHudBox(BOX_MAIN, h, mouseX, mouseY, new String[]{
-			EnumChatFormatting.GRAY + "[ch-3] " + EnumChatFormatting.WHITE + "Day " + EnumChatFormatting.GREEN + "6",
+			EnumChatFormatting.GRAY + "[ch-3] " + EnumChatFormatting.WHITE + "Day " + EnumChatFormatting.GREEN + "6" + EnumChatFormatting.GRAY + " | " + EnumChatFormatting.GREEN + "19.8 TPS",
+			EnumChatFormatting.LIGHT_PURPLE + "Nuc Runs: " + EnumChatFormatting.WHITE + "3 " + EnumChatFormatting.GRAY + "| " + EnumChatFormatting.AQUA + "2:18",
 			EnumChatFormatting.GOLD + "Crystals (3/5): " + EnumChatFormatting.GREEN + "Jade " + EnumChatFormatting.RED + "Sapp Topz",
-			EnumChatFormatting.DARK_AQUA + "Drill Fuel: " + EnumChatFormatting.GREEN + "84% (2520/3000)",
+			EnumChatFormatting.DARK_AQUA + "MS 3400 " + EnumChatFormatting.GRAY + "| " + EnumChatFormatting.RED + "Ruby 20t (+120)",
 			EnumChatFormatting.GOLD + "Route " + EnumChatFormatting.LIGHT_PURPLE + "[CH] " + EnumChatFormatting.AQUA + "Ruby (1/12)"
-		}, "Main CH / Mining / Farm HUD");
+		}, "Main CH / TPS / Mining / Farm HUD");
 
-		drawHudBox(BOX_FORGE, h, mouseX, mouseY, new String[]{
-			EnumChatFormatting.GOLD + "Forge Timers:",
-			EnumChatFormatting.GRAY + "#1 " + EnumChatFormatting.WHITE + "Refined Mithril " + EnumChatFormatting.YELLOW + "2h 14m",
-			EnumChatFormatting.GRAY + "#2 " + EnumChatFormatting.WHITE + "Gemstone Mix " + EnumChatFormatting.GREEN + "READY!"
-		}, "Forge HUD");
+		drawHudBox(BOX_GOAL, h, mouseX, mouseY, new String[]{
+			EnumChatFormatting.GOLD + "Goal: " + EnumChatFormatting.AQUA + "Divan Armor",
+			EnumChatFormatting.WHITE + "- Divan Fragment: " + EnumChatFormatting.YELLOW + "4/6",
+			EnumChatFormatting.WHITE + "- Gemstone Mixture: " + EnumChatFormatting.GREEN + "10/10"
+		}, "Craft Goal HUD");
 
 		drawHudBox(BOX_PICKUP, h, mouseX, mouseY, new String[]{
 			EnumChatFormatting.LIGHT_PURPLE + "+1,240 Gemstone Powder",
@@ -146,7 +147,7 @@ public class McQueenHudEditorGui extends GuiScreen {
 		if (inRect(mouseX, mouseY, cx - 88, btnY, 80, 18)) {
 			h.hudX = 10; h.hudY = 10;
 			h.checklistX = 10; h.checklistY = 24;
-			h.forgeHudX = 10; h.forgeHudY = 120;
+			h.goalHudX = 10; h.goalHudY = 120;
 			h.pickupHudX = 10; h.pickupHudY = 190;
 			NotEnoughUpdates.INSTANCE.saveConfig();
 			return;

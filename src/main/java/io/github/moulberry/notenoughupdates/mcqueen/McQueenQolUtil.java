@@ -1,16 +1,11 @@
 package io.github.moulberry.notenoughupdates.mcqueen;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
+import io.github.moulberry.notenoughupdates.util.Utils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiNewChat;
-import net.minecraft.client.gui.inventory.GuiChest;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.renderer.Tessellator;
@@ -20,30 +15,16 @@ import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.item.EntityArmorStand;
-import net.minecraft.inventory.ContainerChest;
-import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.IChatComponent;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.client.event.RenderBlockOverlayEvent;
 import net.minecraftforge.client.event.sound.PlaySoundEvent;
-import io.github.moulberry.notenoughupdates.util.Utils;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
-import java.io.BufferedReader;
-import java.io.BufferedWriter;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.OutputStreamWriter;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -57,20 +38,6 @@ import java.util.regex.Pattern;
 
 public class McQueenQolUtil {
 
-	public static class ForgeSlot {
-		public int slotNumber;
-		public String itemName;
-		public long finishTimeMs;
-		public boolean readyAlerted;
-
-		public ForgeSlot(int slotNumber, String itemName, long finishTimeMs, boolean readyAlerted) {
-			this.slotNumber = slotNumber;
-			this.itemName = itemName;
-			this.finishTimeMs = finishTimeMs;
-			this.readyAlerted = readyAlerted;
-		}
-	}
-
 	public static class PickupEntry {
 		public final String text;
 		public final long expireMs;
@@ -81,13 +48,8 @@ public class McQueenQolUtil {
 		}
 	}
 
-	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	private static final Pattern TIME_LEFT_PATTERN = Pattern.compile("time remaining:\\s*(.+)", Pattern.CASE_INSENSITIVE);
-	private static final Pattern TIME_PART_PATTERN = Pattern.compile("(\\d+)\\s*([dhms])", Pattern.CASE_INSENSITIVE);
 	private static final Pattern DAMAGE_PATTERN = Pattern.compile("^([^0-9]*)([0-9,]{4,})([^0-9]*)$");
 
-	private final File forgeFile;
-	private final Map<Integer, ForgeSlot> forgeSlots = new HashMap<Integer, ForgeSlot>();
 	private final List<PickupEntry> pickupLog = new ArrayList<PickupEntry>();
 	private final Map<String, Integer> prevInvCounts = new HashMap<String, Integer>();
 	private boolean invBaselineReady = false;
@@ -100,20 +62,12 @@ public class McQueenQolUtil {
 	private final Set<Integer> formattedDamageEntities = new HashSet<Integer>();
 	private int qolTick = 0;
 
-	public McQueenQolUtil(File neuDir) {
-		this.forgeFile = (neuDir != null) ? new File(neuDir, "mcqueen_forge.json") : null;
-		loadForgeSlots();
+	public McQueenQolUtil() {
 	}
 
 	private McQueenQolConfig cfg() {
 		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
 			? NotEnoughUpdates.INSTANCE.config.mcqueenQol : null;
-	}
-
-	public List<ForgeSlot> getForgeSlotsSorted() {
-		List<ForgeSlot> list = new ArrayList<ForgeSlot>(forgeSlots.values());
-		list.sort((a, b) -> Integer.compare(a.slotNumber, b.slotNumber));
-		return list;
 	}
 
 	public List<PickupEntry> getActivePickupLog() {
@@ -132,12 +86,6 @@ public class McQueenQolUtil {
 		while (pickupLog.size() > 6) {
 			pickupLog.remove(pickupLog.size() - 1);
 		}
-	}
-
-	public void clearForgeSlots() {
-		forgeSlots.clear();
-		saveForgeSlots();
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Cleared saved Forge countdown slots.");
 	}
 
 	public void onWorldUnload() {
@@ -164,11 +112,6 @@ public class McQueenQolUtil {
 
 		if (c.compactDamageNumbers && qolTick % 2 == 0) {
 			compactNearbyDamageStands(mc);
-		}
-
-		if (c.forgeHudEnabled && qolTick % 10 == 0) {
-			scanOpenForgeMenu(mc);
-			checkForgeReadyAlerts(mc);
 		}
 
 		if (c.pickupLogEnabled && qolTick % 12 == 0) {
@@ -201,9 +144,9 @@ public class McQueenQolUtil {
 
 			String raw = e.getCustomNameTag();
 			if (raw == null || raw.isEmpty()) continue;
-			if (raw.contains("/") || raw.contains("❤") || raw.contains("Lv")) continue;
+			if (raw.contains("/") || raw.contains("\u2764") || raw.contains("Lv")) continue;
 
-			String clean = raw.replaceAll("(?i)§.", "").trim();
+			String clean = raw.replaceAll("(?i)\u00a7.", "").trim();
 			Matcher m = DAMAGE_PATTERN.matcher(clean);
 			if (!m.matches()) continue;
 
@@ -211,9 +154,9 @@ public class McQueenQolUtil {
 				long dmg = Long.parseLong(m.group(2).replace(",", ""));
 				if (dmg < 1000L) continue;
 				String compact = formatCompactDamage(dmg);
-				boolean crit = clean.contains("✧") || clean.contains("✯") || raw.contains("§e") || raw.contains("§6");
+				boolean crit = clean.contains("\u2727") || clean.contains("\u272F") || raw.contains("\u00a7e") || raw.contains("\u00a76");
 				String formatted = crit
-					? (EnumChatFormatting.WHITE + "✧" + EnumChatFormatting.GOLD + compact + EnumChatFormatting.WHITE + "✧")
+					? (EnumChatFormatting.WHITE + "\u2727" + EnumChatFormatting.GOLD + compact + EnumChatFormatting.WHITE + "\u2727")
 					: (EnumChatFormatting.GRAY + compact);
 				e.setCustomNameTag(formatted);
 				formattedDamageEntities.add(id);
@@ -227,96 +170,6 @@ public class McQueenQolUtil {
 		if (n >= 1_000_000L) return String.format(Locale.US, "%.2fM", n / 1_000_000.0);
 		if (n >= 1_000L) return String.format(Locale.US, "%.1fk", n / 1_000.0);
 		return String.valueOf(n);
-	}
-
-	private void scanOpenForgeMenu(Minecraft mc) {
-		if (!(mc.currentScreen instanceof GuiChest)) return;
-		try {
-			ContainerChest cc = (ContainerChest) ((GuiChest) mc.currentScreen).inventorySlots;
-			IInventory inv = cc.getLowerChestInventory();
-			if (inv == null) return;
-			String title = McQueenCrystalTracker.stripClean(inv.getDisplayName().getUnformattedText());
-			if (!title.contains("the forge")) return;
-
-			boolean changed = false;
-			long now = System.currentTimeMillis();
-			int slotIdx = 0;
-			for (int i = 9; i < Math.min(27, inv.getSizeInventory()); i++) {
-				ItemStack st = inv.getStackInSlot(i);
-				if (st == null || !st.hasTagCompound()) continue;
-				String nameClean = McQueenCrystalTracker.stripClean(st.getDisplayName());
-				if (nameClean.isEmpty() || nameClean.contains("locked") || nameClean.contains("empty")) continue;
-
-				NBTTagCompound tag = st.getTagCompound();
-				if (!tag.hasKey("display", 10)) continue;
-				NBTTagCompound disp = tag.getCompoundTag("display");
-				if (!disp.hasKey("Lore", 9)) continue;
-
-				NBTTagList lore = disp.getTagList("Lore", 8);
-				for (int l = 0; l < lore.tagCount(); l++) {
-					String lineClean = McQueenCrystalTracker.stripClean(lore.getStringTagAt(l));
-					if (lineClean.contains("ready!") || lineClean.contains("click to claim")) {
-						slotIdx++;
-						ForgeSlot existing = forgeSlots.get(slotIdx);
-						String prettyName = st.getDisplayName().replaceAll("(?i)§.", "").trim();
-						if (existing == null || !existing.itemName.equals(prettyName) || existing.finishTimeMs > now) {
-							forgeSlots.put(slotIdx, new ForgeSlot(slotIdx, prettyName, now, true));
-							changed = true;
-						}
-						break;
-					}
-					Matcher tm = TIME_LEFT_PATTERN.matcher(lineClean);
-					if (tm.find()) {
-						long durMs = parseDurationMs(tm.group(1));
-						if (durMs > 0L) {
-							slotIdx++;
-							String prettyName = st.getDisplayName().replaceAll("(?i)§.", "").trim();
-							long finishAt = now + durMs;
-							ForgeSlot existing = forgeSlots.get(slotIdx);
-							if (existing == null || !existing.itemName.equals(prettyName) || Math.abs(existing.finishTimeMs - finishAt) > 15000L) {
-								forgeSlots.put(slotIdx, new ForgeSlot(slotIdx, prettyName, finishAt, false));
-								changed = true;
-							}
-						}
-						break;
-					}
-				}
-			}
-			if (changed) saveForgeSlots();
-		} catch (Exception ignored) {
-		}
-	}
-
-	private static long parseDurationMs(String text) {
-		if (text == null) return 0L;
-		long ms = 0L;
-		Matcher m = TIME_PART_PATTERN.matcher(text);
-		while (m.find()) {
-			try {
-				long v = Long.parseLong(m.group(1));
-				char unit = Character.toLowerCase(m.group(2).charAt(0));
-				if (unit == 'd') ms += v * 86400_000L;
-				else if (unit == 'h') ms += v * 3600_000L;
-				else if (unit == 'm') ms += v * 60_000L;
-				else if (unit == 's') ms += v * 1000L;
-			} catch (NumberFormatException ignored) {}
-		}
-		return ms;
-	}
-
-	private void checkForgeReadyAlerts(Minecraft mc) {
-		long now = System.currentTimeMillis();
-		boolean dirty = false;
-		for (ForgeSlot fs : forgeSlots.values()) {
-			if (!fs.readyAlerted && now >= fs.finishTimeMs) {
-				fs.readyAlerted = true;
-				dirty = true;
-				mc.thePlayer.playSound("random.levelup", 0.85F, 1.35F);
-				McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "Forge Ready! "
-					+ EnumChatFormatting.GREEN + fs.itemName + EnumChatFormatting.GRAY + " (Slot #" + fs.slotNumber + ")");
-			}
-		}
-		if (dirty) saveForgeSlots();
 	}
 
 	private void scanInventoryPickups(Minecraft mc) {
@@ -369,50 +222,6 @@ public class McQueenQolUtil {
 		invBaselineReady = true;
 	}
 
-	private void saveForgeSlots() {
-		if (forgeFile == null) return;
-		BufferedWriter bw = null;
-		try {
-			JsonArray arr = new JsonArray();
-			for (ForgeSlot fs : forgeSlots.values()) {
-				JsonObject o = new JsonObject();
-				o.addProperty("slot", fs.slotNumber);
-				o.addProperty("name", fs.itemName);
-				o.addProperty("finishMs", fs.finishTimeMs);
-				o.addProperty("alerted", fs.readyAlerted);
-				arr.add(o);
-			}
-			bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(forgeFile), StandardCharsets.UTF_8));
-			bw.write(GSON.toJson(arr));
-		} catch (Exception ignored) {
-		} finally {
-			if (bw != null) try { bw.close(); } catch (IOException ignored) {}
-		}
-	}
-
-	private void loadForgeSlots() {
-		forgeSlots.clear();
-		if (forgeFile == null || !forgeFile.exists()) return;
-		BufferedReader br = null;
-		try {
-			br = new BufferedReader(new InputStreamReader(new FileInputStream(forgeFile), StandardCharsets.UTF_8));
-			JsonArray arr = GSON.fromJson(br, JsonArray.class);
-			if (arr == null) return;
-			for (JsonElement el : arr) {
-				if (el == null || !el.isJsonObject()) continue;
-				JsonObject o = el.getAsJsonObject();
-				int slot = o.has("slot") ? o.get("slot").getAsInt() : 1;
-				String name = o.has("name") ? o.get("name").getAsString() : "Forge Item";
-				long finish = o.has("finishMs") ? o.get("finishMs").getAsLong() : 0L;
-				boolean alerted = o.has("alerted") && o.get("alerted").getAsBoolean();
-				forgeSlots.put(slot, new ForgeSlot(slot, name, finish, alerted));
-			}
-		} catch (Exception ignored) {
-		} finally {
-			if (br != null) try { br.close(); } catch (IOException ignored) {}
-		}
-	}
-
 	@SubscribeEvent(priority = EventPriority.LOWEST)
 	public void onChatCompact(ClientChatReceivedEvent event) {
 		if (event.isCanceled() || event.type == 2 || event.message == null) return;
@@ -421,7 +230,7 @@ public class McQueenQolUtil {
 
 		String raw = event.message.getUnformattedText();
 		if (raw == null) return;
-		String clean = raw.replaceAll("(?i)§.", "").trim();
+		String clean = raw.replaceAll("(?i)\u00a7.", "").trim();
 		if (clean.isEmpty() || clean.startsWith("[McQueen]")) return;
 
 		long now = System.currentTimeMillis();

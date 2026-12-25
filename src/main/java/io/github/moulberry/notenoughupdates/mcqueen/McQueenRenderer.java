@@ -38,19 +38,22 @@ public class McQueenRenderer {
 	private final McQueenRoutes routes;
 	private final McQueenGardenUtil garden;
 	private final McQueenQolUtil qol;
+	private final McQueenExtrasUtil extras;
 
 	public McQueenRenderer(
 		McQueenCrystalTracker tracker,
 		McQueenPathfinder pathfinder,
 		McQueenRoutes routes,
 		McQueenGardenUtil garden,
-		McQueenQolUtil qol
+		McQueenQolUtil qol,
+		McQueenExtrasUtil extras
 	) {
 		this.tracker = tracker;
 		this.pathfinder = pathfinder;
 		this.routes = routes;
 		this.garden = garden;
 		this.qol = qol;
+		this.extras = extras;
 	}
 
 	private McQueenHollowsConfig hCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenHollows; }
@@ -156,8 +159,9 @@ public class McQueenRenderer {
 				rgb[0], rgb[1], rgb[2], 0.72F, 1.6F);
 		}
 
-		if (c.pathfinderEnabled && tracker.isInCrystalHollows() && pathfinder != null) {
-			renderVisualPathfinder(camX, camY, camZ);
+		// Strictly Open-Cave 3D Pathfinder (Depth-Tested by default, ZERO wall-piercing frontier line!)
+		if (c.pathfinderEnabled && tracker.isInCrystalHollows() && pathfinder != null && pathfinder.isActive()) {
+			renderVisualPathfinder(c.pathfinderDepthTest, camX, camY, camZ);
 		}
 
 		BlockPos treasure = tracker.getSolvedTreasurePos();
@@ -195,18 +199,22 @@ public class McQueenRenderer {
 		}
 	}
 
-	private void renderVisualPathfinder(double camX, double camY, double camZ) {
+	private void renderVisualPathfinder(boolean depthTest, double camX, double camY, double camZ) {
 		List<McQueenPathfinder.PathStep> steps = pathfinder.getCurrentPath();
 		if (steps == null || steps.size() < 2) return;
 
 		GlStateManager.pushMatrix();
 		GlStateManager.disableTexture2D();
 		GlStateManager.disableLighting();
-		GlStateManager.disableDepth();
+		if (depthTest) {
+			GlStateManager.enableDepth();
+		} else {
+			GlStateManager.disableDepth();
+		}
 		GlStateManager.depthMask(false);
 		GlStateManager.enableBlend();
 		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-		GL11.glLineWidth(2.6F);
+		GL11.glLineWidth(2.8F);
 
 		Tessellator tess = Tessellator.getInstance();
 		WorldRenderer wr = tess.getWorldRenderer();
@@ -215,25 +223,11 @@ public class McQueenRenderer {
 		for (int i = 0; i < steps.size() - 1; i++) {
 			McQueenPathfinder.PathStep a = steps.get(i);
 			McQueenPathfinder.PathStep b = steps.get(i + 1);
-			boolean dig = a.digThrough || b.digThrough;
-			float r = dig ? 1.00F : 0.12F;
-			float g = dig ? 0.55F : 0.92F;
-			float bl = dig ? 0.12F : 1.00F;
 			addLine(wr,
 				(a.x + 0.5) - camX, (a.y + 0.45) - camY, (a.z + 0.5) - camZ,
 				(b.x + 0.5) - camX, (b.y + 0.45) - camY, (b.z + 0.5) - camZ,
-				r, g, bl, 0.88F);
+				0.12F, 0.94F, 1.00F, 0.90F);
 		}
-
-		McQueenCrystalTracker.Waypoint tgt = pathfinder.getCurrentTarget();
-		if (pathfinder.isFrontierPartial() && tgt != null) {
-			McQueenPathfinder.PathStep last = steps.get(steps.size() - 1);
-			addLine(wr,
-				(last.x + 0.5) - camX, (last.y + 0.45) - camY, (last.z + 0.5) - camZ,
-				(tgt.x + 0.5) - camX, (tgt.y + 0.5) - camY, (tgt.z + 0.5) - camZ,
-				0.70F, 0.95F, 1.00F, 0.42F);
-		}
-
 		tess.draw();
 
 		GL11.glLineWidth(1.0F);
@@ -277,7 +271,13 @@ public class McQueenRenderer {
 				String lob = tracker.getLobbyId();
 				String lobTag = (lob != null && !lob.isEmpty()) ? (EnumChatFormatting.GRAY + "[" + lob + "] ") : "";
 				String resetTag = tracker.getLobbyResetTag();
-				fr.drawStringWithShadow(lobTag + EnumChatFormatting.WHITE + "Day " + dc + day + resetTag, x, y, 0xFFFFFF);
+				String tpsTag = hud.showServerTps ? tracker.getTpsFormattedTag() : "";
+				fr.drawStringWithShadow(lobTag + EnumChatFormatting.WHITE + "Day " + dc + day + resetTag + tpsTag, x, y, 0xFFFFFF);
+				y += 10;
+			}
+
+			if (hud.nucleusRunHudEnabled && extras != null) {
+				fr.drawStringWithShadow(extras.getNucleusTimerHudLine(), x, y, 0xFFFFFF);
 				y += 10;
 			}
 
@@ -315,6 +315,19 @@ public class McQueenRenderer {
 				}
 			}
 
+			if (pathfinder != null && pathfinder.isActive() && !pathfinder.getActiveTargetLabel().isEmpty()) {
+				fr.drawStringWithShadow(EnumChatFormatting.AQUA + "Path: " + EnumChatFormatting.WHITE + pathfinder.getActiveTargetLabel(), x, y, 0xFFFFFF);
+				y += 10;
+			}
+
+			if (hud.miningTicksHudEnabled && extras != null) {
+				String tickLine = extras.getCompactMiningTickHudLine();
+				if (!tickLine.isEmpty()) {
+					fr.drawStringWithShadow(tickLine, x, y, 0xFFFFFF);
+					y += 10;
+				}
+			}
+
 			if (hud.powderHudEnabled && garden != null && (garden.getPowderChestsOpened() > 0 || garden.getTotalMithrilPowder() > 0 || garden.getTotalGemstonePowder() > 0)) {
 				String powLine = EnumChatFormatting.GOLD + "Chests: " + EnumChatFormatting.WHITE + garden.getPowderChestsOpened()
 					+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.DARK_GREEN + formatCompact(garden.getMithrilPowderPerHour()) + "/h"
@@ -326,6 +339,13 @@ public class McQueenRenderer {
 		} else {
 			x = hud.checklistX;
 			y = hud.checklistY;
+			if (hud.showServerTps && NotEnoughUpdates.INSTANCE.hasSkyblockScoreboard()) {
+				String tps = tracker.getTpsFormattedTag();
+				if (!tps.isEmpty()) {
+					fr.drawStringWithShadow(EnumChatFormatting.GRAY + "Server" + tps, x, y, 0xFFFFFF);
+					y += 10;
+				}
+			}
 		}
 
 		if (hud.miningAbilityHudEnabled && garden != null) {
@@ -380,25 +400,23 @@ public class McQueenRenderer {
 			}
 		}
 
-		if (qc != null && qc.forgeHudEnabled && qol != null) {
-			List<McQueenQolUtil.ForgeSlot> slots = qol.getForgeSlotsSorted();
-			if (!slots.isEmpty()) {
-				int fx = hud.forgeHudX;
-				int fy = hud.forgeHudY;
-				long now = System.currentTimeMillis();
-				fr.drawStringWithShadow(EnumChatFormatting.GOLD + "Forge:", fx, fy, 0xFFFFFF);
-				fy += 10;
-				for (McQueenQolUtil.ForgeSlot fs : slots) {
-					long leftMs = fs.finishTimeMs - now;
-					String timeTxt = (leftMs <= 0L)
-						? (EnumChatFormatting.GREEN + "READY!")
-						: (EnumChatFormatting.YELLOW + formatDurationShort(leftMs));
-					fr.drawStringWithShadow(EnumChatFormatting.GRAY + "#" + fs.slotNumber + " " + EnumChatFormatting.WHITE + trimHud(fs.itemName, 18) + " " + timeTxt, fx, fy, 0xFFFFFF);
-					fy += 10;
-				}
+		// Craft & Upgrade Goal Tracker HUD (independent draggable position)
+		if (hud.goalHudEnabled && extras != null && extras.getActiveGoal() != null) {
+			McQueenExtrasUtil.CraftGoal goal = extras.getActiveGoal();
+			int gx = hud.goalHudX;
+			int gy = hud.goalHudY;
+			fr.drawStringWithShadow(EnumChatFormatting.GOLD + "Goal: " + EnumChatFormatting.AQUA + trimHud(goal.title, 22), gx, gy, 0xFFFFFF);
+			gy += 10;
+			for (McQueenExtrasUtil.GoalItem gi : goal.items) {
+				boolean done = gi.currentQty >= gi.targetQty;
+				EnumChatFormatting col = done ? EnumChatFormatting.GREEN : EnumChatFormatting.YELLOW;
+				fr.drawStringWithShadow(EnumChatFormatting.GRAY + "- " + EnumChatFormatting.WHITE + trimHud(gi.name, 18)
+					+ ": " + col + gi.currentQty + "/" + gi.targetQty, gx, gy, 0xFFFFFF);
+				gy += 10;
 			}
 		}
 
+		// Item & Powder Pickup Log HUD (independent draggable position)
 		if (qc != null && qc.pickupLogEnabled && qol != null) {
 			List<McQueenQolUtil.PickupEntry> log = qol.getActivePickupLog();
 			if (!log.isEmpty()) {
@@ -411,12 +429,16 @@ public class McQueenRenderer {
 			}
 		}
 
+		// Center Screen Alert Banners (Garden Alerts -> CH Rare Mob/Grotto/Reset -> Keyword Pings)
 		String banner = "";
 		if (garden != null) {
 			banner = garden.getActiveGardenAlert();
 		}
 		if ((banner == null || banner.isEmpty()) && inCH) {
 			banner = tracker.getActiveAlertText();
+		}
+		if ((banner == null || banner.isEmpty()) && extras != null) {
+			banner = extras.getActivePingBanner();
 		}
 		if (banner != null && !banner.isEmpty()) {
 			ScaledResolution sr = event.resolution;
@@ -427,18 +449,6 @@ public class McQueenRenderer {
 			fr.drawStringWithShadow(banner, (sr.getScaledWidth() / (2.0F * scale)) - (w / 2.0F), (sr.getScaledHeight() * 0.22F) / scale, 0xFFFFFF);
 			GlStateManager.popMatrix();
 		}
-	}
-
-	private static String formatDurationShort(long ms) {
-		long sec = Math.max(0L, ms / 1000L);
-		long d = sec / 86400L;
-		long h = (sec % 86400L) / 3600L;
-		long m = (sec % 3600L) / 60L;
-		long s = sec % 60L;
-		if (d > 0) return d + "d " + h + "h";
-		if (h > 0) return h + "h " + m + "m";
-		if (m > 0) return m + "m " + s + "s";
-		return s + "s";
 	}
 
 	private static String trimHud(String s, int max) {
