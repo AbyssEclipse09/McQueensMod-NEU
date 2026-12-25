@@ -44,6 +44,7 @@ import io.github.moulberry.notenoughupdates.options.separatesections.About;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCustomizerConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenRoutesConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.AccessoryBag;
 import io.github.moulberry.notenoughupdates.options.separatesections.ApiData;
@@ -154,7 +155,7 @@ public class NEUConfig extends Config {
 
 	@Override
 	public String getTitle() {
-		return "§6McQueen's mod §b[Fakepixel] §7(NEU Lite)";
+		return "§6McQueen's mod §b[Fakepixel] §ev9.0";
 	}
 
 	@Override
@@ -259,28 +260,35 @@ public class NEUConfig extends Config {
 	@Expose
 	@Category(
 		name = "Hollows & Beacons",
-		desc = "Wishing Compass tracker, Beacons, Grotto/Metal Detector/Mob/Chest ESP & Full-Block Panes"
+		desc = "Wishing Compass Tracker, 3D Visual Pathfinder, Beacons, Grotto, Metal Detector & Full-Block Panes"
 	)
 	public McQueenHollowsConfig mcqueenHollows = new McQueenHollowsConfig();
 
 	@Expose
 	@Category(
 		name = "Mining Routes",
-		desc = "2-Section Auto Path Recorder: CH Lobby-Only & SkyBlock Permanent Routes"
+		desc = "Manual Path Recorder (CH Lobby-Cached, SkyBlock & Garden Permanent) + Route Share/Import"
 	)
 	public McQueenRoutesConfig mcqueenRoutes = new McQueenRoutesConfig();
 
 	@Expose
 	@Category(
 		name = "McQueen HUDs",
-		desc = "Compass Cooldown Timer, Crystal Checklist, Lobby Day & Route Status HUDs"
+		desc = "Touch HUD Editor (/mq hud), Compass Timer, Lobby Day Reset Warnings, Checklist & Trackers"
 	)
 	public McQueenHudConfig mcqueenHud = new McQueenHudConfig();
 
 	@Expose
 	@Category(
+		name = "McQueen QoL",
+		desc = "Global Glint ON/OFF + Opacity, Android Tooltip Scale, Low-Fire, Block Outline, Time/Weather, Forge HUD & Muter"
+	)
+	public McQueenQolConfig mcqueenQol = new McQueenQolConfig();
+
+	@Expose
+	@Category(
 		name = "Customizer & Enchants",
-		desc = "Real NEU Item Customizer (/mq cust), Enchant Colors (/neuec) & Inventory QoL"
+		desc = "Real NEU Item Customizer (/mq cust), Enchant Colors (/neuec) & Inventory Buttons (/mq inv)"
 	)
 	public McQueenCustomizerConfig mcqueenCustomizer = new McQueenCustomizerConfig();
 
