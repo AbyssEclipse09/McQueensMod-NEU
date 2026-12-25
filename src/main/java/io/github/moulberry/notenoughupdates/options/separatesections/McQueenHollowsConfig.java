@@ -16,39 +16,45 @@ public class McQueenHollowsConfig {
 	@ConfigEditorBoolean
 	public boolean enabled = true;
 
-	// --- Accordion 1: Visual 3D Pathfinder (0%-Risk Client Guide Line) ---
+	// --- Accordion 1: Visual 3D Pathfinder (Full User Control, Nucleus Gate Default, Zero Wall-Piercing) ---
 
-	@ConfigOption(name = "Crystal Hollows 3D Visual Pathfinder (/mq path)", desc = "100% visual-only async 3D A* guide line (Cyan = open caves, Orange = short Hard Stone cut). Never moves or mines.")
+	@ConfigOption(name = "CH 3D Visual Pathfinder (/mq path)", desc = "Strictly open-cave visual guide line to Crystal Nucleus Gates (~Y=120). Zero walls, full user control.")
 	@ConfigEditorAccordion(id = 1)
 	public boolean pathfinderAccordion = false;
 
 	@Expose
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "Enable CH 3D Pathfinder", desc = "Draws a live 3D visual guide line from your feet toward your active Wishing Compass / selected beacon")
+	@ConfigOption(name = "Enable CH 3D Pathfinder", desc = "Master toggle for the visual 3D cave pathfinder (use /mq path cn to start, /mq path off to stop)")
 	@ConfigEditorBoolean
 	public boolean pathfinderEnabled = true;
 
 	@Expose
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "Allow Short Hard Stone Shortcuts", desc = "Prefers open caves (Cyan); shows short dig-through cuts in Orange when no open tunnel connects")
+	@ConfigOption(name = "Auto-Path to Nucleus Gate in CH", desc = "OFF = 100% manual control (/mq path cn to start); ON = auto-shows Nucleus gate path when in CH")
 	@ConfigEditorBoolean
-	public boolean pathfinderAllowDig = true;
+	public boolean pathfinderAutoNucleus = false;
 
 	@Expose
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "Auto-Target Active Compass Beacon", desc = "Automatically paths to your latest Wishing Compass beacon (or nearest unfinished structure)")
+	@ConfigOption(name = "Allow Non-Nucleus Targets (/mq path other)", desc = "OFF = Nucleus Gate ONLY (never paths to Jungle/Mithril/Grotto); ON = unlocks /mq path <name>")
 	@ConfigEditorBoolean
-	public boolean pathfinderAutoTarget = true;
+	public boolean pathfinderAllowOtherTargets = false;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Depth-Tested Cave Line (Hide Behind Walls)", desc = "ON = path stays visually inside open caves and never bleeds through rock walls")
+	@ConfigEditorBoolean
+	public boolean pathfinderDepthTest = true;
 
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "Recalculate Path Now", desc = "Immediately recompute the 3D visual path in the background")
-	@ConfigEditorButton(buttonText = "Recalc")
-	public Runnable recalcPathBtn = () -> McQueenManager.getInstance().getPathfinder().forceRecalculate();
+	@ConfigOption(name = "Path to Crystal Nucleus Gate", desc = "Immediately routes through open caves to the nearest Nucleus entrance gate (~Y=120)")
+	@ConfigEditorButton(buttonText = "Nucleus")
+	public Runnable pathNucleusBtn = () -> McQueenManager.getInstance().getPathfinder().startNucleusPath(true);
 
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "Clear Visual Path", desc = "Clear the current 3D pathfinder line")
-	@ConfigEditorButton(buttonText = "Clear")
-	public Runnable clearPathBtn = () -> McQueenManager.getInstance().getPathfinder().clearPath();
+	@ConfigOption(name = "Stop / Clear Visual Path", desc = "Clear the active 3D pathfinder line")
+	@ConfigEditorButton(buttonText = "Stop")
+	public Runnable clearPathBtn = () -> McQueenManager.getInstance().getPathfinder().stopPath(true);
 
 	// --- Wishing Compass & Beacons ---
 
@@ -118,7 +124,7 @@ public class McQueenHollowsConfig {
 	public boolean rareMobRadarEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Safe Spawned Powder Chest Highlight", desc = "Depth-tested highlight + chime ONLY for chests newly spawned within 10 blocks (no wall X-ray, no fake chests)")
+	@ConfigOption(name = "Safe Spawned Powder Chest Highlight", desc = "Depth-tested highlight + chime ONLY for chests newly spawned within 10 blocks (no wall X-ray)")
 	@ConfigEditorBoolean
 	public boolean chestEspEnabled = true;
 

@@ -11,7 +11,7 @@ import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
 
 public class McQueenHudConfig {
 
-	@ConfigOption(name = "Touch Drag-to-Move HUD Editor (/mq hud)", desc = "Drag Compass Timer, Checklist/Day, Forge HUD & Pickup Log anywhere on screen with your finger")
+	@ConfigOption(name = "Touch Drag-to-Move HUD Editor (/mq hud)", desc = "Drag Compass Timer, Main CH/Mining HUD, Goal Tracker & Pickup Log anywhere on screen")
 	@ConfigEditorButton(buttonText = "Move HUDs")
 	public Runnable openHudEditor = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenHudEditorGui();
 
@@ -41,12 +41,27 @@ public class McQueenHudConfig {
 	public boolean lobbyDayEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Main HUD X", desc = "Horizontal position of Lobby Day, Checklist, Mining, Farming & Route HUDs")
+	@ConfigOption(name = "Live Server TPS Detector", desc = "Shows real Fakepixel TPS (Green/Yellow/Red) beside Lobby Day to spot laggy lobbies fast")
+	@ConfigEditorBoolean
+	public boolean showServerTps = true;
+
+	@Expose
+	@ConfigOption(name = "Nucleus Run Counter & Avg Timer HUD", desc = "Times each Nucleus run from start to reward claim and shows Lobby Runs, Best & Avg time")
+	@ConfigEditorBoolean
+	public boolean nucleusRunHudEnabled = true;
+
+	@Expose
+	@ConfigOption(name = "Mining Speed Tick Breakpoint HUD", desc = "Shows live Mining Speed tick breakpoint for Gemstones/Mithril in CH (full table via /mq ticks)")
+	@ConfigEditorBoolean
+	public boolean miningTicksHudEnabled = true;
+
+	@Expose
+	@ConfigOption(name = "Main HUD X", desc = "Horizontal position of Lobby Day, TPS, Checklist, Nucleus Timer, Mining, Farm & Route HUDs")
 	@ConfigEditorSlider(minValue = 2, maxValue = 1200, minStep = 2)
 	public int checklistX = 10;
 
 	@Expose
-	@ConfigOption(name = "Main HUD Y", desc = "Vertical position of Lobby Day, Checklist, Mining, Farming & Route HUDs")
+	@ConfigOption(name = "Main HUD Y", desc = "Vertical position of Lobby Day, TPS, Checklist, Nucleus Timer, Mining, Farm & Route HUDs")
 	@ConfigEditorSlider(minValue = 2, maxValue = 700, minStep = 2)
 	public int checklistY = 24;
 
@@ -89,14 +104,19 @@ public class McQueenHudConfig {
 	public Runnable resetPowderBtn = () -> McQueenManager.getInstance().getGarden().resetPowderSession();
 
 	@Expose
-	@ConfigOption(name = "Forge HUD X", desc = "Horizontal position of Forge Countdown HUD")
-	@ConfigEditorSlider(minValue = 2, maxValue = 1200, minStep = 2)
-	public int forgeHudX = 10;
+	@ConfigOption(name = "Craft & Upgrade Goal Tracker HUD (/mq goal)", desc = "Show your pinned craft/upgrade material progress on screen (per-profile)")
+	@ConfigEditorBoolean
+	public boolean goalHudEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Forge HUD Y", desc = "Vertical position of Forge Countdown HUD")
+	@ConfigOption(name = "Goal HUD X", desc = "Horizontal position of Craft & Upgrade Goal Tracker HUD")
+	@ConfigEditorSlider(minValue = 2, maxValue = 1200, minStep = 2)
+	public int goalHudX = 10;
+
+	@Expose
+	@ConfigOption(name = "Goal HUD Y", desc = "Vertical position of Craft & Upgrade Goal Tracker HUD")
 	@ConfigEditorSlider(minValue = 2, maxValue = 700, minStep = 2)
-	public int forgeHudY = 120;
+	public int goalHudY = 120;
 
 	@Expose
 	@ConfigOption(name = "Pickup Log HUD X", desc = "Horizontal position of Item & Powder Pickup Log HUD")

@@ -7,8 +7,11 @@ import io.github.moulberry.moulconfig.annotations.ConfigEditorBoolean;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorButton;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorDropdown;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorSlider;
+import io.github.moulberry.moulconfig.annotations.ConfigEditorText;
 import io.github.moulberry.moulconfig.annotations.ConfigOption;
+import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenRngGui;
 
 public class McQueenQolConfig {
 
@@ -80,7 +83,7 @@ public class McQueenQolConfig {
 
 	@Expose
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(name = "Client-Side Time Changer", desc = "Visually lock sky time (does NOT affect CH Lobby Day counter!)")
+	@ConfigOption(name = "Client-Side Time Changer", desc = "Visually lock sky time (does NOT affect CH Lobby Day or TPS!)")
 	@ConfigEditorDropdown(values = {"Server Default", "Day (Noon)", "Sunset", "Night", "Midnight"})
 	public int clientTimeModeIndex = 0;
 
@@ -90,22 +93,39 @@ public class McQueenQolConfig {
 	@ConfigEditorBoolean
 	public boolean disableWeather = false;
 
-	// --- Accordion 3: Forge HUD, Chat Compactor, Damage & Pickups ---
+	// --- Accordion 3: Chat Compactor, Keyword Pings, RNG Journal, Damage & Pickups ---
 
-	@ConfigOption(name = "Forge HUD, Chat Compactor, Damage & Pickups", desc = "Ironman Forge timers, anti-spam chat compactor, compact 1.2M damage tags & pickup log")
+	@ConfigOption(name = "Chat Pings, RNG Journal, Damage & Pickups", desc = "Custom Chat Keyword Pings, Personal RNG Drop Journal, Chat Compactor & Compact Damage")
 	@ConfigEditorAccordion(id = 3)
 	public boolean utilityAccordion = false;
 
 	@Expose
 	@ConfigAccordionId(id = 3)
-	@ConfigOption(name = "Forge Countdown HUD + Ready Chime", desc = "Auto-reads active Forge slots when opening Forge, persists across relogs & chimes when ready")
+	@ConfigOption(name = "Custom Chat Keyword Pings (/mq ping)", desc = "Chime + banner alert whenever any of your custom keywords appear in chat")
 	@ConfigEditorBoolean
-	public boolean forgeHudEnabled = true;
+	public boolean keywordPingsEnabled = true;
+
+	@Expose
+	@ConfigAccordionId(id = 3)
+	@ConfigOption(name = "Ping Keywords (comma-separated)", desc = "Words that trigger a ping chime & banner (e.g. grotto,corleone,bal,scatha)")
+	@ConfigEditorText
+	public String pingKeywords = "grotto,corleone,bal,scatha";
+
+	@Expose
+	@ConfigAccordionId(id = 3)
+	@ConfigOption(name = "Personal RNG Drop Journal (/mq rng)", desc = "Auto-logs rare Nucleus, Slayer, Dungeon & Scatha drops per profile with date and count")
+	@ConfigEditorBoolean
+	public boolean rngJournalEnabled = true;
 
 	@ConfigAccordionId(id = 3)
-	@ConfigOption(name = "Clear Saved Forge Slots", desc = "Clear tracked Forge countdown timers")
+	@ConfigOption(name = "Open RNG Drop Journal", desc = "View all rare drops logged on your profiles")
+	@ConfigEditorButton(buttonText = "Open GUI")
+	public Runnable openRngGuiBtn = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenRngGui();
+
+	@ConfigAccordionId(id = 3)
+	@ConfigOption(name = "Clear Active Craft Goal", desc = "Remove your currently pinned Craft & Upgrade Goal (/mq goal)")
 	@ConfigEditorButton(buttonText = "Clear")
-	public Runnable clearForgeBtn = () -> McQueenManager.getInstance().getQol().clearForgeSlots();
+	public Runnable clearGoalBtn = () -> McQueenManager.getInstance().getExtras().clearGoal();
 
 	@Expose
 	@ConfigAccordionId(id = 3)
