@@ -32,9 +32,9 @@ import java.util.regex.Pattern;
 
 public class McQueenGardenUtil {
 
-	private static final Pattern FUEL_PATTERN = Pattern.compile("fuel:\s*([0-9.,]+)(k?)\s*/\s*([0-9.,]+)(k?)", Pattern.CASE_INSENSITIVE);
-	private static final Pattern POWDER_PATTERN = Pattern.compile("\+([0-9,]+)\s+(mithril|gemstone)\s+powder", Pattern.CASE_INSENSITIVE);
-	private static final Pattern PLOT_PATTERN = Pattern.compile("plot\s*-?\s*([a-z0-9_#\-]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern FUEL_PATTERN = Pattern.compile("fuel:\\s*([0-9.,]+)(k?)\\s*/\\s*([0-9.,]+)(k?)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern POWDER_PATTERN = Pattern.compile("\\+([0-9,]+)\\s+(mithril|gemstone)\\s+powder", Pattern.CASE_INSENSITIVE);
+	private static final Pattern PLOT_PATTERN = Pattern.compile("plot\\s*-?\\s*([a-z0-9_#\\-]+)", Pattern.CASE_INSENSITIVE);
 
 	private boolean inGarden = false;
 	private boolean wasInGarden = false;

@@ -703,7 +703,7 @@ public class McQueenRoutes {
 			while ((line = br.readLine()) != null) {
 				line = line.trim();
 				if (line.isEmpty() || line.startsWith("#")) continue;
-				String[] parts = line.split("\|", -1);
+				String[] parts = line.split("\\|", -1);
 				if (parts.length < 4) continue;
 				SavedRoute route = new SavedRoute(parts[0].trim(), RouteScope.SKYBLOCK, parts[1].trim(), Boolean.parseBoolean(parts[2].trim()));
 				if (!parts[3].trim().isEmpty()) {
@@ -755,8 +755,7 @@ public class McQueenRoutes {
 
 	private static String cleanToken(String s) {
 		if (s == null) return "";
-		return s.replace("|", "").replace(";", "").replace("
-", "").replace("", "").trim();
+		return s.replace("|", "").replace(";", "").replace("\n", "").replace("\r", "").trim();
 	}
 
 	private static float wrapAngle(float angle) {

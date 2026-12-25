@@ -97,13 +97,13 @@ public class McQueenCrystalTracker {
 		"Robotron Reflector", "Superlite Motor", "Synthetic Heart"
 	};
 
-	private static final Pattern TREASURE_DIST_PATTERN = Pattern.compile("treasure:\s*([0-9]+(?:\.[0-9]+)?)m", Pattern.CASE_INSENSITIVE);
-	private static final Pattern COORDS_PATTERN = Pattern.compile("(-?\d{2,4})[,\s]+(\d{1,3})[,\s]+(-?\d{2,4})");
+	private static final Pattern TREASURE_DIST_PATTERN = Pattern.compile("treasure:\\s*([0-9]+(?:\\.[0-9]+)?)m", Pattern.CASE_INSENSITIVE);
+	private static final Pattern COORDS_PATTERN = Pattern.compile("(-?\\d{2,4})[,\\s]+(\\d{1,3})[,\\s]+(-?\\d{2,4})");
 	private static final Pattern LOBBY_ID_PATTERN = Pattern.compile(
-		"\b(m\d+[a-z]{1,4}|mini\d+[a-z]{1,4}|ch[-_]?\d+[a-z0-9]*|hollows[-_]?\d+[a-z0-9]*|crystal[-_]?\d+[a-z0-9]*|fp[-_]?ch[-_]?\d+)\b",
+		"\\b(m\\d+[a-z]{1,4}|mini\\d+[a-z]{1,4}|ch[-_]?\\d+[a-z0-9]*|hollows[-_]?\\d+[a-z0-9]*|crystal[-_]?\\d+[a-z0-9]*|fp[-_]?ch[-_]?\\d+)\\b",
 		Pattern.CASE_INSENSITIVE
 	);
-	private static final Pattern TAB_SERVER_PATTERN = Pattern.compile("server:\s*([a-z0-9_\-]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern TAB_SERVER_PATTERN = Pattern.compile("server:\\s*([a-z0-9_\\-]+)", Pattern.CASE_INSENSITIVE);
 
 	private final File chCacheFile;
 	private final List<Waypoint> waypoints = new ArrayList<Waypoint>();
@@ -1100,7 +1100,7 @@ public class McQueenCrystalTracker {
 						|| clean.contains("khazad") || clean.contains("fairy grotto")
 						|| clean.contains("goblin queen") || clean.contains("lost precursor")) {
 						inCrystalHollows = true;
-						currentZone = line.replaceAll("(?i)§.", "").replaceAll("[^\x20-\x7E]", "").trim();
+						currentZone = line.replaceAll("(?i)§.", "").replaceAll("[^\\x20-\\x7E]", "").trim();
 					}
 					Matcher lm = LOBBY_ID_PATTERN.matcher(clean);
 					if (lm.find()) {
@@ -1282,7 +1282,7 @@ public class McQueenCrystalTracker {
 
 	public static String stripClean(String s) {
 		if (s == null) return "";
-		return s.replaceAll("(?i)§.", "").replaceAll("[^\x20-\x7E]", "").trim().toLowerCase(Locale.US);
+		return s.replaceAll("(?i)§.", "").replaceAll("[^\\x20-\\x7E]", "").trim().toLowerCase(Locale.US);
 	}
 
 	public static double distance3D(double x1, double y1, double z1, double x2, double y2, double z2) {
