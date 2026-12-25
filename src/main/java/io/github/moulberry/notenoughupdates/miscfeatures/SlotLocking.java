@@ -51,6 +51,8 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
+import io.github.moulberry.notenoughupdates.NEUOverlay;
+import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.client.event.GuiScreenEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -216,16 +218,134 @@ public class SlotLocking {
 		return slot;
 	}
 
+	private Slot lastHoveredPlayerSlot = null;
+	private long lastHoveredSlotMs = 0L;
+	private static java.lang.reflect.Field mcqueenSlotField = null;
+	private static boolean mcqueenSlotFieldInit = false;
+
+	private Slot readContainerTheSlot(GuiContainer container) {
+		if (!mcqueenSlotFieldInit) {
+			mcqueenSlotFieldInit = true;
+			for (String n : new String[]{"field_147006_u", "theSlot"}) {
+				try {
+					java.lang.reflect.Field f = GuiContainer.class.getDeclaredField(n);
+					f.setAccessible(true);
+					mcqueenSlotField = f;
+					break;
+				} catch (Exception ignored) {
+				}
+			}
+		}
+		try {
+			return mcqueenSlotField != null ? (Slot) mcqueenSlotField.get(container) : null;
+		} catch (Exception ignored) {
+			return null;
+		}
+	}
+
 	private Slot getFocusedSlot(GuiContainer container) {
 		final ScaledResolution scaledresolution = new ScaledResolution(Minecraft.getMinecraft());
 		final int scaledWidth = scaledresolution.getScaledWidth();
 		final int scaledHeight = scaledresolution.getScaledHeight();
 		int mouseX = Mouse.getX() * scaledWidth / Minecraft.getMinecraft().displayWidth;
 		int mouseY = scaledHeight - Mouse.getY() * scaledHeight / Minecraft.getMinecraft().displayHeight - 1;
-		return ((AccessorGuiContainer) container).doGetSlotAtPosition(mouseX, mouseY);
+		Slot s = ((AccessorGuiContainer) container).doGetSlotAtPosition(mouseX, mouseY);
+		if (s != null) {
+			if (s.inventory == Minecraft.getMinecraft().thePlayer.inventory) {
+				lastHoveredPlayerSlot = s;
+				lastHoveredSlotMs = System.currentTimeMillis();
+			}
+			return s;
+		}
+		// Mobile touch fallback (Zalith virtual buttons can momentarily shift pointer off the hovered slot)
+		Slot fallback = readContainerTheSlot(container);
+		if (fallback != null && fallback.inventory == Minecraft.getMinecraft().thePlayer.inventory) {
+			return fallback;
+		}
+		if (lastHoveredPlayerSlot != null && (System.currentTimeMillis() - lastHoveredSlotMs) < 1200L) {
+			return lastHoveredPlayerSlot;
+		}
+		return null;
 	}
 
-	@SubscribeEvent(priority = EventPriority.LOW)
+	private void saveSlotLocksNow() {
+		try {
+			if (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.getNeuDir() != null) {
+				saveConfig(new File(NotEnoughUpdates.INSTANCE.getNeuDir(), "slotLocking.json"));
+			}
+		} catch (Exception ignored) {
+		}
+	}
+
+	@SubscribeEvent
+	public void onGuiOpen(GuiOpenEvent event) {
+		lockKeyHeld = false;
+		pairingSlot = null;
+		lastHoveredPlayerSlot = null;
+	}
+
+	private boolean tryHandleLockTrigger(GuiContainer container, int key) {
+		Slot slot = getFocusedSlot(container);
+		if (slot == null && realSlot != null) slot = realSlot;
+		if (slot != null && slot.getSlotIndex() != 8 && slot.inventory == Minecraft.getMinecraft().thePlayer.inventory) {
+			int slotNum = slot.getSlotIndex();
+			if (slotNum >= 0 && slotNum <= 39) {
+				boolean isHotbar = slotNum < 9;
+				boolean isInventory = !isHotbar && slotNum < 36;
+				boolean isArmor = !isHotbar && !isInventory;
+
+				if (isInventory || isArmor) {
+					pairingSlot = slot;
+				} else {
+					pairingSlot = null;
+				}
+
+				LockedSlot[] lockedSlots = getDataForProfile();
+				if (lockedSlots != null) {
+					if (lockedSlots[slotNum] == null) {
+						lockedSlots[slotNum] = new LockedSlot();
+					}
+					lockedSlots[slotNum].locked = !lockedSlots[slotNum].locked;
+					lockedSlots[slotNum].boundTo = -1;
+
+					if (NotEnoughUpdates.INSTANCE.config.slotLocking.slotLockSound) {
+						float vol = NotEnoughUpdates.INSTANCE.config.slotLocking.slotLockSoundVol / 100f;
+						if (vol > 0) {
+							if (vol > 1) vol = 1;
+							final float volF = vol;
+							final boolean locked = lockedSlots[slotNum].locked;
+
+							ISound sound = new PositionedSound(new ResourceLocation("random.orb")) {{
+								volume = volF;
+								pitch = locked ? 0.943f : 0.1f;
+								repeat = false;
+								repeatDelay = 0;
+								attenuationType = ISound.AttenuationType.NONE;
+							}};
+
+							float oldLevel = Minecraft.getMinecraft().gameSettings.getSoundLevel(SoundCategory.PLAYERS);
+							Minecraft.getMinecraft().gameSettings.setSoundLevel(SoundCategory.PLAYERS, 1);
+							Minecraft.getMinecraft().getSoundHandler().playSound(sound);
+							Minecraft.getMinecraft().gameSettings.setSoundLevel(SoundCategory.PLAYERS, oldLevel);
+						}
+					}
+
+					if (isHotbar && lockedSlots[slotNum].locked) {
+						for (int i = 9; i <= 39; i++) {
+							if (lockedSlots[i] != null && lockedSlots[i].boundTo == slotNum) {
+								lockedSlots[i].boundTo = -1;
+							}
+						}
+					}
+					saveSlotLocksNow();
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	@SubscribeEvent(priority = EventPriority.HIGH)
 	public void keyboardInput(GuiScreenEvent.KeyboardInputEvent.Pre event) {
 		if (!NotEnoughUpdates.INSTANCE.hasSkyblockScoreboard() ||
 			!NotEnoughUpdates.INSTANCE.config.slotLocking.enableSlotLocking) {
@@ -234,64 +354,21 @@ public class SlotLocking {
 		if (!(Minecraft.getMinecraft().currentScreen instanceof GuiContainer)) {
 			return;
 		}
+		if (NEUOverlay.searchBarHasFocus) {
+			return;
+		}
 		GuiContainer container = (GuiContainer) Minecraft.getMinecraft().currentScreen;
 
 		int key = NotEnoughUpdates.INSTANCE.config.slotLocking.slotLockKey;
+		if (key <= 0) return; // Mouse button bindings are handled in mouseEvent()
+
+		if (!KeybindHelper.isKeyDown(key)) {
+			lockKeyHeld = false;
+			pairingSlot = null;
+		}
 		if (!lockKeyHeld && KeybindHelper.isKeyPressed(key) && !Keyboard.isRepeatEvent()) {
-			Slot slot = getFocusedSlot(container);
-			if (slot != null && slot.getSlotIndex() != 8 && slot.inventory == Minecraft.getMinecraft().thePlayer.inventory) {
-				int slotNum = slot.getSlotIndex();
-				if (slotNum >= 0 && slotNum <= 39) {
-					boolean isHotbar = slotNum < 9;
-					boolean isInventory = !isHotbar && slotNum < 36;
-					boolean isArmor = !isHotbar && !isInventory;
-
-					if (isInventory || isArmor) {
-						pairingSlot = slot;
-					} else {
-						pairingSlot = null;
-					}
-
-					LockedSlot[] lockedSlots = getDataForProfile();
-
-					if (lockedSlots != null) {
-						if (lockedSlots[slotNum] == null) {
-							lockedSlots[slotNum] = new LockedSlot();
-						}
-						lockedSlots[slotNum].locked = !lockedSlots[slotNum].locked;
-						lockedSlots[slotNum].boundTo = -1;
-
-						if (NotEnoughUpdates.INSTANCE.config.slotLocking.slotLockSound) {
-							float vol = NotEnoughUpdates.INSTANCE.config.slotLocking.slotLockSoundVol / 100f;
-							if (vol > 0) {
-								if (vol > 1) vol = 1;
-								final float volF = vol;
-								final boolean locked = lockedSlots[slotNum].locked;
-
-								ISound sound = new PositionedSound(new ResourceLocation("random.orb")) {{
-									volume = volF;
-									pitch = locked ? 0.943f : 0.1f;
-									repeat = false;
-									repeatDelay = 0;
-									attenuationType = ISound.AttenuationType.NONE;
-								}};
-
-								float oldLevel = Minecraft.getMinecraft().gameSettings.getSoundLevel(SoundCategory.PLAYERS);
-								Minecraft.getMinecraft().gameSettings.setSoundLevel(SoundCategory.PLAYERS, 1);
-								Minecraft.getMinecraft().getSoundHandler().playSound(sound);
-								Minecraft.getMinecraft().gameSettings.setSoundLevel(SoundCategory.PLAYERS, oldLevel);
-							}
-						}
-
-						if (isHotbar && lockedSlots[slotNum].locked) {
-							for (int i = 9; i <= 39; i++) {
-								if (lockedSlots[i] != null && lockedSlots[i].boundTo == slotNum) {
-									lockedSlots[i].boundTo = -1;
-								}
-							}
-						}
-					}
-				}
+			if (tryHandleLockTrigger(container, key)) {
+				event.setCanceled(true);
 			}
 		}
 		lockKeyHeld = KeybindHelper.isKeyDown(key);
@@ -300,7 +377,7 @@ public class SlotLocking {
 		}
 	}
 
-	@SubscribeEvent(priority = EventPriority.LOW)
+	@SubscribeEvent(priority = EventPriority.HIGH)
 	public void mouseEvent(GuiScreenEvent.MouseInputEvent.Pre event) {
 		if (!NotEnoughUpdates.INSTANCE.hasSkyblockScoreboard() ||
 			!NotEnoughUpdates.INSTANCE.config.slotLocking.enableSlotLocking) {
@@ -310,6 +387,27 @@ public class SlotLocking {
 			return;
 		}
 		GuiContainer container = (GuiContainer) Minecraft.getMinecraft().currentScreen;
+
+		// Refresh last hovered player slot for Zalith touch buttons
+		getFocusedSlot(container);
+
+		// Support Mouse-button Slot Lock keybinds (e.g. Middle Click / Mouse 4 / Mouse 5)
+		int key = NotEnoughUpdates.INSTANCE.config.slotLocking.slotLockKey;
+		if (key < 0) {
+			if (!KeybindHelper.isKeyDown(key)) {
+				lockKeyHeld = false;
+				pairingSlot = null;
+			}
+			if (!lockKeyHeld && KeybindHelper.isKeyPressed(key)) {
+				if (tryHandleLockTrigger(container, key)) {
+					event.setCanceled(true);
+				}
+			}
+			lockKeyHeld = KeybindHelper.isKeyDown(key);
+			if (!lockKeyHeld) {
+				pairingSlot = null;
+			}
+		}
 
 		if (NotEnoughUpdates.INSTANCE.config.slotLocking.enableSlotBinding && lockKeyHeld && pairingSlot != null) {
 			final ScaledResolution scaledresolution = new ScaledResolution(Minecraft.getMinecraft());
@@ -400,6 +498,7 @@ public class SlotLocking {
 					}
 				}
 			}
+			saveSlotLocksNow();
 		}
 	}
 
