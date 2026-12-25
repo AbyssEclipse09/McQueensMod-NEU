@@ -55,6 +55,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.EnumChatFormatting;
+import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
@@ -978,6 +979,24 @@ public class AccessoryBagOverlay {
 		return -1;
 	}
 
+	@SubscribeEvent
+	public void onGuiOpen(GuiOpenEvent event) {
+		if (event.gui == null || !(event.gui instanceof GuiChest)) {
+			resetCache();
+			lastRenderMs = 0L;
+			return;
+		}
+		try {
+			ContainerChest cc = (ContainerChest) ((GuiChest) event.gui).inventorySlots;
+			String name = cc.getLowerChestInventory().getDisplayName().getUnformattedText();
+			if (name == null || !name.trim().startsWith("Accessory Bag") || name.contains("Thaumaturgy") || name.contains("Upgrades")) {
+				resetCache();
+				lastRenderMs = 0L;
+			}
+		} catch (Exception ignored) {
+		}
+	}
+
 	private static int detectFakepixelPage(IInventory inv) {
 		if (inv == null || inv.getSizeInventory() <= 45) return 1;
 		boolean hasPrev = false;
@@ -990,31 +1009,36 @@ public class AccessoryBagOverlay {
 			ItemStack st = inv.getStackInSlot(i);
 			if (st == null) continue;
 			String clean = normalizeName(st.getDisplayName());
-			if (clean.contains("previous page")) {
+			// CRITICAL Fakepixel Fix: Slot 48 is "Go Back" arrow — NEVER treat "Go Back" / "Close" as "Previous Page"!
+			if (clean.contains("go back") || clean.equals("back") || clean.contains("close") || clean.contains("skyblock menu")) {
+				continue;
+			}
+			if (clean.contains("previous page") || clean.contains("prev page")) {
 				hasPrev = true;
 				prevPageNum = extractPageFromNavStack(st);
 			} else if (clean.contains("next page")) {
 				hasNext = true;
 				nextPageNum = extractPageFromNavStack(st);
 			} else if (st.getItem() == Items.arrow) {
-				if (i < 49) {
-					hasPrev = true;
-					int p = extractPageFromNavStack(st);
-					if (p > 0) prevPageNum = p;
-				} else if (i > 49) {
-					hasNext = true;
-					int p = extractPageFromNavStack(st);
-					if (p > 0) nextPageNum = p;
+				// Only treat an unnamed arrow as page nav if its tooltip/name explicitly mentions a page number
+				int p = extractPageFromNavStack(st);
+				if (p > 0) {
+					if (i < 49) {
+						hasPrev = true;
+						prevPageNum = p;
+					} else if (i > 49) {
+						hasNext = true;
+						nextPageNum = p;
+					}
 				}
 			}
 		}
 
 		if (prevPageNum > 0) return prevPageNum + 1;
 		if (nextPageNum > 1) return nextPageNum - 1;
-		if (hasPrev && !hasNext) return 2;
-		if (!hasPrev && hasNext) return 1;
-		if (hasPrev && hasNext) return Math.max(2, lastDetectedPage);
-		return 1;
+		if (!hasPrev) return 1;
+		if (hasPrev && !hasNext) return Math.max(2, lastDetectedPage);
+		return Math.max(2, lastDetectedPage);
 	}
 
 	private static boolean scanBagSlotsIntoMap(IInventory inv, int pageNumber) {
