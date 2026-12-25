@@ -122,6 +122,11 @@ public class AccessoryBagOverlay {
 	// Session tracking so closing & reopening Accessory Bag resets cleanly while page-flipping stays merged
 	private static long lastRenderMs = 0L;
 	private static int lastDetectedPage = 1;
+	private static int lastComputedMp = 0;
+
+	public static int getLastComputedMagicalPower() {
+		return lastComputedMp;
+	}
 
 	// Panel Background Style (matches lightweight Inventory Button styles; saved across restarts)
 	private static final String[] BG_STYLE_NAMES = {
@@ -547,6 +552,9 @@ public class AccessoryBagOverlay {
 		int total = 0;
 		for (Integer v : bestMpByKey.values()) {
 			total += v;
+		}
+		if (total > 0) {
+			lastComputedMp = total;
 		}
 		return total;
 	}
