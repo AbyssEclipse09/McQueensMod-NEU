@@ -20,6 +20,7 @@
 package io.github.moulberry.notenoughupdates.core.config;
 
 import io.github.moulberry.moulconfig.gui.GuiScreenElementWrapper;
+import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
 import io.github.moulberry.notenoughupdates.commands.help.SettingsCommand;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
@@ -58,8 +59,15 @@ public class MoulConfigGuiForgeInterop implements IModGuiFactory {
 		}
 
 		@Override
+		public void onGuiClosed() {
+			super.onGuiClosed();
+			NotEnoughUpdates.INSTANCE.saveConfig();
+		}
+
+		@Override
 		public void handleKeyboardInput() throws IOException {
 			if (Keyboard.getEventKeyState() && Keyboard.getEventKey() == Keyboard.KEY_ESCAPE) {
+				NotEnoughUpdates.INSTANCE.saveConfig();
 				Minecraft.getMinecraft().displayGuiScreen(parent);
 				return;
 			}
