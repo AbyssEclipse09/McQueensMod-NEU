@@ -54,6 +54,7 @@ import io.github.moulberry.notenoughupdates.overlays.OverlayManager;
 import io.github.moulberry.notenoughupdates.profileviewer.ProfileViewer;
 import io.github.moulberry.notenoughupdates.recipes.RecipeGenerator;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAssistantConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCustomizerConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
@@ -557,6 +558,7 @@ public class NotEnoughUpdates {
 
 	private void applyMcQueenLiteConfig() {
 		if (config == null) return;
+		if (config.mcqueenAssistant == null) config.mcqueenAssistant = new McQueenAssistantConfig();
 		if (config.mcqueenHollows == null) config.mcqueenHollows = new McQueenHollowsConfig();
 		if (config.mcqueenRoutes == null) config.mcqueenRoutes = new McQueenRoutesConfig();
 		if (config.mcqueenHud == null) config.mcqueenHud = new McQueenHudConfig();
