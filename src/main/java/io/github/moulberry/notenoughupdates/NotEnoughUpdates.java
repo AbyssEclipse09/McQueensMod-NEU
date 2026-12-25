@@ -54,6 +54,11 @@ import io.github.moulberry.notenoughupdates.overlays.OverlayManager;
 import io.github.moulberry.notenoughupdates.profileviewer.ProfileViewer;
 import io.github.moulberry.notenoughupdates.recipes.RecipeGenerator;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCustomizerConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenRoutesConfig;
 import io.github.moulberry.notenoughupdates.util.SBInfo;
 import io.github.moulberry.notenoughupdates.util.Utils;
 import io.github.moulberry.notenoughupdates.util.brigadier.BrigadierRoot;
@@ -552,6 +557,11 @@ public class NotEnoughUpdates {
 
 	private void applyMcQueenLiteConfig() {
 		if (config == null) return;
+		if (config.mcqueenHollows == null) config.mcqueenHollows = new McQueenHollowsConfig();
+		if (config.mcqueenRoutes == null) config.mcqueenRoutes = new McQueenRoutesConfig();
+		if (config.mcqueenHud == null) config.mcqueenHud = new McQueenHudConfig();
+		if (config.mcqueenQol == null) config.mcqueenQol = new McQueenQolConfig();
+		if (config.mcqueenCustomizer == null) config.mcqueenCustomizer = new McQueenCustomizerConfig();
 		// Disable all heavy unused NEU GUIs, overlays, blur shaders, and updaters for mobile FPS
 		config.about.autoUpdates = false;
 		config.apiData.autoupdate_new = false;
