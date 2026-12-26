@@ -108,12 +108,25 @@ public class McQueenExtrasUtil {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Pattern TAB_MINING_SPEED = Pattern.compile("mining speed:\\s*([0-9,]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern LORE_MINING_SPEED = Pattern.compile("mining speed:\\s*\\+([0-9,]+)", Pattern.CASE_INSENSITIVE);
-	private static final Pattern RNG_EXTRACT_PATTERN = Pattern.compile("(?:crazy rare drop|insane drop|pray to rngesus|rare drop)!?\\s*\\(?([^()\\n]{3,48})\\)?", Pattern.CASE_INSENSITIVE);
+	private static final Pattern RNG_EXTRACT_PATTERN = Pattern.compile("^(?:crazy\\s+rare\\s+drop|very\\s+rare\\s+drop|insane\\s+drop|pray\\s+to\\s+rngesus(?:\\s+drop)?|rngesus\\s+incarnate(?:\\s+drop)?|rare\\s+drop|pet\\s+drop|rng\\s+meter)[!:\\s]+\\(?([^()\\n]{2,48})\\)?", Pattern.CASE_INSENSITIVE);
+	private static final Pattern PLAYER_LEVEL_PREFIX = Pattern.compile("^\\[\\d+\\]\\s*");
+	private static final Pattern PLAYER_RANK_PREFIX = Pattern.compile("^\\[(?:vip|mvp|yt|youtube|admin|mod|helper|gm|owner|staff|pig|builder|minister)[^\\]]*\\]", Pattern.CASE_INSENSITIVE);
+	private static final String[] TRASH_RNG_BLACKLIST = {
+		"poisonous potato", "potato", "carrot", "rotten flesh", "bone", "string",
+		"spider eye", "ender pearl", "obsidian", "foul flesh", "hamster wheel",
+		"arrow poison", "undead catalyst", "beheaded horror", "rune",
+		"red claw egg", "grizzly bait", "fly swatter", "golden powder",
+		"sludge juice", "yoggie", "hard stone", "wheat", "seeds", "sugar cane",
+		"enchanted bone", "enchanted rotten flesh", "enchanted ender pearl",
+		"enchanted iron", "enchanted gold", "enchanted coal", "enchanted diamond",
+		"enchanted lapis", "enchanted redstone", "enchanted emerald", "enchanted string"
+	};
 	private static final String[] KNOWN_RNG_KEYWORDS = {
 		"divan's alloy", "divans alloy", "quick claw", "jaderald", "precious pearl", "pickonimbus",
 		"scatha", "judgement core", "warden heart", "overflux capacitor", "digested mosquito",
 		"necron's handle", "necrons handle", "implosion", "wither shield", "shadow warp",
-		"giant's sword", "giants sword", "shadow fury", "dark claymore", "phoenix pet", "enchanted rune"
+		"giant's sword", "giants sword", "shadow fury", "dark claymore", "phoenix pet",
+		"overgrown grass", "burrowing spores", "radioactive vial", "shattered locket"
 	};
 
 	private final File goalsFile;
@@ -570,18 +583,24 @@ public class McQueenExtrasUtil {
 			}
 		}
 
-		// 2. Personal RNG Drop Auto-Logger
+		// 2. Personal RNG Drop Auto-Logger (Strictly Server Drops Only — Blocks Player Chat, Companion Echo & Junk!)
 		if (q != null && q.rngJournalEnabled) {
-			Matcher rm = RNG_EXTRACT_PATTERN.matcher(raw.replaceAll("(?i)\u00a7.", ""));
+			String strippedRaw = stripVisualAscii(raw);
+			if (isPlayerOrModChat(strippedRaw, clean)) {
+				return;
+			}
+			Matcher rm = RNG_EXTRACT_PATTERN.matcher(strippedRaw);
 			if (rm.find()) {
-				String drop = rm.group(1).trim();
-				if (drop.length() >= 3) {
+				String drop = rm.group(1).replaceAll("\\s*\\+\\d+%.*$", "").trim();
+				String dropLow = drop.toLowerCase(Locale.US);
+				if (drop.length() >= 3 && !isTrashRngDrop(dropLow)) {
 					logRngDrop(drop, guessRngSource(clean));
 					return;
 				}
+				return;
 			}
-			// Nucleus / Pet / Known High-Value RNG drops without "CRAZY RARE DROP!" prefix
-			if (clean.contains("you found") || clean.contains("dropped") || clean.contains("reward") || clean.contains("pet drop")) {
+			// Nucleus / Pet / Known High-Value RNG drops without "CRAZY RARE DROP!" prefix (anchored to server messages)
+			if (clean.startsWith("you found") || clean.startsWith("crystal nucleus") || clean.startsWith("reward") || clean.startsWith("pet drop")) {
 				for (String known : KNOWN_RNG_KEYWORDS) {
 					if (clean.contains(known)) {
 						logRngDrop(capitalizeWords(known), guessRngSource(clean));
@@ -590,6 +609,50 @@ public class McQueenExtrasUtil {
 				}
 			}
 		}
+	}
+
+	private static String stripVisualAscii(String s) {
+		if (s == null) return "";
+		return s.replaceAll("(?i)\u00a7.", "").replaceAll("[^\\x20-\\x7E]", " ").replaceAll("\\s+", " ").trim();
+	}
+
+	private static boolean isPlayerOrModChat(String strippedRaw, String clean) {
+		if (strippedRaw == null || strippedRaw.isEmpty() || clean == null || clean.isEmpty()) return true;
+		// Ignore companion's own dynamic chat prefix (e.g. [Aria] or custom name) so reactions never double-log!
+		McQueenAssistant ai = McQueenManager.getInstance().getAssistant();
+		if (ai != null) {
+			String aiPrefix = "[" + ai.getAiName().toLowerCase(Locale.US) + "]";
+			if (clean.startsWith(aiPrefix)) return true;
+		}
+		if (PLAYER_LEVEL_PREFIX.matcher(strippedRaw).find()) return true;
+		if (PLAYER_RANK_PREFIX.matcher(strippedRaw).find()) return true;
+		if (clean.startsWith("party >") || clean.startsWith("guild >") || clean.startsWith("co-op >")
+			|| clean.startsWith("coop >") || clean.startsWith("officer >") || clean.startsWith("from ")
+			|| clean.startsWith("to ") || clean.startsWith("[all]") || clean.startsWith("[shout]")
+			|| clean.startsWith("[npc]")) {
+			return true;
+		}
+		int colonIdx = strippedRaw.indexOf(':');
+		if (colonIdx > 0 && colonIdx < 36) {
+			String before = strippedRaw.substring(0, colonIdx).toLowerCase(Locale.US).trim();
+			if (!before.startsWith("rare drop") && !before.startsWith("very rare drop")
+				&& !before.startsWith("crazy rare drop") && !before.startsWith("insane drop")
+				&& !before.startsWith("pray to rngesus") && !before.startsWith("rngesus incarnate")
+				&& !before.startsWith("pet drop") && !before.startsWith("rng meter")) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isTrashRngDrop(String dropLow) {
+		for (String junk : TRASH_RNG_BLACKLIST) {
+			if (dropLow.equals(junk) || dropLow.startsWith(junk + " ") || dropLow.endsWith(" " + junk)
+				|| dropLow.contains(" " + junk + " ")) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static String guessRngSource(String clean) {
