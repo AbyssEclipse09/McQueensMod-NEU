@@ -38,6 +38,14 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
+import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -678,6 +686,58 @@ public class McQueenAssistant {
 
 	// --- Hybrid /mq ask <question> (Live Gemini API if key set, Offline Girl Companion Fallback otherwise!) ---
 
+	private static class GeminiCallResult {
+		final String text;
+		final String errorReason;
+
+		GeminiCallResult(String text, String errorReason) {
+			this.text = text;
+			this.errorReason = errorReason;
+		}
+	}
+
+	private static volatile SSLSocketFactory cachedTlsFallbackFactory = null;
+
+	private static SSLSocketFactory getTls12FallbackFactory() {
+		if (cachedTlsFallbackFactory != null) return cachedTlsFallbackFactory;
+		try {
+			TrustManager[] trustAll = new TrustManager[]{
+				new X509TrustManager() {
+					@Override
+					public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+					@Override
+					public void checkClientTrusted(X509Certificate[] chain, String authType) {}
+					@Override
+					public void checkServerTrusted(X509Certificate[] chain, String authType) {}
+				}
+			};
+			SSLContext sc = SSLContext.getInstance("TLSv1.2");
+			sc.init(null, trustAll, new SecureRandom());
+			cachedTlsFallbackFactory = sc.getSocketFactory();
+			return cachedTlsFallbackFactory;
+		} catch (Exception ignored) {
+			return null;
+		}
+	}
+
+	private static String sanitizeApiKey(String raw) {
+		if (raw == null) return "";
+		String s = raw.trim();
+		if ((s.startsWith("\"") && s.endsWith("\"")) || (s.startsWith("'") && s.endsWith("'"))) {
+			s = s.substring(1, s.length() - 1).trim();
+		}
+		return s.replace("\r", "").replace("\n", "").replace(" ", "");
+	}
+
+	private static String sanitizeModelId(String raw) {
+		if (raw == null || raw.trim().isEmpty()) return "gemini-3.8-flash";
+		String s = raw.trim().replace("\r", "").replace("\n", "").replace(" ", "");
+		if (s.startsWith("models/")) {
+			s = s.substring("models/".length());
+		}
+		return s.isEmpty() ? "gemini-3.8-flash" : s;
+	}
+
 	public void askQuestion(final String question, final boolean openGuiOnFinish) {
 		if (question == null || question.trim().isEmpty()) {
 			NotEnoughUpdates.INSTANCE.openGui = new McQueenAssistantGui();
@@ -687,8 +747,8 @@ public class McQueenAssistant {
 		lastQuestion = q;
 
 		McQueenAssistantConfig c = cfg();
-		final String apiKey = (c != null && c.geminiApiKey != null) ? c.geminiApiKey.trim() : "";
-		final String model = (c != null && c.geminiModel != null && !c.geminiModel.trim().isEmpty()) ? c.geminiModel.trim() : "gemini-2.5-flash";
+		final String apiKey = sanitizeApiKey(c != null ? c.geminiApiKey : "");
+		final String model = sanitizeModelId(c != null ? c.geminiModel : "");
 
 		if (apiKey.isEmpty()) {
 			String offline = generateOfflineAnswer(q);
@@ -709,22 +769,35 @@ public class McQueenAssistant {
 		aiExecutor.submit(new Runnable() {
 			@Override
 			public void run() {
-				String answer = null;
+				GeminiCallResult res;
 				try {
-					answer = callGeminiApi(apiKey, model, prompt);
-				} catch (Exception ignored) {
+					res = callGeminiApiWithSslFallback(apiKey, model, prompt);
+				} catch (Exception ex) {
+					res = new GeminiCallResult(null, shortException(ex));
 				} finally {
 					thinking = false;
 					askingBusy.set(false);
 				}
 
-				final String finalAnswer = (answer != null && !answer.trim().isEmpty())
-					? answer.trim()
-					: (generateOfflineAnswer(q) + (isHinglish() ? " (Offline backup — API key check kar lena!)" : " (Offline fallback — check API key/internet!)"));
+				final String errTag = (res != null && res.errorReason != null && !res.errorReason.isEmpty())
+					? (" [" + res.errorReason + "]")
+					: "";
+				final String finalAnswer = (res != null && res.text != null && !res.text.trim().isEmpty())
+					? res.text.trim()
+					: (generateOfflineAnswer(q) + (isHinglish()
+						? (" (Offline backup" + errTag + ")")
+						: (" (Offline fallback" + errTag + ")")));
+				final String diagnosticLine = (res != null && res.text == null && res.errorReason != null && !res.errorReason.isEmpty())
+					? res.errorReason : "";
+
 				lastReply = finalAnswer;
 				Minecraft.getMinecraft().addScheduledTask(new Runnable() {
 					@Override
 					public void run() {
+						if (!diagnosticLine.isEmpty()) {
+							McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "AI Live Error (" + model + "): "
+								+ EnumChatFormatting.YELLOW + diagnosticLine);
+						}
 						deliverAnswer(finalAnswer, openGuiOnFinish);
 					}
 				});
@@ -783,15 +856,47 @@ public class McQueenAssistant {
 		return sb.toString();
 	}
 
-	private String callGeminiApi(String apiKey, String model, String prompt) throws Exception {
-		String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + apiKey;
+	private GeminiCallResult callGeminiApiWithSslFallback(String apiKey, String model, String prompt) {
+		try {
+			return callGeminiApi(apiKey, model, prompt, false);
+		} catch (SSLException sslEx) {
+			// Java 8 on Android/Zalith often ships an outdated cacerts truststore that rejects Google GTS Root certs.
+			// Retry strictly on this generativelanguage.googleapis.com connection using TLSv1.2 fallback factory.
+			try {
+				return callGeminiApi(apiKey, model, prompt, true);
+			} catch (Exception retryEx) {
+				return new GeminiCallResult(null, "SSL: " + shortException(retryEx));
+			}
+		} catch (Exception ex) {
+			return new GeminiCallResult(null, shortException(ex));
+		}
+	}
+
+	private GeminiCallResult callGeminiApi(String apiKey, String model, String prompt, boolean useTlsFallback) throws Exception {
+		String endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent";
 		URL url = new URL(endpoint);
 		HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+		if (useTlsFallback && (conn instanceof HttpsURLConnection)) {
+			SSLSocketFactory sf = getTls12FallbackFactory();
+			if (sf != null) {
+				((HttpsURLConnection) conn).setSSLSocketFactory(sf);
+			}
+		} else if (conn instanceof HttpsURLConnection) {
+			try {
+				SSLContext sc = SSLContext.getInstance("TLSv1.2");
+				sc.init(null, null, new SecureRandom());
+				((HttpsURLConnection) conn).setSSLSocketFactory(sc.getSocketFactory());
+			} catch (Exception ignored) {
+			}
+		}
+
 		conn.setRequestMethod("POST");
-		conn.setConnectTimeout(9000);
-		conn.setReadTimeout(15000);
+		conn.setConnectTimeout(12000);
+		conn.setReadTimeout(25000);
 		conn.setDoOutput(true);
 		conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+		conn.setRequestProperty("Accept", "application/json");
+		conn.setRequestProperty("x-goog-api-key", apiKey);
 
 		JsonObject part = new JsonObject();
 		part.addProperty("text", prompt);
@@ -812,26 +917,109 @@ public class McQueenAssistant {
 
 		int code = conn.getResponseCode();
 		InputStream is = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
-		if (is == null) return null;
-
-		BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
-		StringBuilder resp = new StringBuilder();
-		String line;
-		while ((line = br.readLine()) != null) {
-			resp.append(line);
+		String bodyText = "";
+		if (is != null) {
+			BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
+			StringBuilder resp = new StringBuilder();
+			String line;
+			while ((line = br.readLine()) != null) {
+				resp.append(line);
+			}
+			br.close();
+			bodyText = resp.toString();
 		}
-		br.close();
-		if (code < 200 || code >= 300) return null;
 
-		JsonObject root = GSON.fromJson(resp.toString(), JsonObject.class);
-		if (root == null || !root.has("candidates")) return null;
+		if (code < 200 || code >= 300) {
+			return new GeminiCallResult(null, parseApiError(code, bodyText));
+		}
+
+		JsonObject root = GSON.fromJson(bodyText, JsonObject.class);
+		if (root == null || !root.has("candidates")) {
+			return new GeminiCallResult(null, "Empty API response");
+		}
 		JsonArray cands = root.getAsJsonArray("candidates");
-		if (cands.size() == 0) return null;
+		if (cands == null || cands.size() == 0) {
+			return new GeminiCallResult(null, "No candidates returned");
+		}
 		JsonObject c0 = cands.get(0).getAsJsonObject();
-		if (!c0.has("content")) return null;
+		if (!c0.has("content") || !c0.get("content").isJsonObject()) {
+			return new GeminiCallResult(null, "Blocked/empty candidate");
+		}
 		JsonArray rParts = c0.getAsJsonObject("content").getAsJsonArray("parts");
-		if (rParts == null || rParts.size() == 0) return null;
-		return rParts.get(0).getAsJsonObject().get("text").getAsString();
+		if (rParts == null || rParts.size() == 0) {
+			return new GeminiCallResult(null, "Empty response parts");
+		}
+
+		// Collect non-thought text parts first (handles Gemini 3.x / 4.x thinking models cleanly!)
+		StringBuilder visibleText = new StringBuilder();
+		StringBuilder anyText = new StringBuilder();
+		for (int i = 0; i < rParts.size(); i++) {
+			JsonElement el = rParts.get(i);
+			if (el == null || !el.isJsonObject()) continue;
+			JsonObject po = el.getAsJsonObject();
+			if (!po.has("text") || po.get("text").isJsonNull()) continue;
+			String t = po.get("text").getAsString();
+			if (t == null || t.isEmpty()) continue;
+			boolean isThought = po.has("thought") && !po.get("thought").isJsonNull() && po.get("thought").getAsBoolean();
+			if (!isThought) {
+				if (visibleText.length() > 0) visibleText.append("\n");
+				visibleText.append(t);
+			}
+			if (anyText.length() > 0) anyText.append("\n");
+			anyText.append(t);
+		}
+
+		String out = visibleText.length() > 0 ? visibleText.toString() : anyText.toString();
+		if (out.trim().isEmpty()) {
+			return new GeminiCallResult(null, "No text in response");
+		}
+		return new GeminiCallResult(out, null);
+	}
+
+	private static String parseApiError(int httpCode, String rawJson) {
+		try {
+			if (rawJson != null && !rawJson.trim().isEmpty()) {
+				JsonObject root = GSON.fromJson(rawJson, JsonObject.class);
+				if (root != null && root.has("error") && root.get("error").isJsonObject()) {
+					JsonObject err = root.getAsJsonObject("error");
+					String reason = "";
+					if (err.has("details") && err.get("details").isJsonArray()) {
+						JsonArray det = err.getAsJsonArray("details");
+						for (int i = 0; i < det.size(); i++) {
+							JsonElement d = det.get(i);
+							if (d != null && d.isJsonObject() && d.getAsJsonObject().has("reason")) {
+								reason = d.getAsJsonObject().get("reason").getAsString();
+								break;
+							}
+						}
+					}
+					String status = err.has("status") ? err.get("status").getAsString() : "";
+					String msg = err.has("message") ? err.get("message").getAsString() : "";
+					if (!reason.isEmpty()) {
+						return "HTTP " + httpCode + " " + reason;
+					}
+					if (!msg.isEmpty()) {
+						if (msg.length() > 70) msg = msg.substring(0, 67) + "...";
+						return "HTTP " + httpCode + ": " + msg;
+					}
+					if (!status.isEmpty()) {
+						return "HTTP " + httpCode + " " + status;
+					}
+				}
+			}
+		} catch (Exception ignored) {
+		}
+		return "HTTP " + httpCode;
+	}
+
+	private static String shortException(Exception ex) {
+		if (ex == null) return "Unknown error";
+		String cls = ex.getClass().getSimpleName();
+		String msg = ex.getMessage();
+		if (msg == null || msg.trim().isEmpty()) return cls;
+		msg = msg.replace("\r", " ").replace("\n", " ").trim();
+		if (msg.length() > 55) msg = msg.substring(0, 52) + "...";
+		return cls + ": " + msg;
 	}
 
 	private String generateOfflineAnswer(String qRaw) {
