@@ -20,6 +20,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,12 +31,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Dedicated Fakepixel Live Economy & Smart AH Buy-vs-Craft Engine for McQueen's Mod v10.
+ * Dedicated Fakepixel Live Economy, NBT Gear Inspector & AH Buy-vs-Craft Engine (v10).
  * - 100% passive, zero extra packets, ~0 FPS overhead.
  * - Learns & auto-updates Fakepixel NPC, Bazaar (BZ), and Auction House (AH) prices with timestamps.
- * - Reads raw server NBT (completely ignores Item Customizer renames).
- * - Evaluates inspected AH listings (Base/Craft + Enchants + Recomb + HPB/FPB + Stars + Scrolls + Reforge)
- *   using cached Fakepixel prices and flags missing/stale prices instead of guessing Hypixel numbers.
+ * - Reads raw server NBT (completely ignores Item Customizer renames) + 1.8.9 glass pane detection.
+ * - Evaluates inspected AH listings: Base/Craft vs Clean LBIN + Recomb + HPB/FPB + Art of War +
+ *   Dungeon/Master Stars + Essence Stars + Wither Scrolls + Ultimate/T6-T7 Enchants + Applied Gemstones +
+ *   Reforge Stones + Pet AH Listings (level, rarity, candy, held pet item).
  */
 public class McQueenEconomyTracker {
 
@@ -66,6 +68,9 @@ public class McQueenEconomyTracker {
 		public int stars = 0;
 		public int masterStars = 0;
 		public int artOfWar = 0;
+		public int petLevel = 0;
+		public int petCandy = 0;
+		public String petHeldItem = "";
 		public String reforge = "";
 		public final List<String> scrolls = new ArrayList<String>();
 		public final List<String> gemstones = new ArrayList<String>();
@@ -104,8 +109,10 @@ public class McQueenEconomyTracker {
 	private static final Pattern CHAT_AH_PURCHASE_PATTERN = Pattern.compile("^you\\s+purchased\\s+(.+?)\\s+for\\s+([0-9.,]+[kmb]?)\\s*coins?!?", Pattern.CASE_INSENSITIVE);
 	private static final Pattern CHAT_AH_COLLECT_PATTERN = Pattern.compile("^you\\s+collected\\s+([0-9.,]+[kmb]?)\\s*coins?\\s+from\\s+selling\\s+(.+?)\\s+to\\s+", Pattern.CASE_INSENSITIVE);
 	private static final Pattern RECIPE_QTY_PATTERN = Pattern.compile("^(.+?)\\s*x(\\d+)$", Pattern.CASE_INSENSITIVE);
+	private static final Pattern PET_LVL_EXTRACT = Pattern.compile("\\[lvl\\s*(\\d+)\\]", Pattern.CASE_INSENSITIVE);
 
 	private static final Set<String> TRACKED_HIGH_ENCHANTS = new HashSet<String>();
+	private static final Map<String, String> REFORGE_STONES = new HashMap<String, String>();
 	static {
 		String[] hi = new String[]{
 			"sharpness:6", "sharpness:7", "smite:6", "smite:7", "bane_of_arthropods:6", "bane_of_arthropods:7",
@@ -121,6 +128,28 @@ public class McQueenEconomyTracker {
 			"hecatomb:10", "champion:10", "divine_gift:3", "tabasco:3", "dedication:4", "sunder:5"
 		};
 		for (String s : hi) TRACKED_HIGH_ENCHANTS.add(s);
+
+		REFORGE_STONES.put("withered", "WITHER_BLOOD");
+		REFORGE_STONES.put("fabled", "DRAGON_CLAW");
+		REFORGE_STONES.put("ancient", "PRECURSOR_GEAR");
+		REFORGE_STONES.put("jaded", "JADERALD");
+		REFORGE_STONES.put("auspicious", "ROCK_GEMSTONE");
+		REFORGE_STONES.put("heated", "HOT_STUFF");
+		REFORGE_STONES.put("loving", "RED_SCARF");
+		REFORGE_STONES.put("necrotic", "NECROMANCER_BROOCH");
+		REFORGE_STONES.put("giant", "GIANT_TOOTH");
+		REFORGE_STONES.put("spiritual", "SPIRIT_DECOY");
+		REFORGE_STONES.put("precise", "OPTICAL_LENS");
+		REFORGE_STONES.put("bountiful", "GOLDEN_BALL");
+		REFORGE_STONES.put("blessed", "BLESSED_FRUIT");
+		REFORGE_STONES.put("mossy", "OVERGROWN_GRASS");
+		REFORGE_STONES.put("strengthened", "SEARING_STONE");
+		REFORGE_STONES.put("waxed", "BLAZE_WAX");
+		REFORGE_STONES.put("submerged", "DEEP_SEA_ORB");
+		REFORGE_STONES.put("festive", "FROZEN_BAUBLE");
+		REFORGE_STONES.put("renowned", "DRAGON_HORN");
+		REFORGE_STONES.put("dirty", "DIRT_BOTTLE");
+		REFORGE_STONES.put("suspicious", "SUSPICIOUS_VIAL");
 	}
 
 	private final File dataFile;
@@ -169,7 +198,7 @@ public class McQueenEconomyTracker {
 	public InspectedAuction getLastInspectedAuction() { return lastInspectedAuction; }
 	public boolean isDirty() { return dirty; }
 
-	// --- Shared Raw Server NBT Helpers (Bypasses Item Customizer Renames + 1.8.9 Glass Fix!) ---
+	// --- Shared Raw Server NBT Helpers (Bypasses Item Customizer + Full Gear Upgrade Reader!) ---
 
 	public static String getRealDisplayName(ItemStack st) {
 		if (st == null) return "";
@@ -218,6 +247,101 @@ public class McQueenEconomyTracker {
 		return id;
 	}
 
+	/** Compact deep NBT upgrade summary for equipped armor, weapons, drills, tools & pets. */
+	public static String describeItemUpgrades(ItemStack st) {
+		if (st == null) return "";
+		String name = getRealDisplayName(st);
+		if (name.isEmpty() || !st.hasTagCompound() || !st.getTagCompound().hasKey("ExtraAttributes", 10)) {
+			return name;
+		}
+		NBTTagCompound ea = st.getTagCompound().getCompoundTag("ExtraAttributes");
+		List<String> tags = new ArrayList<String>();
+
+		String mod = ea.hasKey("modifier", 8) ? ea.getString("modifier").trim() : "";
+		if (!mod.isEmpty() && !name.toLowerCase(Locale.US).startsWith(mod.toLowerCase(Locale.US))) {
+			tags.add(prettifyId(mod));
+		}
+		int upg = Math.max(ea.getInteger("upgrade_level"), ea.getInteger("dungeon_item_level"));
+		if (upg > 0) tags.add(upg <= 5 ? (upg + "*") : ("5*+" + (upg - 5) + "M"));
+		if (ea.getInteger("rarity_upgrades") > 0) tags.add("Recomb");
+		int hpb = ea.getInteger("hot_potato_count");
+		if (hpb > 10) tags.add("10HPB+" + (hpb - 10) + "FPB");
+		else if (hpb > 0) tags.add(hpb + "HPB");
+		if (ea.getInteger("art_of_war_count") > 0) tags.add("AoW");
+
+		int emanKills = ea.getInteger("eman_kills");
+		int kills = ea.getInteger("kills");
+		if (emanKills > 0) tags.add(formatCompactNum(emanKills) + " Eman kills");
+		else if (kills > 0) tags.add(formatCompactNum(kills) + " kills");
+
+		if (ea.hasKey("ability_scroll", 9)) {
+			int sc = ea.getTagList("ability_scroll", 8).tagCount();
+			if (sc > 0) tags.add(sc + " scrolls");
+		}
+		if (ea.hasKey("enchantments", 10)) {
+			NBTTagCompound ench = ea.getCompoundTag("enchantments");
+			List<String> notable = new ArrayList<String>();
+			for (String ek : ench.getKeySet()) {
+				int lvl = ench.getInteger(ek);
+				String low = ek.toLowerCase(Locale.US);
+				if (low.startsWith("ultimate_") || TRACKED_HIGH_ENCHANTS.contains(low + ":" + lvl)) {
+					notable.add(prettifyId(low.replace("ultimate_", "")) + " " + lvl);
+					if (notable.size() >= 4) break;
+				}
+			}
+			if (!notable.isEmpty()) tags.add(joinList(notable, "/"));
+		}
+		List<String> gems = extractAppliedGemKeys(ea);
+		if (!gems.isEmpty()) {
+			List<String> shortGems = new ArrayList<String>();
+			for (int i = 0; i < Math.min(3, gems.size()); i++) shortGems.add(prettifyId(gems.get(i).replace("_GEM", "")));
+			tags.add("Gems:" + joinList(shortGems, "/"));
+		}
+		if (ea.hasKey("petInfo", 8)) {
+			try {
+				JsonObject pi = GSON.fromJson(ea.getString("petInfo"), JsonObject.class);
+				if (pi != null) {
+					if (pi.has("heldItem") && !pi.get("heldItem").isJsonNull()) {
+						tags.add("Item:" + prettifyId(pi.get("heldItem").getAsString()));
+					}
+					if (pi.has("candyUsed") && pi.get("candyUsed").getAsInt() > 0) {
+						tags.add(pi.get("candyUsed").getAsInt() + " candy");
+					}
+				}
+			} catch (Exception ignored) {}
+		}
+
+		if (tags.isEmpty()) return name;
+		return name + " [" + joinList(tags, ", ") + "]";
+	}
+
+	private static List<String> extractAppliedGemKeys(NBTTagCompound ea) {
+		List<String> out = new ArrayList<String>();
+		if (ea == null || !ea.hasKey("gems", 10)) return out;
+		NBTTagCompound gm = ea.getCompoundTag("gems");
+		for (String gk : gm.getKeySet()) {
+			if (gk.endsWith("_gem") || gk.equals("unlocked_slots")) continue;
+			String quality = "";
+			if (gm.hasKey(gk, 8)) {
+				quality = gm.getString(gk);
+			} else if (gm.hasKey(gk, 10)) {
+				NBTTagCompound sub = gm.getCompoundTag(gk);
+				if (sub.hasKey("quality", 8)) quality = sub.getString("quality");
+			}
+			if (quality == null || quality.isEmpty()) continue;
+			String gemType = gm.hasKey(gk + "_gem", 8) ? gm.getString(gk + "_gem") : gk.replaceAll("_\\d+$", "");
+			String qUp = quality.toUpperCase(Locale.US);
+			String tUp = gemType.toUpperCase(Locale.US);
+			if (qUp.equals("FINE") || qUp.equals("FLAWLESS") || qUp.equals("PERFECT")) {
+				if (!tUp.equals("COMBAT") && !tUp.equals("OFFENSIVE") && !tUp.equals("DEFENSIVE")
+					&& !tUp.equals("MINING") && !tUp.equals("UNIVERSAL") && !tUp.equals("CHISEL")) {
+					out.add(qUp + "_" + tUp + "_GEM");
+				}
+			}
+		}
+		return out;
+	}
+
 	public static List<String> readRawLoreClean(ItemStack st) {
 		List<String> out = new ArrayList<String>();
 		if (st == null || !st.hasTagCompound()) return out;
@@ -226,9 +350,7 @@ public class McQueenEconomyTracker {
 		NBTTagCompound disp = tag.getCompoundTag("display");
 		if (!disp.hasKey("Lore", 9)) return out;
 		NBTTagList lore = disp.getTagList("Lore", 8);
-		for (int i = 0; i < lore.tagCount(); i++) {
-			out.add(McQueenCrystalTracker.stripClean(lore.getStringTagAt(i)));
-		}
+		for (int i = 0; i < lore.tagCount(); i++) out.add(McQueenCrystalTracker.stripClean(lore.getStringTagAt(i)));
 		return out;
 	}
 
@@ -240,9 +362,7 @@ public class McQueenEconomyTracker {
 		NBTTagCompound disp = tag.getCompoundTag("display");
 		if (!disp.hasKey("Lore", 9)) return out;
 		NBTTagList lore = disp.getTagList("Lore", 8);
-		for (int i = 0; i < lore.tagCount(); i++) {
-			out.add(stripVisualJunk(lore.getStringTagAt(i)));
-		}
+		for (int i = 0; i < lore.tagCount(); i++) out.add(stripVisualJunk(lore.getStringTagAt(i)));
 		return out;
 	}
 
@@ -293,6 +413,18 @@ public class McQueenEconomyTracker {
 		return sb.toString();
 	}
 
+	private static String formatCompactNum(int n) {
+		if (n >= 1000000) return String.format(Locale.US, "%.1fm", n / 1000000.0);
+		if (n >= 1000) return String.format(Locale.US, "%.1fk", n / 1000.0);
+		return String.valueOf(n);
+	}
+
+	private static String joinList(List<String> list, String sep) {
+		StringBuilder sb = new StringBuilder();
+		for (int i = 0; i < list.size(); i++) { if (i > 0) sb.append(sep); sb.append(list.get(i)); }
+		return sb.toString();
+	}
+
 	public static double parseCoins(String raw) {
 		if (raw == null) return 0.0;
 		String s = raw.trim().toLowerCase(Locale.US).replace(",", "").replace("coins", "").replace("coin", "").trim();
@@ -327,6 +459,12 @@ public class McQueenEconomyTracker {
 	}
 
 	// --- Passive Menu Scanner ---
+
+	public boolean isEconomyGuiTitle(String titleClean) {
+		if (titleClean == null) return false;
+		return titleClean.contains("bazaar") || titleClean.contains("buy instantly") || titleClean.contains("sell instantly")
+			|| titleClean.contains("auction") || titleClean.equals("manage bids") || titleClean.contains("bids");
+	}
 
 	public void scanContainer(String titleClean, IInventory inv, McQueenAssistant owner) {
 		if (titleClean == null || inv == null) return;
@@ -559,7 +697,7 @@ public class McQueenEconomyTracker {
 		}
 	}
 
-	// --- Passive Chat Transaction Scanner (Ignores Player Chat!) ---
+	// --- Passive Chat Transaction Scanner (Server Messages Only) ---
 
 	public void onChatClean(String clean) {
 		if (clean == null || clean.isEmpty()) return;
@@ -628,7 +766,7 @@ public class McQueenEconomyTracker {
 		try { return Math.max(1, Integer.parseInt(s.replace(",", "").trim())); } catch (NumberFormatException ignored) { return 1; }
 	}
 
-	// --- Full AH Buy-vs-Craft Evaluator ---
+	// --- Full AH Buy-vs-Craft Evaluator (Includes Gemstones, Reforge Stones, Essence Stars & Pet Items!) ---
 
 	private boolean isHeavilyUpgraded(ItemStack st) {
 		if (st == null || !st.hasTagCompound()) return false;
@@ -639,6 +777,7 @@ public class McQueenEconomyTracker {
 		if (ea.getInteger("hot_potato_count") > 10) return true;
 		if (ea.getInteger("upgrade_level") >= 6 || ea.getInteger("dungeon_item_level") >= 6) return true;
 		if (ea.hasKey("ability_scroll", 9) && ea.getTagList("ability_scroll", 8).tagCount() > 0) return true;
+		if (!extractAppliedGemKeys(ea).isEmpty()) return true;
 		if (ea.hasKey("enchantments", 10)) {
 			NBTTagCompound ench = ea.getCompoundTag("enchantments");
 			for (String k : ench.getKeySet()) {
@@ -656,6 +795,11 @@ public class McQueenEconomyTracker {
 		a.isBin = isBin;
 		a.inspectedAtMs = System.currentTimeMillis();
 
+		Matcher plm = PET_LVL_EXTRACT.matcher(realName);
+		if (plm.find()) {
+			try { a.petLevel = Integer.parseInt(plm.group(1)); } catch (NumberFormatException ignored) {}
+		}
+
 		if (st.hasTagCompound() && st.getTagCompound().hasKey("ExtraAttributes", 10)) {
 			NBTTagCompound ea = st.getTagCompound().getCompoundTag("ExtraAttributes");
 			a.recombCount = ea.getInteger("rarity_upgrades");
@@ -666,7 +810,7 @@ public class McQueenEconomyTracker {
 			a.stars = Math.min(5, Math.max(0, upg));
 			a.masterStars = Math.max(0, upg - 5);
 			a.artOfWar = ea.getInteger("art_of_war_count");
-			a.reforge = ea.hasKey("modifier", 8) ? ea.getString("modifier").trim() : "";
+			a.reforge = ea.hasKey("modifier", 8) ? ea.getString("modifier").trim().toLowerCase(Locale.US) : "";
 
 			if (ea.hasKey("ability_scroll", 9)) {
 				NBTTagList sc = ea.getTagList("ability_scroll", 8);
@@ -675,23 +819,29 @@ public class McQueenEconomyTracker {
 					if (s != null && !s.isEmpty()) a.scrolls.add(s.toUpperCase(Locale.US));
 				}
 			}
-			if (ea.hasKey("gems", 10)) {
-				NBTTagCompound gm = ea.getCompoundTag("gems");
-				for (String gk : gm.getKeySet()) {
-					if (gk.endsWith("_gem") || gk.equals("unlocked_slots")) continue;
-					String val = gm.getString(gk);
-					if (val != null && !val.isEmpty()) a.gemstones.add(val + " " + gk);
-				}
-			}
+			a.gemstones.addAll(extractAppliedGemKeys(ea));
 			if (ea.hasKey("enchantments", 10)) {
 				NBTTagCompound ench = ea.getCompoundTag("enchantments");
 				for (String ek : ench.getKeySet()) a.enchants.put(ek.toLowerCase(Locale.US), ench.getInteger(ek));
 			}
+			if (ea.hasKey("petInfo", 8)) {
+				try {
+					JsonObject pi = GSON.fromJson(ea.getString("petInfo"), JsonObject.class);
+					if (pi != null) {
+						if (pi.has("candyUsed")) a.petCandy = pi.get("candyUsed").getAsInt();
+						if (pi.has("heldItem") && !pi.get("heldItem").isJsonNull()) {
+							a.petHeldItem = pi.get("heldItem").getAsString().toUpperCase(Locale.US);
+						}
+					}
+				} catch (Exception ignored) {}
+			}
 		}
 
 		a.signature = itemId + "|" + Math.round(listedPrice) + "|" + a.recombCount + "|" + a.hpbCount + "|" + a.fpbCount
-			+ "|" + a.stars + "|" + a.masterStars + "|" + a.scrolls.size() + "|" + a.enchants.size();
+			+ "|" + a.stars + "|" + a.masterStars + "|" + a.scrolls.size() + "|" + a.gemstones.size()
+			+ "|" + a.enchants.size() + "|" + a.petHeldItem;
 
+		// 1. Base Cost: Craft Cost vs Clean LBIN
 		double craft = computeCraftCost(itemId, a.missingPrices, a.staleWarnings);
 		a.craftCost = craft;
 		PriceEntry basePe = findPrice(itemId, realName);
@@ -712,11 +862,34 @@ public class McQueenEconomyTracker {
 		else if (cleanLbin > 0) { a.baseCost = cleanLbin; a.baseSource = "Clean LBIN"; }
 		else { a.baseCost = 0.0; a.baseSource = "Missing"; addUnique(a.missingPrices, realName + " (Clean LBIN/Recipe)"); }
 
+		// 2. Upgrades: Recomb, HPB/FPB, Art of War, Scrolls, Reforge Stone, Gemstones, Master Stars, Essence Stars, Pet Item, Enchants
 		if (a.recombCount > 0) addUpgradeCost(a, "RECOMBOBULATOR_3000", "Recombobulator 3000", a.recombCount);
 		if (a.hpbCount > 0) addUpgradeCost(a, "HOT_POTATO_BOOK", "Hot Potato Book", a.hpbCount);
 		if (a.fpbCount > 0) addUpgradeCost(a, "FUMING_POTATO_BOOK", "Fuming Potato Book", a.fpbCount);
 		if (a.artOfWar > 0) addUpgradeCost(a, "THE_ART_OF_WAR", "The Art of War", a.artOfWar);
 		for (String scrollId : a.scrolls) addUpgradeCost(a, scrollId, prettifyId(scrollId), 1);
+
+		if (!a.reforge.isEmpty() && REFORGE_STONES.containsKey(a.reforge)) {
+			String stoneId = REFORGE_STONES.get(a.reforge);
+			addUpgradeCost(a, stoneId, prettifyId(stoneId) + " (" + prettifyId(a.reforge) + ")", 1);
+		}
+		for (String gemKey : a.gemstones) {
+			addUpgradeCost(a, gemKey, prettifyId(gemKey), 1);
+		}
+		if (!a.petHeldItem.isEmpty()) {
+			addUpgradeCost(a, a.petHeldItem, "Pet Item: " + prettifyId(a.petHeldItem), 1);
+		}
+		if (a.stars > 0) {
+			// Estimate Wither/Undead Essence cost if cached on Fakepixel BZ (approx. cumulative 5-star essence ~1500 for mid/late gear)
+			String essKey = (itemId.contains("NECRON") || itemId.contains("STORM") || itemId.contains("GOLDOR")
+				|| itemId.contains("MAXOR") || itemId.contains("HYPERION") || itemId.contains("SHADOW") || itemId.contains("WITHER"))
+				? "ESSENCE_WITHER" : "ESSENCE_UNDEAD";
+			PriceEntry essPe = findPrice(essKey, prettifyId(essKey));
+			if (essPe != null && bestMarketBuy(essPe) > 0) {
+				int approxEss = a.stars * a.stars * 60; // rough 1-5* curve (60..1500)
+				addUpgradeCost(a, essKey, a.stars + "* Essence (~" + approxEss + ")", approxEss);
+			}
+		}
 		if (a.masterStars > 0) {
 			String[] msIds = new String[]{"FIRST_MASTER_STAR", "SECOND_MASTER_STAR", "THIRD_MASTER_STAR", "FOURTH_MASTER_STAR", "FIFTH_MASTER_STAR"};
 			for (int i = 0; i < Math.min(a.masterStars, msIds.length); i++) addUpgradeCost(a, msIds[i], prettifyId(msIds[i]), 1);
@@ -782,16 +955,17 @@ public class McQueenEconomyTracker {
 
 	private String buildCompactDealToast(InspectedAuction a, boolean hi) {
 		if (a == null || a.listedPrice <= 0) return "";
+		String candyNote = (a.petCandy > 0) ? (EnumChatFormatting.RED + " [" + a.petCandy + " Candy]") : "";
 		if (a.baseCost <= 0) {
 			return hi
-				? ("AH Scan (" + a.itemName + " @ " + formatCoins(a.listedPrice) + "): Base price cache nahi hai — LBIN/BZ dekh ke /mq ask should I buy this? pucho!")
-				: ("AH Scan (" + a.itemName + " @ " + formatCoins(a.listedPrice) + "): Base price not cached yet — browse LBIN/BZ then run /mq ask should I buy this?");
+				? ("AH Scan (" + a.itemName + " @ " + formatCoins(a.listedPrice) + ")" + candyNote + EnumChatFormatting.WHITE + ": Base price cache nahi hai — LBIN/BZ dekh ke /mq ask should I buy this? pucho!")
+				: ("AH Scan (" + a.itemName + " @ " + formatCoins(a.listedPrice) + ")" + candyNote + EnumChatFormatting.WHITE + ": Base price not cached — browse LBIN/BZ then /mq ask should I buy this?");
 		}
 		EnumChatFormatting col = "Good Deal".equals(a.verdict) ? EnumChatFormatting.GREEN
 			: ("Fair Price".equals(a.verdict) ? EnumChatFormatting.YELLOW : EnumChatFormatting.RED);
 		String deltaStr = (a.deltaCoins <= 0 ? "-" : "+") + formatCoins(Math.abs(a.deltaCoins));
 		String missingNote = a.missingPrices.isEmpty() ? "" : (EnumChatFormatting.GRAY + " (+" + a.missingPrices.size() + " uncached)");
-		return EnumChatFormatting.AQUA + a.itemName + EnumChatFormatting.WHITE
+		return EnumChatFormatting.AQUA + a.itemName + candyNote + EnumChatFormatting.WHITE
 			+ " | Est: " + EnumChatFormatting.GOLD + formatCoins(a.estimatedValue)
 			+ EnumChatFormatting.WHITE + " vs " + EnumChatFormatting.GOLD + formatCoins(a.listedPrice)
 			+ EnumChatFormatting.WHITE + " -> " + col + a.verdict + " (" + deltaStr + ")" + missingNote;
@@ -816,9 +990,10 @@ public class McQueenEconomyTracker {
 		} else sb.append(" | Est: Needs base price");
 		sb.append("\n- Base: ").append(a.baseSource);
 		if (a.upgradeCost > 0) sb.append(" | Upgrades: ").append(formatCoins(a.upgradeCost));
+		if (a.petLevel > 0) sb.append(" | Pet Lvl: ").append(a.petLevel).append(a.petCandy > 0 ? (" (" + a.petCandy + " candy)") : " (0 candy)");
 		if (!a.upgradeBreakdown.isEmpty()) {
 			sb.append("\n- Counted: ");
-			for (int i = 0; i < Math.min(5, a.upgradeBreakdown.size()); i++) {
+			for (int i = 0; i < Math.min(6, a.upgradeBreakdown.size()); i++) {
 				if (i > 0) sb.append(", ");
 				sb.append(a.upgradeBreakdown.get(i));
 			}
@@ -866,7 +1041,7 @@ public class McQueenEconomyTracker {
 			else if (pe.ahLastSale > 0) parts.add("AH Sale " + formatCoins(pe.ahLastSale) + " (" + formatAge(pe.ahTimeMs) + ")");
 			if (pe.npcBuy > 0) parts.add("NPC Buy " + formatCoins(pe.npcBuy));
 			if (pe.npcSell > 0) parts.add("NPC Sell " + formatCoins(pe.npcSell));
-			for (int i = 0; i < parts.size(); i++) { if (i > 0) sb.append(" | "); sb.append(parts.get(i)); }
+			sb.append(joinList(parts, " | "));
 		}
 		return sb.toString();
 	}
@@ -877,7 +1052,7 @@ public class McQueenEconomyTracker {
 			"price", "cost", "worth", "buy", "sell", "craft", "compare", "deal", "ah", "auction",
 			"bz", "bazaar", "npc", "coin", "money", "flip", "profit", "recomb", "enchant", "scroll",
 			"bol", "bouquet", "hyperion", "hype", "juju", "term", "terminator", "divan", "gauntlet",
-			"shadow fury", "giant", "overpriced", "cheap", "scam", "value", "lbin", "upgrade"
+			"shadow fury", "giant", "overpriced", "cheap", "scam", "value", "lbin", "upgrade", "gemstone", "reforge"
 		};
 		for (String k : kws) { if (qLower.contains(k)) return true; }
 		return false;
@@ -900,7 +1075,10 @@ public class McQueenEconomyTracker {
 			if (a.hpbCount > 0 || a.fpbCount > 0) sb.append(" | HPB:").append(a.hpbCount).append(" FPB:").append(a.fpbCount);
 			if (a.stars > 0 || a.masterStars > 0) sb.append(" | Stars:").append(a.stars).append("+").append(a.masterStars).append("M");
 			if (!a.reforge.isEmpty()) sb.append(" | Reforge:").append(a.reforge);
+			if (a.petLevel > 0) sb.append(" | PetLvl:").append(a.petLevel).append(" Candy:").append(a.petCandy);
+			if (!a.petHeldItem.isEmpty()) sb.append(" | HeldItem:").append(prettifyId(a.petHeldItem));
 			if (!a.scrolls.isEmpty()) sb.append(" | Scrolls:").append(a.scrolls.toString());
+			if (!a.gemstones.isEmpty()) sb.append(" | Gems:").append(a.gemstones.toString());
 			if (!a.upgradeBreakdown.isEmpty()) sb.append(" | Counted:").append(a.upgradeBreakdown.toString());
 			if (!a.missingPrices.isEmpty()) sb.append(" | Uncached:").append(a.missingPrices.toString());
 			if (!a.staleWarnings.isEmpty()) sb.append(" | Stale:").append(a.staleWarnings.toString());
@@ -944,7 +1122,7 @@ public class McQueenEconomyTracker {
 		return sb.toString();
 	}
 
-	// --- Lookup & Disk Persistence ---
+	// --- Lookup & Persistence ---
 
 	private String resolveItemKey(ItemStack st, String realName) {
 		String id = getSkyblockId(st);
@@ -999,9 +1177,7 @@ public class McQueenEconomyTracker {
 		return 0L;
 	}
 
-	private static boolean isStale(long tsMs) {
-		return tsMs > 0L && (System.currentTimeMillis() - tsMs) > STALE_MS;
-	}
+	private static boolean isStale(long tsMs) { return tsMs > 0L && (System.currentTimeMillis() - tsMs) > STALE_MS; }
 
 	private static void addUnique(List<String> list, String val) {
 		if (val != null && !val.isEmpty() && !list.contains(val)) list.add(val);
