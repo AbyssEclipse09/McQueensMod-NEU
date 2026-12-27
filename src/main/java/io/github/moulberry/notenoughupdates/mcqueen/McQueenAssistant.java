@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
 import io.github.moulberry.notenoughupdates.miscgui.AccessoryBagOverlay;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAssistantConfig;
@@ -2786,7 +2787,7 @@ public class McQueenAssistant {
 			p.addProperty("type", "STRING");
 			p.addProperty("description", paramDescs[i]);
 			props.add(paramNames[i], p);
-			if (i == 0) req.add(paramNames[i]);
+			if (i == 0) req.add(new JsonPrimitive(paramNames[i]));
 		}
 		params.add("properties", props);
 		if (req.size() > 0) params.add("required", req);
