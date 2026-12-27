@@ -19,6 +19,8 @@
 
 package io.github.moulberry.notenoughupdates.mixins;
 
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenAssistant;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
 import io.github.moulberry.notenoughupdates.miscfeatures.SlotLocking;
 import io.github.moulberry.notenoughupdates.util.SBInfo;
 import io.github.moulberry.notenoughupdates.util.Utils;
@@ -29,6 +31,7 @@ import net.minecraft.util.EnumChatFormatting;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(EntityPlayerSP.class)
@@ -43,6 +46,14 @@ public class MixinEntityPlayerSP {
 		if (SlotLocking.getInstance().isSlotIndexLocked(slot) || SlotLocking.getInstance().isSwapedSlotLocked()) {
 			ci.cancel();
 			Utils.addChatMessage(EnumChatFormatting.RED + "NotEnoughUpdates has prevented you from dropping that locked item!");
+		}
+	}
+
+	@Inject(method = "sendChatMessage", at = @At("HEAD"), cancellable = true)
+	public void onMcQueenDirectChat(String message, CallbackInfo ci) {
+		McQueenAssistant ai = McQueenManager.getInstance().getAssistant();
+		if (ai != null && ai.interceptOutgoingChat(message)) {
+			ci.cancel();
 		}
 	}
 }
