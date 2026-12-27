@@ -31,7 +31,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Dedicated Fakepixel Live Economy, NBT Gear Inspector & AH Buy-vs-Craft Engine (v10).
+ * Dedicated Fakepixel Live Economy, NBT Gear Inspector & AH Buy-vs-Craft Engine (v1.0).
  * - 100% passive, zero extra packets, ~0 FPS overhead.
  * - Learns & auto-updates Fakepixel NPC, Bazaar (BZ), and Auction House (AH) prices with timestamps.
  * - Reads raw server NBT (completely ignores Item Customizer renames) + 1.8.9 glass pane detection.
@@ -160,6 +160,7 @@ public class McQueenEconomyTracker {
 	private volatile InspectedAuction lastInspectedAuction = null;
 	private String lastAnnouncedAuctionSig = "";
 	private boolean dirty = false;
+	private boolean ahToastSuppressed = false;
 
 	public McQueenEconomyTracker(File neuDir) {
 		this.dataFile = (neuDir != null) ? new File(neuDir, "mcqueen_fakepixel_prices.json") : null;
@@ -601,7 +602,7 @@ public class McQueenEconomyTracker {
 		InspectedAuction eval = evaluateAuctionItem(target, itemId, realName, listedPrice, isBin);
 		lastInspectedAuction = eval;
 
-		if (owner != null && !eval.signature.equals(lastAnnouncedAuctionSig)) {
+		if (owner != null && !ahToastSuppressed && !eval.signature.equals(lastAnnouncedAuctionSig)) {
 			lastAnnouncedAuctionSig = eval.signature;
 			McQueenAssistant.ProfileSnapshot snap = owner.getCurrentSnapshot();
 			if (snap != null && !snap.ironman) {
@@ -1120,6 +1121,55 @@ public class McQueenEconomyTracker {
 		}
 		if (ironman) sb.append("- Player is IRONMAN (NPC prices & self-crafting only; no AH/BZ buying).\n");
 		return sb.toString();
+	}
+
+	// --- Live Self-Repair Hooks (Called by Companion In-Game!) ---
+
+	public void setAhToastSuppressed(boolean suppressed) { this.ahToastSuppressed = suppressed; }
+	public boolean isAhToastSuppressed() { return ahToastSuppressed; }
+
+	public int resetPriceByQuery(String query) {
+		if (query == null || query.trim().isEmpty()) return 0;
+		String qNorm = normalizeKey(query);
+		String qLow = query.trim().toLowerCase(Locale.US);
+		List<String> toRemove = new ArrayList<String>();
+		for (Map.Entry<String, PriceEntry> e : prices.entrySet()) {
+			PriceEntry pe = e.getValue();
+			if (pe == null) continue;
+			if (e.getKey().equalsIgnoreCase(qNorm) || e.getKey().contains(qNorm)
+				|| (pe.name != null && pe.name.toLowerCase(Locale.US).contains(qLow))) {
+				toRemove.add(e.getKey());
+			}
+		}
+		for (String k : toRemove) prices.remove(k);
+		if (!toRemove.isEmpty()) {
+			dirty = true;
+			save();
+		}
+		return toRemove.size();
+	}
+
+	public boolean addCustomRecipe(String resultName, String ingredientsSpec) {
+		if (resultName == null || resultName.trim().isEmpty() || ingredientsSpec == null || ingredientsSpec.trim().isEmpty()) return false;
+		String resKey = normalizeKey(resultName);
+		if (resKey.isEmpty()) return false;
+		Map<String, Integer> mats = new LinkedHashMap<String, Integer>();
+		for (String part : ingredientsSpec.split(",")) {
+			String p = part.trim();
+			if (p.isEmpty()) continue;
+			String[] kv = p.split(":");
+			String mKey = normalizeKey(kv[0]);
+			int qty = 1;
+			if (kv.length >= 2) {
+				try { qty = Math.max(1, Integer.parseInt(kv[1].trim())); } catch (NumberFormatException ignored) {}
+			}
+			if (!mKey.isEmpty()) mats.put(mKey, qty);
+		}
+		if (mats.isEmpty()) return false;
+		learnedRecipes.put(resKey, mats);
+		dirty = true;
+		save();
+		return true;
 	}
 
 	// --- Lookup & Persistence ---

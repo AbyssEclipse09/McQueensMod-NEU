@@ -330,6 +330,7 @@ public class McQueenGardenUtil {
 		String raw = event.message.getUnformattedText();
 		if (raw == null || raw.isEmpty()) return;
 		String clean = McQueenCrystalTracker.stripClean(raw);
+		if (McQueenAssistant.isPlayerChatMessage(McQueenEconomyTracker.stripVisualJunk(raw), clean)) return;
 		long now = System.currentTimeMillis();
 
 		boolean alertsOn = (hCfg() == null) || hCfg().gardenAlertsEnabled;

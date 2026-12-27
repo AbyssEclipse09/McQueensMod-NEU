@@ -13,6 +13,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiChest;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.entity.boss.BossStatus;
+import net.minecraft.event.ClickEvent;
+import net.minecraft.event.HoverEvent;
 import net.minecraft.inventory.ContainerChest;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
@@ -21,6 +23,7 @@ import net.minecraft.scoreboard.ScoreObjective;
 import net.minecraft.scoreboard.ScorePlayerTeam;
 import net.minecraft.scoreboard.Scoreboard;
 import net.minecraft.util.ChatComponentText;
+import net.minecraft.util.ChatStyle;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -47,11 +50,13 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -68,18 +73,15 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * McQueen v10 Universal Deep-Context Hybrid Companion for Fakepixel SkyBlock:
- * - 100% dynamic custom name via getAiName() + Vibe + English/Hinglish.
- * - Universal Deep Menu Snapshotter: passively captures raw NBT names + key lore/progress lines
- *   for EVERY opened SkyBlock menu (HotM perk tree, Skills XP, Commissions, Garden Desk & Composter,
- *   Core Stats, Forge, Wardrobe, E-Chest, Backpacks, Pets, Bestiary, Recipes, Dungeons, Slayers, etc.).
- * - Full Live HUD Capture: BossBar, throttled ActionBar, Scoreboard (Slayer Quest/Events/Jacob),
- *   and Ordered Tab (2-line Pet, God Pot/Cookie timers, 5 Nucleus Crystals, Dungeon class/secrets).
- * - Strict Anti-Player-Chat Filter + Powder Ghast / Fallen Star / Golden Goblin / Garden Pest /
- *   Useful Rare-Drop (with Trash Blacklist) & Milestone Reactions.
- * - 2.5s Cross-Profile Warp Guard, Persistent Non-Repeating Suggestions, 5-Turn Chat Memory,
- *   Instant Zero-API Commands (/mq ask status, find, dupes, price, compare, clear),
- *   TLS 1.2 Android SSL Fix, and Free Model Failover.
+ * McQueen v1.0 Real-Person Co-op Companion & In-Game Self-Repair Engine for Fakepixel SkyBlock:
+ * - Dynamic custom name via getAiName() + Vibe + English/Hinglish + True Direct Chat (@Name / /mq chat / /c).
+ * - Dedicated Gemini systemInstruction + Native Function Calling (Gemini 3/4 thoughtSignature compliant)
+ *   for live in-game bug fixes & rules saved to mcqueen_live_rules.json with instant undo & bugdump.
+ * - Persistent 15-turn chat memory + personal rememberedNotes saved per profile (mcqueen_chat_history.json).
+ * - Universal Deep Menu Snapshotter + Full Live HUD (BossBar, ActionBar, Scoreboard, Ordered Tab) +
+ *   Held-Item NBT Inspector + Session Grind Tracker + Ambient Co-op Banter + Focus/Quiet Mode.
+ * - Strict Anti-Player-Chat Filter, 2.5s Cross-Profile Warp Guard, Java 8 TLS 1.2 SSL fallback,
+ *   and 6-model free-tier failover chain.
  */
 public class McQueenAssistant {
 
@@ -87,6 +89,60 @@ public class McQueenAssistant {
 		public String itemName = "";
 		public long finishAtMs = 0L;
 		public boolean notified = false;
+	}
+
+	public static class LiveChatRule {
+		public String keyword = "";
+		public String alertText = "";
+		public LiveChatRule() {}
+		public LiveChatRule(String keyword, String alertText) {
+			this.keyword = keyword;
+			this.alertText = alertText;
+		}
+	}
+
+	public static class LiveRulesData {
+		public List<String> extraTrashDrops = new ArrayList<String>();
+		public List<String> extraUsefulDrops = new ArrayList<String>();
+		public List<LiveChatRule> customChatTriggers = new ArrayList<LiveChatRule>();
+		public boolean muteAhDealToasts = false;
+
+		public void ensureInitialized() {
+			if (extraTrashDrops == null) extraTrashDrops = new ArrayList<String>();
+			if (extraUsefulDrops == null) extraUsefulDrops = new ArrayList<String>();
+			if (customChatTriggers == null) customChatTriggers = new ArrayList<LiveChatRule>();
+		}
+
+		public LiveRulesData deepCopy() {
+			LiveRulesData copy = new LiveRulesData();
+			copy.extraTrashDrops.addAll(this.extraTrashDrops);
+			copy.extraUsefulDrops.addAll(this.extraUsefulDrops);
+			for (LiveChatRule r : this.customChatTriggers) {
+				if (r != null) copy.customChatTriggers.add(new LiveChatRule(r.keyword, r.alertText));
+			}
+			copy.muteAhDealToasts = this.muteAhDealToasts;
+			return copy;
+		}
+	}
+
+	public static class ChatTurn {
+		public String userQuestion = "";
+		public String assistantReply = "";
+		public ChatTurn() {}
+		public ChatTurn(String q, String a) {
+			this.userQuestion = q;
+			this.assistantReply = a;
+		}
+	}
+
+	public static class ChatMemoryStore {
+		public Map<String, List<ChatTurn>> historyByProfile = new LinkedHashMap<String, List<ChatTurn>>();
+		public Map<String, List<String>> notesByProfile = new LinkedHashMap<String, List<String>>();
+
+		public void ensureInitialized() {
+			if (historyByProfile == null) historyByProfile = new LinkedHashMap<String, List<ChatTurn>>();
+			if (notesByProfile == null) notesByProfile = new LinkedHashMap<String, List<String>>();
+		}
 	}
 
 	public static class ProfileSnapshot {
@@ -111,7 +167,6 @@ public class McQueenAssistant {
 		public final List<String> notableItems = new ArrayList<String>();
 		public long lastUpdatedMs = 0L;
 
-		// Extended live HUD, Universal Deep Menu Snapshots, Gear NBT, Garden, Forge & Persistent State
 		public int skyblockLevel = 0;
 		public String glacitePowder = "0";
 		public String powerStone = "";
@@ -147,7 +202,6 @@ public class McQueenAssistant {
 		public Set<String> unlockedRecipes = new LinkedHashSet<String>();
 		public Map<String, String> nucleusCrystals = new LinkedHashMap<String, String>();
 		public Map<String, ForgeJob> forgeSlots = new LinkedHashMap<String, ForgeJob>();
-		// Universal Deep Menu Snapshots: menu title -> compact item + key lore/progress lines
 		public Map<String, List<String>> menuSnapshots = new LinkedHashMap<String, List<String>>();
 
 		public void ensureInitialized() {
@@ -183,27 +237,33 @@ public class McQueenAssistant {
 		}
 	}
 
-	private static class ChatTurn {
-		final String userQuestion;
-		final String assistantReply;
-		ChatTurn(String q, String a) { this.userQuestion = q; this.assistantReply = a; }
-	}
-
 	private static class GeminiCallResult {
 		final String text;
 		final String errorReason;
 		final int httpCode;
-		GeminiCallResult(String t, String e, int c) { this.text = t; this.errorReason = e; this.httpCode = c; }
+		final JsonObject modelContent;
+		final List<JsonObject> functionCallParts;
+
+		GeminiCallResult(String t, String e, int c, JsonObject mc, List<JsonObject> fcs) {
+			this.text = t;
+			this.errorReason = e;
+			this.httpCode = c;
+			this.modelContent = mc;
+			this.functionCallParts = (fcs != null) ? fcs : new ArrayList<JsonObject>();
+		}
 	}
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final long JOIN_GREET_COOLDOWN_MS = 45L * 60L * 1000L;
 	private static final long WARP_GUARD_MS = 2500L;
+	private static final int MAX_CHAT_TURNS = 15;
+	private static final int MAX_RECENT_SERVER_LINES = 40;
 	private static final String[] FAILOVER_MODELS = new String[]{
+		"gemini-3.8-flash",
 		"gemini-helium",
 		"gemini-4-hydrogen",
-		"gemini-3.5-flash-lite",
 		"gemini-3.6-flash",
+		"gemini-3.5-flash-lite",
 		"gemini-3.1-flash-lite"
 	};
 
@@ -235,6 +295,9 @@ public class McQueenAssistant {
 	private static final Pattern CHAT_RECIPE_UNLOCK = Pattern.compile("^you\\s+unlocked\\s+(?:the\\s+)?(.+?)\\s+recipe!", Pattern.CASE_INSENSITIVE);
 	private static final Pattern CHAT_SB_LVLUP = Pattern.compile("skyblock\\s+level\\s+up.*?(\\d+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern CHAT_SKILL_LVLUP = Pattern.compile("skill\\s+level\\s+up\\s+([a-z]+).*?(\\d+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern CHAT_AH_COLLECT = Pattern.compile("^you\\s+collected\\s+([0-9.,]+[kmb]?)\\s*coins?\\s+from\\s+selling\\s+(.+?)\\s+to\\s+", Pattern.CASE_INSENSITIVE);
+	private static final Pattern CHAT_SPENT = Pattern.compile("^(?:you\\s+)?(?:bought|purchased).*?for\\s+([0-9.,]+[kmb]?)\\s*coins?!?", Pattern.CASE_INSENSITIVE);
+	private static final Pattern CHAT_EARNED = Pattern.compile("^(?:you\\s+)?sold.*?for\\s+([0-9.,]+[kmb]?)\\s*coins?!?", Pattern.CASE_INSENSITIVE);
 	private static final Pattern POWDER_GHAST_LOC = Pattern.compile("powder\\s+ghast.*?(?:near|at|in)\\s+(?:the\\s+)?([a-z'\\s]{3,32}?)(?:!|\\.|\\(|$)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern FALLEN_STAR_LOC = Pattern.compile("fallen\\s+star.*?(?:near|at|in)\\s+(?:the\\s+)?([a-z'\\s]{3,32}?)(?:!|\\.|\\(|$)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern GARDEN_PEST_LOC = Pattern.compile("pest.*?appeared\\s+in\\s+(?:plot\\s*-?\\s*)?([a-z0-9#'\\s-]{1,28}?)(?:!|\\.|\\(|$)", Pattern.CASE_INSENSITIVE);
@@ -280,10 +343,17 @@ public class McQueenAssistant {
 		"enchanted lapis", "enchanted redstone", "enchanted emerald", "enchanted string"
 	};
 
+	private final File neuDir;
 	private final File profilesFile;
+	private final File liveRulesFile;
+	private final File chatHistoryFile;
 	private final McQueenEconomyTracker economyTracker;
 	private final Map<String, ProfileSnapshot> profiles = new HashMap<String, ProfileSnapshot>();
-	private final List<ChatTurn> chatHistory = new ArrayList<ChatTurn>();
+	private final ChatMemoryStore memoryStore = new ChatMemoryStore();
+	private final Deque<LiveRulesData> rulesUndoStack = new ArrayDeque<LiveRulesData>();
+	private final Deque<String> recentServerChat = new ArrayDeque<String>();
+	private LiveRulesData liveRules = new LiveRulesData();
+
 	private final ExecutorService aiExecutor = Executors.newSingleThreadExecutor(new ThreadFactory() {
 		@Override
 		public Thread newThread(Runnable r) {
@@ -294,14 +364,27 @@ public class McQueenAssistant {
 	});
 	private final AtomicBoolean askingBusy = new AtomicBoolean(false);
 
+	// Live Session Grind Tracker & Quiet Mode
+	private long sessionStartMs = System.currentTimeMillis();
+	private int sessionSlayerKills = 0;
+	private int sessionDungeonClears = 0;
+	private int sessionNucleusRuns = 0;
+	private double sessionCoinsEarned = 0.0;
+	private double sessionCoinsSpent = 0.0;
+	private int sessionStreakMinutesNotified = 0;
+	private long quietUntilMs = 0L;
+	private long lastAmbientBanterMs = 0L;
+
 	private String currentProfileName = "Default";
 	private String lastAlertedEvent = "";
+	private String lastApiDiagnostic = "";
 	private boolean godPotWarnedThisSession = false;
 	private long worldJoinedMs = 0L;
 	private long lastActionBarMs = 0L;
 	private long lastReactionTimeMs = 0L;
 	private boolean pendingJoinGreet = false;
 	private boolean dirty = false;
+	private boolean memoryDirty = false;
 	private int tickCounter = 0;
 	private String lastGuiFingerprint = "";
 
@@ -312,9 +395,17 @@ public class McQueenAssistant {
 	private static volatile SSLSocketFactory cachedTlsFallbackFactory = null;
 
 	public McQueenAssistant(File neuDir) {
+		this.neuDir = neuDir;
 		this.profilesFile = (neuDir != null) ? new File(neuDir, "mcqueen_assistant_profiles.json") : null;
+		this.liveRulesFile = (neuDir != null) ? new File(neuDir, "mcqueen_live_rules.json") : null;
+		this.chatHistoryFile = (neuDir != null) ? new File(neuDir, "mcqueen_chat_history.json") : null;
 		this.economyTracker = new McQueenEconomyTracker(neuDir);
 		loadProfiles();
+		loadLiveRules();
+		loadChatMemory();
+		if (economyTracker != null) {
+			economyTracker.setAhToastSuppressed(liveRules.muteAhDealToasts);
+		}
 	}
 
 	public McQueenEconomyTracker getEconomyTracker() { return economyTracker; }
@@ -324,7 +415,7 @@ public class McQueenAssistant {
 			? NotEnoughUpdates.INSTANCE.config.mcqueenAssistant : null;
 	}
 
-	// --- 100% Dynamic Name Control ---
+	// --- 100% Dynamic Name, Direct Chat & Focus/Quiet Mode ---
 
 	public String getAiName() {
 		McQueenAssistantConfig c = cfg();
@@ -360,12 +451,140 @@ public class McQueenAssistant {
 		return (c != null) ? c.vibeIndex : 0;
 	}
 
+	public boolean isQuietModeActive() {
+		return quietUntilMs > System.currentTimeMillis();
+	}
+
+	public void setQuietMinutes(int minutes) {
+		if (minutes <= 0) {
+			quietUntilMs = 0L;
+			sendAiChat(isHinglish()
+				? "Quiet Mode OFF! Main wapas chatty mode mein aa gayi hoon~"
+				: "Focus/Quiet Mode OFF! Back to normal co-op banter~");
+		} else {
+			int clamped = Math.min(240, minutes);
+			quietUntilMs = System.currentTimeMillis() + (clamped * 60L * 1000L);
+			sendAiChat(isHinglish()
+				? ("Quiet Mode ON (" + clamped + "m) — sirf Mega RNG, Powder Ghast aur low God Pot alerts bhejungi. Good luck~")
+				: ("Focus/Quiet Mode ON for " + clamped + "m — only Mega RNG, Powder Ghast & low God Pot alerts will ping you. Lock in~"));
+		}
+	}
+
+	public void toggleQuietMode() {
+		if (isQuietModeActive()) setQuietMinutes(0);
+		else setQuietMinutes(30);
+	}
+
+	public void setDirectChatMode(boolean enabled) {
+		McQueenAssistantConfig c = cfg();
+		if (c == null) return;
+		c.directChatMode = enabled;
+		NotEnoughUpdates.INSTANCE.saveConfig();
+		if (enabled) {
+			sendAiChat(isHinglish()
+				? "Direct Chat ON! Ab jo bhi normal chat mein likhoge woh sirf mere paas aayega (server pe nahi). Commands (/) normal chalenge~ Band karne ke liye /mq chat off."
+				: "Direct Chat ON! Normal messages now go privately to me instead of server chat (slash commands still work). Run /mq chat off anytime~");
+		} else {
+			sendAiChat(isHinglish()
+				? ("Direct Chat OFF! Normal server chat wapas on hai — mujhse baat karne ke liye /c <msg> ya @" + getAiName() + " <msg> use karo~")
+				: ("Direct Chat OFF! Back to normal server chat — use /c <msg> or @" + getAiName() + " <msg> whenever you wanna talk~"));
+		}
+	}
+
+	public void toggleDirectChatMode() {
+		McQueenAssistantConfig c = cfg();
+		setDirectChatMode(c == null || !c.directChatMode);
+	}
+
+	/**
+	 * Called from MixinEntityPlayerSP.sendChatMessage (HEAD, cancellable).
+	 * Intercepts @<HerName> <msg> anytime, OR all non-command chat when Direct Chat Mode is ON.
+	 */
+	public boolean interceptOutgoingChat(String rawMessage) {
+		McQueenAssistantConfig c = cfg();
+		if (c == null || !c.enabled || rawMessage == null) return false;
+		String trimmed = rawMessage.trim();
+		if (trimmed.isEmpty() || trimmed.startsWith("/")) return false;
+
+		String myName = getAiName().toLowerCase(Locale.US);
+		String low = trimmed.toLowerCase(Locale.US);
+		String atPrefix = "@" + myName;
+		if (low.equals(atPrefix) || low.startsWith(atPrefix + " ") || low.startsWith(atPrefix + ",") || low.startsWith(atPrefix + ":")) {
+			String body = trimmed.substring(atPrefix.length()).replaceFirst("^[,:\\s]+", "").trim();
+			if (body.isEmpty()) {
+				toggleDirectChatMode();
+			} else {
+				echoPlayerChat(body);
+				askQuestion(body, false);
+			}
+			return true;
+		}
+		if (c.directChatMode) {
+			echoPlayerChat(trimmed);
+			askQuestion(trimmed, false);
+			return true;
+		}
+		return false;
+	}
+
+	public void echoPlayerChat(String msg) {
+		Minecraft mc = Minecraft.getMinecraft();
+		if (mc != null && mc.thePlayer != null && msg != null && !msg.isEmpty()) {
+			mc.thePlayer.addChatMessage(new ChatComponentText(
+				EnumChatFormatting.DARK_GRAY + "[You -> " + EnumChatFormatting.LIGHT_PURPLE + getAiName()
+					+ EnumChatFormatting.DARK_GRAY + "] " + EnumChatFormatting.GRAY + msg
+			));
+		}
+	}
+
 	public String getCurrentProfileName() { return currentProfileName; }
 	public String getLastQuestion() { return lastQuestion; }
 	public String getLastReply() { return lastReply; }
 	public boolean isThinking() { return thinking; }
 
-	public synchronized void clearChatMemory() { chatHistory.clear(); }
+	public synchronized boolean isLiveTrashDrop(String dropLow) {
+		if (dropLow == null || dropLow.isEmpty()) return false;
+		for (String junk : liveRules.extraTrashDrops) {
+			if (junk != null && !junk.isEmpty() && matchesWord(dropLow, junk)) return true;
+		}
+		return false;
+	}
+
+	public synchronized boolean isLiveUsefulDrop(String dropLow) {
+		if (dropLow == null || dropLow.isEmpty()) return false;
+		for (String good : liveRules.extraUsefulDrops) {
+			if (good != null && !good.isEmpty() && dropLow.contains(good)) return true;
+		}
+		return false;
+	}
+
+	public synchronized void clearChatMemory() {
+		memoryStore.ensureInitialized();
+		List<ChatTurn> list = memoryStore.historyByProfile.get(currentProfileName);
+		if (list != null) list.clear();
+		memoryDirty = true;
+		saveChatMemory();
+	}
+
+	private synchronized List<ChatTurn> getCurrentHistoryList() {
+		memoryStore.ensureInitialized();
+		List<ChatTurn> list = memoryStore.historyByProfile.get(currentProfileName);
+		if (list == null) {
+			list = new ArrayList<ChatTurn>();
+			memoryStore.historyByProfile.put(currentProfileName, list);
+		}
+		return list;
+	}
+
+	private synchronized List<String> getCurrentNotesList() {
+		memoryStore.ensureInitialized();
+		List<String> list = memoryStore.notesByProfile.get(currentProfileName);
+		if (list == null) {
+			list = new ArrayList<String>();
+			memoryStore.notesByProfile.put(currentProfileName, list);
+		}
+		return list;
+	}
 
 	public ProfileSnapshot getCurrentSnapshot() {
 		ProfileSnapshot snap = profiles.get(currentProfileName);
@@ -411,8 +630,21 @@ public class McQueenAssistant {
 			: "Cleared the saved snapshot for " + currentProfileName + "! I'll learn fresh stats as you open your menus.");
 	}
 
+	public synchronized void resetLiveRules(boolean notify) {
+		pushRulesUndo();
+		liveRules = new LiveRulesData();
+		saveLiveRules();
+		if (economyTracker != null) economyTracker.setAhToastSuppressed(false);
+		if (notify) {
+			sendAiChat(isHinglish()
+				? "Live Self-Repair rules reset kar diye! Sab default drop filters aur chat alerts wapas normal ho gaye~"
+				: "Reset all live self-repair rules back to defaults~");
+		}
+	}
+
 	public void onWorldUnload() {
 		if (dirty) { saveProfiles(); dirty = false; }
+		if (memoryDirty) { saveChatMemory(); memoryDirty = false; }
 		if (economyTracker != null && economyTracker.isDirty()) economyTracker.save();
 		worldJoinedMs = 0L;
 		pendingJoinGreet = false;
@@ -430,33 +662,65 @@ public class McQueenAssistant {
 			pendingJoinGreet = true;
 		}
 
-		// Every 10 ticks (~0.5s): Universal Deep Fingerprinted Menu Scanner (~0 FPS)
 		if (tickCounter % 10 == 0) {
 			scanOpenedMenus(mc);
 		}
 
-		// Every 20 ticks (~1s): Live HUD (BossBar + Scoreboard + Ordered Tab) & Gear NBT
 		if (tickCounter % 20 == 0) {
 			scanLiveHud(mc);
 			if (canWriteSnapshot()) scanLiveInventoryAndArmor(mc);
 		}
 
-		// Every 100 ticks (~5s): Passive Forge finish check
 		if (tickCounter % 100 == 0 && canWriteSnapshot()) {
 			checkReadyForgeJobs();
+			checkSessionGrindCheckIn();
 		}
 
-		// Persistent non-repeating join suggestion (~4.5s after joining SkyBlock)
 		if (pendingJoinGreet && c.autoGreetOnJoin && (System.currentTimeMillis() - worldJoinedMs) >= 4500L) {
 			pendingJoinGreet = false;
 			if (NotEnoughUpdates.INSTANCE.hasSkyblockScoreboard()) trySendSmartJoinSuggestion();
 		}
 
-		// Periodic disk flush (~15s)
 		if (tickCounter % 300 == 0) {
 			if (dirty) { saveProfiles(); dirty = false; }
+			if (memoryDirty) { saveChatMemory(); memoryDirty = false; }
 			if (economyTracker != null && economyTracker.isDirty()) economyTracker.save();
 		}
+	}
+
+	private void checkSessionGrindCheckIn() {
+		McQueenAssistantConfig c = cfg();
+		if (c == null || !c.ambientBanterEnabled || isQuietModeActive()) return;
+		if (!NotEnoughUpdates.INSTANCE.hasSkyblockScoreboard()) return;
+		int mins = (int) ((System.currentTimeMillis() - sessionStartMs) / 60000L);
+		if (mins >= 30 && mins >= sessionStreakMinutesNotified + 30) {
+			sessionStreakMinutesNotified = (mins / 30) * 30;
+			boolean hi = isHinglish();
+			int vibe = getVibeIndex();
+			String msg;
+			if (hi) {
+				if (vibe == 1) msg = sessionStreakMinutesNotified + " minute se lagatar grind chal raha hai—paani pee lo thoda, warna keyboard/screen garam ho jayega~";
+				else if (vibe == 2) msg = sessionStreakMinutesNotified + "m session milestone (" + buildShortSessionStats() + "). Quick hydration check.";
+				else msg = "Hey! " + sessionStreakMinutesNotified + " min ka solid grind ho gaya (" + buildShortSessionStats() + ")~ Thoda paani pee lo!";
+			} else {
+				if (vibe == 1) msg = sessionStreakMinutesNotified + " minutes straight on the grind—hydrate before you turn into a SkyBlock NPC~";
+				else if (vibe == 2) msg = sessionStreakMinutesNotified + "m session check-in (" + buildShortSessionStats() + "). Solid pace.";
+				else msg = "Hey, " + sessionStreakMinutesNotified + "m into the grind (" + buildShortSessionStats() + ")! Don't forget to grab some water~";
+			}
+			sendAiChat(msg);
+		}
+	}
+
+	private String buildShortSessionStats() {
+		List<String> parts = new ArrayList<String>();
+		long mins = Math.max(1L, (System.currentTimeMillis() - sessionStartMs) / 60000L);
+		parts.add(mins + "m");
+		if (sessionSlayerKills > 0) parts.add(sessionSlayerKills + " slayers");
+		if (sessionDungeonClears > 0) parts.add(sessionDungeonClears + " dungeons");
+		if (sessionNucleusRuns > 0) parts.add(sessionNucleusRuns + " nucleus");
+		if (sessionCoinsEarned > 0) parts.add("+" + McQueenEconomyTracker.formatCoins(sessionCoinsEarned));
+		if (sessionCoinsSpent > 0) parts.add("-" + McQueenEconomyTracker.formatCoins(sessionCoinsSpent));
+		return joinList(parts, ", ");
 	}
 
 	private void trySendSmartJoinSuggestion() {
@@ -477,8 +741,8 @@ public class McQueenAssistant {
 			dirty = true;
 			saveProfiles();
 			sendAiChat(isHinglish()
-				? ("Hey! Main " + snap.profileName + " (" + (snap.ironman ? "Ironman" : "Main") + ") seekh rahi hoon~ Ek baar /skills, /hotm, /pets, /desk aur Wardrobe khol do taaki main tumhe smart personal advice de sakoon!")
-				: ("Hey! I'm still learning your " + snap.profileName + " (" + (snap.ironman ? "Ironman" : "Main") + ") profile~ Open /skills, /hotm, /pets, /desk & Wardrobe once so I can give tailored suggestions!"));
+				? ("Hey! Main " + snap.profileName + " (" + (snap.ironman ? "Ironman" : "Main") + ") seekh rahi hoon~ Ek baar /skills, /hotm, /pets, /desk aur Wardrobe khol do, aur jab mann kare /c <msg> ya @" + getAiName() + " se baat kar lo!")
+				: ("Hey! I'm still learning your " + snap.profileName + " (" + (snap.ironman ? "Ironman" : "Main") + ") profile~ Open /skills, /hotm, /pets, /desk & Wardrobe once, and talk anytime with /c <msg> or @" + getAiName() + "!"));
 			return;
 		}
 		sendSuggestionToChat(false);
@@ -535,7 +799,6 @@ public class McQueenAssistant {
 		int tabMp = 0, sbLvlSeen = 0, tabHotm = 0;
 		Map<String, String> crystalsSeen = new LinkedHashMap<String, String>();
 
-		// 1. Live BossBar Capture (Reads EVENT MITHRIL GOURMAND, 2x Powder, Boss HP, etc.!)
 		String bossBarSeen = "";
 		try {
 			if (BossStatus.bossName != null && BossStatus.statusBarTime > 0) {
@@ -549,15 +812,13 @@ public class McQueenAssistant {
 			}
 		} catch (Exception ignored) {}
 
-		// 2. Scoreboard Capture (Purse, Bits, Ironman, Slayer Quest, Jacob's Contest, Events)
 		Scoreboard sb = mc.theWorld.getScoreboard();
 		if (sb != null) {
 			ScoreObjective obj = sb.getObjectiveInDisplaySlot(1);
 			if (obj != null) {
 				List<Score> scores = new ArrayList<Score>(sb.getSortedScores(obj));
-				Collections.reverse(scores); // Top-to-bottom order so multi-line Slayer Quest & Jacob read cleanly
-				boolean inSlayer = false;
-				boolean inJacob = false;
+				Collections.reverse(scores);
+				boolean inSlayer = false, inJacob = false;
 				StringBuilder slayerBuf = new StringBuilder();
 				for (Score sc : scores) {
 					if (sc == null || sc.getPlayerName() == null || sc.getPlayerName().startsWith("#")) continue;
@@ -573,13 +834,10 @@ public class McQueenAssistant {
 					Matcher mm = MAYOR_PATTERN.matcher(clean);
 					if (mm.find()) mayorSeen = capitalize(mm.group(1));
 
-					if (clean.equals("slayer quest")) {
-						inSlayer = true;
-						continue;
-					} else if (inSlayer) {
-						if (stripped.isEmpty() || clean.contains("mc.fakepixel") || clean.contains("purse:") || clean.contains("bits:")) {
-							inSlayer = false;
-						} else {
+					if (clean.equals("slayer quest")) { inSlayer = true; continue; }
+					else if (inSlayer) {
+						if (stripped.isEmpty() || clean.contains("mc.fakepixel") || clean.contains("purse:") || clean.contains("bits:")) inSlayer = false;
+						else {
 							if (slayerBuf.length() > 0) slayerBuf.append(" | ");
 							slayerBuf.append(stripped);
 							if (slayerBuf.length() > 70) inSlayer = false;
@@ -602,7 +860,6 @@ public class McQueenAssistant {
 			}
 		}
 
-		// 3. Ordered Tab Scan (2-Line Pet, Profile, Bank, MP, SB Lv, HotM/Powders, God Pot, Cookie, 5 Crystals, Dungeons)
 		if (mc.getNetHandler() != null) {
 			Collection<NetworkPlayerInfo> rawInfos = mc.getNetHandler().getPlayerInfoMap();
 			if (rawInfos != null && !rawInfos.isEmpty()) {
@@ -684,11 +941,10 @@ public class McQueenAssistant {
 			}
 		}
 
-		// Handle Profile Switch with 2.5s Warp Guard so Main & Ironman data NEVER mix!
 		if (!detectedProfile.isEmpty() && !detectedProfile.equalsIgnoreCase(currentProfileName)) {
 			if (dirty) { saveProfiles(); dirty = false; }
+			if (memoryDirty) { saveChatMemory(); memoryDirty = false; }
 			currentProfileName = detectedProfile;
-			clearChatMemory();
 			worldJoinedMs = System.currentTimeMillis();
 			pendingJoinGreet = true;
 			lastGuiFingerprint = "";
@@ -715,12 +971,12 @@ public class McQueenAssistant {
 			if (gpMs > 0L && gpMs <= 15L * 60L * 1000L && !godPotWarnedThisSession) {
 				godPotWarnedThisSession = true;
 				sendAiChat(isHinglish()
-					? ("Heads up! Tumhara God Potion sirf " + godPotSeen + " bacha hai—Slayer/grind se pehle check kar lena!")
+					? ("Heads up! Tumhara God Potion sirf " + godPotSeen + " bacha hai—Slayer/grind se pehle refresh kar lena!")
 					: ("Heads up! Your God Potion only has " + godPotSeen + " left—refresh before a big Slayer or grind!"));
 			}
 		}
 		if (cookieSeen != null) snap.boosterCookieTimer = cookieSeen;
-		if (!crystalsSeen.isEmpty()) { snap.nucleusCrystals.putAll(crystalsSeen); }
+		if (!crystalsSeen.isEmpty()) snap.nucleusCrystals.putAll(crystalsSeen);
 		snap.activeBossBar = bossBarSeen;
 		snap.activeEvent = eventSeen;
 		snap.activeSlayerQuest = slayerQuestSeen;
@@ -794,7 +1050,19 @@ public class McQueenAssistant {
 		if (!compactInv.equals(snap.fullInventory)) { snap.fullInventory.clear(); snap.fullInventory.addAll(compactInv); }
 	}
 
-	// --- Universal Deep Menu Snapshotter (Reads EVERY SkyBlock Menu Automatically -> ~0 FPS!) ---
+	private String describeCurrentlyHeldItem() {
+		Minecraft mc = Minecraft.getMinecraft();
+		if (mc == null || mc.thePlayer == null) return "";
+		ItemStack held = mc.thePlayer.getHeldItem();
+		if (held == null) return "";
+		String real = McQueenEconomyTracker.getRealDisplayName(held);
+		if (real.isEmpty() || real.toLowerCase(Locale.US).contains("skyblock menu")) return "";
+		String upg = McQueenEconomyTracker.describeItemUpgrades(held);
+		String loreBrief = extractKeyLoreSummary(McQueenEconomyTracker.readRawLoreStripped(held), 4);
+		return loreBrief.isEmpty() ? upg : (upg + " | Stats: " + loreBrief);
+	}
+
+	// --- Universal Deep Menu Snapshotter ---
 
 	private void scanOpenedMenus(Minecraft mc) {
 		if (!(mc.currentScreen instanceof GuiChest)) {
@@ -814,31 +1082,18 @@ public class McQueenAssistant {
 			if (fp.equals(lastGuiFingerprint)) return;
 			lastGuiFingerprint = fp;
 
-			// Always let Economy Tracker scan BZ / AH / NPC / Recipes (prices are server-wide!)
 			if (economyTracker != null) economyTracker.scanContainer(title, inv, this);
-
-			// Guard profile writes during the 2.5s warp window
 			if (!canWriteSnapshot()) return;
 
 			ProfileSnapshot snap = getCurrentSnapshot();
-
-			// 1. UNIVERSAL DEEP CAPTURE: Save compact NBT item + key lore/progress lines for EVERY non-AH/BZ menu!
 			if (economyTracker == null || !economyTracker.isEconomyGuiTitle(title)) {
 				captureUniversalMenuSnapshot(rawTitle, title, inv, sz, snap);
 			}
-
-			// 2. Targeted Structured Extraction (for instant HUD, offline commands & priority math)
 			extractStructuredMenuFields(rawTitle, title, inv, sz, snap);
-		} catch (Exception ignored) {
-		}
+		} catch (Exception ignored) {}
 	}
 
-	/**
-	 * Captures ANY SkyBlock menu generically (HotM perk tree, Skills XP, Commissions, Garden Desk/Composter,
-	 * Core Stats, Dungeons, Slayers, Bestiary, Calendar, Museum, etc.) so we NEVER miss new menu details.
-	 */
 	private void captureUniversalMenuSnapshot(String rawTitle, String titleClean, IInventory inv, int sz, ProfileSnapshot snap) {
-		// Skip giant pure-storage menus that already have dedicated storage maps
 		if (titleClean.contains("ender chest") || titleClean.contains("backpack")
 			|| titleClean.contains("personal vault") || titleClean.contains("accessory bag")
 			|| titleClean.startsWith("wardrobe") || titleClean.contains("recipe book")) {
@@ -851,16 +1106,13 @@ public class McQueenAssistant {
 			String real = McQueenEconomyTracker.getRealDisplayName(st);
 			if (McQueenEconomyTracker.isMenuFiller(st, real)) continue;
 			if (real.equalsIgnoreCase("close") || real.equalsIgnoreCase("go back")) continue;
-
 			String keyStats = extractKeyLoreSummary(McQueenEconomyTracker.readRawLoreStripped(st), 3);
-			String entry = keyStats.isEmpty() ? real : (real + " (" + keyStats + ")");
-			entries.add(entry);
+			entries.add(keyStats.isEmpty() ? real : (real + " (" + keyStats + ")"));
 			if (entries.size() >= 32) break;
 		}
 		if (!entries.isEmpty()) {
 			String key = rawTitle.length() > 36 ? rawTitle.substring(0, 36).trim() : rawTitle;
 			snap.menuSnapshots.put(key, entries);
-			// Cap total stored generic menus to 28 (oldest evicted cleanly) so JSON stays compact
 			while (snap.menuSnapshots.size() > 28) {
 				String firstKey = snap.menuSnapshots.keySet().iterator().next();
 				snap.menuSnapshots.remove(firstKey);
@@ -884,8 +1136,7 @@ public class McQueenAssistant {
 				|| low.contains("bonus") || low.contains("fortune") || low.contains("speed")
 				|| low.contains("strength") || low.contains("damage") || low.contains("pristine");
 			if (useful) {
-				String clean = line.length() > 58 ? (line.substring(0, 55) + "...") : line;
-				picked.add(clean);
+				picked.add(line.length() > 58 ? (line.substring(0, 55) + "...") : line);
 				if (picked.size() >= maxLines) break;
 			}
 		}
@@ -893,7 +1144,6 @@ public class McQueenAssistant {
 	}
 
 	private void extractStructuredMenuFields(String rawTitle, String title, IInventory inv, int sz, ProfileSnapshot snap) {
-		// SkyBlock Menu (Selected Pet, SB Level)
 		if (title.equals("skyblock menu")) {
 			for (int i = 0; i < sz; i++) {
 				ItemStack st = inv.getStackInSlot(i);
@@ -913,8 +1163,6 @@ public class McQueenAssistant {
 			}
 			return;
 		}
-
-		// Pets Menu (Full Pet Collection with Held Item & Candy + Active Pet!)
 		if (title.equals("pets") || title.startsWith("pets (")) {
 			Set<String> seenPets = new LinkedHashSet<String>(snap.allPets);
 			for (int i = 10; i < Math.min(sz, 44); i++) {
@@ -936,8 +1184,6 @@ public class McQueenAssistant {
 			if (!seenPets.isEmpty()) { snap.allPets.clear(); snap.allPets.addAll(seenPets); dirty = true; }
 			return;
 		}
-
-		// Heart of the Mountain Menu (FIXED "unlocked" vs "locked" + 1.8.9 tile.thinStainedGlass!)
 		if (title.contains("heart of the mountain")) {
 			int maxTier = 0;
 			for (int i = 0; i < sz; i++) {
@@ -945,7 +1191,6 @@ public class McQueenAssistant {
 				if (st == null) continue;
 				String dispClean = McQueenCrystalTracker.stripClean(McQueenEconomyTracker.getRealDisplayName(st));
 				List<String> lore = McQueenEconomyTracker.readRawLoreClean(st);
-
 				if (dispClean.contains("heart of the mountain")) {
 					Matcher dm = HOTM_TIER_PATTERN.matcher(dispClean);
 					if (dm.find()) { int t = parseRomanOrInt(dm.group(1)); if (t >= 1 && t <= 15) maxTier = Math.max(maxTier, t); }
@@ -981,8 +1226,6 @@ public class McQueenAssistant {
 			if (maxTier > 0 && maxTier != snap.hotmTier) { snap.hotmTier = maxTier; dirty = true; }
 			return;
 		}
-
-		// The Forge (Passive Forge Timers!)
 		if (title.equals("the forge") || title.startsWith("forge")) {
 			long now = System.currentTimeMillis();
 			Map<String, ForgeJob> updated = new LinkedHashMap<String, ForgeJob>();
@@ -1020,8 +1263,6 @@ public class McQueenAssistant {
 			dirty = true;
 			return;
 		}
-
-		// Garden Desk & Sub-Menus
 		if (title.equals("desk") || title.contains("garden") || title.contains("skymart") || title.contains("visitor")) {
 			for (int i = 0; i < sz; i++) {
 				ItemStack st = inv.getStackInSlot(i);
@@ -1049,8 +1290,6 @@ public class McQueenAssistant {
 					+ (!snap.gardenCopper.isEmpty() ? ((snap.gardenLevel > 0 ? " | " : "") + "Copper " + snap.gardenCopper) : "");
 			}
 		}
-
-		// Experimentation Table & Commissions Daily Auto-Check
 		if (title.contains("experimentation table") || title.contains("superpairs") || title.contains("chronomatron") || title.contains("ultrasequencer")) {
 			for (int i = 0; i < sz; i++) {
 				ItemStack st = inv.getStackInSlot(i);
@@ -1075,8 +1314,6 @@ public class McQueenAssistant {
 				}
 			}
 		}
-
-		// Storage Menus (Wardrobe with full NBT upgrades, E-Chest, Backpacks, Vault, Equipment, Accessories, Sacks)
 		if (title.startsWith("wardrobe")) {
 			int baseSlot = (extractPageNumber(rawTitle) - 1) * 9;
 			for (int col = 0; col < 9 && (col + 36) < sz; col++) {
@@ -1097,23 +1334,9 @@ public class McQueenAssistant {
 			}
 			return;
 		}
-		if (title.contains("ender chest")) {
-			snap.enderChestPages.put("Page " + extractPageNumber(rawTitle), formatItemCounts(scanStorageSlots(inv, 9, Math.min(sz, 54)), 45));
-			dirty = true;
-			return;
-		}
-		if (title.contains("backpack")) {
-			Matcher sm = SLOT_NUM_PATTERN.matcher(rawTitle);
-			snap.backpacks.put(sm.find() ? ("Backpack #" + sm.group(1)) : rawTitle, formatItemCounts(scanStorageSlots(inv, 9, Math.min(sz, 54)), 45));
-			dirty = true;
-			return;
-		}
-		if (title.contains("personal vault")) {
-			snap.personalVault.clear();
-			snap.personalVault.addAll(formatItemCounts(scanStorageSlots(inv, 9, Math.min(sz, 45)), 45));
-			dirty = true;
-			return;
-		}
+		if (title.contains("ender chest")) { snap.enderChestPages.put("Page " + extractPageNumber(rawTitle), formatItemCounts(scanStorageSlots(inv, 9, Math.min(sz, 54)), 45)); dirty = true; return; }
+		if (title.contains("backpack")) { Matcher sm = SLOT_NUM_PATTERN.matcher(rawTitle); snap.backpacks.put(sm.find() ? ("Backpack #" + sm.group(1)) : rawTitle, formatItemCounts(scanStorageSlots(inv, 9, Math.min(sz, 54)), 45)); dirty = true; return; }
+		if (title.contains("personal vault")) { snap.personalVault.clear(); snap.personalVault.addAll(formatItemCounts(scanStorageSlots(inv, 9, Math.min(sz, 45)), 45)); dirty = true; return; }
 		if (title.contains("your equipment") || title.equals("equipment")) {
 			List<String> eq = new ArrayList<String>();
 			for (int slot : new int[]{10, 19, 28, 37}) {
@@ -1121,9 +1344,7 @@ public class McQueenAssistant {
 				ItemStack st = inv.getStackInSlot(slot);
 				if (st == null) continue;
 				String real = McQueenEconomyTracker.getRealDisplayName(st);
-				if (!McQueenEconomyTracker.isMenuFiller(st, real) && !real.toLowerCase(Locale.US).contains("empty equipment")) {
-					eq.add(McQueenEconomyTracker.describeItemUpgrades(st));
-				}
+				if (!McQueenEconomyTracker.isMenuFiller(st, real) && !real.toLowerCase(Locale.US).contains("empty equipment")) eq.add(McQueenEconomyTracker.describeItemUpgrades(st));
 			}
 			if (!eq.isEmpty()) { snap.equipment.clear(); snap.equipment.addAll(eq); dirty = true; }
 			return;
@@ -1168,8 +1389,6 @@ public class McQueenAssistant {
 			}
 			return;
 		}
-
-		// Core Progression Summaries (Skills, Bank, Slayers, Cata, Mayor, Collections, Bestiary, Recipes)
 		if (title.contains("your skills")) {
 			for (int i = 0; i < sz; i++) {
 				ItemStack st = inv.getStackInSlot(i);
@@ -1230,10 +1449,7 @@ public class McQueenAssistant {
 				Matcher cm = COLLECTION_PATTERN.matcher(McQueenCrystalTracker.stripClean(McQueenEconomyTracker.getRealDisplayName(st)));
 				if (cm.matches()) {
 					String colName = capitalizeWords(cm.group(1).trim());
-					if (!colName.equalsIgnoreCase("Go Back") && !colName.equalsIgnoreCase("Close")) {
-						snap.collections.put(colName, cm.group(2).toUpperCase(Locale.US));
-						dirty = true;
-					}
+					if (!colName.equalsIgnoreCase("Go Back") && !colName.equalsIgnoreCase("Close")) { snap.collections.put(colName, cm.group(2).toUpperCase(Locale.US)); dirty = true; }
 				}
 			}
 		} else if (title.contains("bestiary")) {
@@ -1305,16 +1521,20 @@ public class McQueenAssistant {
 		return out;
 	}
 
-	// --- Strict Anti-Player-Chat Filter ---
+	// --- Shared Anti-Player-Chat Filters (Also Used by CrystalTracker & GardenUtil!) ---
 
-	private static boolean isPlayerChatMessage(String rawStripped, String clean) {
+	/** Blocks player/party/guild/co-op chat, while allowing [NPC] lines (needed for King Yolkar). */
+	public static boolean isPlayerChatOnly(String rawStripped, String clean) {
 		if (clean == null || clean.isEmpty()) return true;
+		if (clean.startsWith("[mcqueen]") || clean.startsWith("[you ->")) return true;
+		McQueenAssistant ai = McQueenManager.getInstance().getAssistant();
+		if (ai != null && clean.startsWith("[" + ai.getAiName().toLowerCase(Locale.US) + "]")) return true;
+		if (clean.startsWith("[npc]")) return false;
 		if (PLAYER_LEVEL_PREFIX.matcher(rawStripped).find()) return true;
 		if (PLAYER_RANK_PREFIX.matcher(rawStripped).find()) return true;
 		if (clean.startsWith("party >") || clean.startsWith("guild >") || clean.startsWith("co-op >")
 			|| clean.startsWith("coop >") || clean.startsWith("officer >") || clean.startsWith("from ")
-			|| clean.startsWith("to ") || clean.startsWith("[all]") || clean.startsWith("[shout]")
-			|| clean.startsWith("[npc]")) {
+			|| clean.startsWith("to ") || clean.startsWith("[all]") || clean.startsWith("[shout]")) {
 			return true;
 		}
 		int colonIdx = rawStripped.indexOf(':');
@@ -1322,17 +1542,26 @@ public class McQueenAssistant {
 			String before = rawStripped.substring(0, colonIdx).toLowerCase(Locale.US).trim();
 			if (!before.startsWith("rare drop") && !before.startsWith("very rare drop")
 				&& !before.startsWith("crazy rare drop") && !before.startsWith("insane drop")
-				&& !before.startsWith("pray to rngesus") && !before.startsWith("pet drop")
-				&& !before.startsWith("rng meter") && !before.startsWith("[bazaar]")
-				&& !before.startsWith("bazaar") && !before.startsWith("mayor")
-				&& !before.startsWith("you ")) {
+				&& !before.startsWith("pray to rngesus") && !before.startsWith("rngesus incarnate")
+				&& !before.startsWith("pet drop") && !before.startsWith("rng meter")
+				&& !before.startsWith("[bazaar]") && !before.startsWith("bazaar")
+				&& !before.startsWith("mayor") && !before.startsWith("you ")
+				&& !before.startsWith("slayer") && !before.startsWith("boss")
+				&& !before.startsWith("event") && !before.startsWith("server")) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	// --- Chat & ActionBar Listener (ActionBar Unlocked + Powder Ghast/Fallen Star/Goblin/Pest + Rare Drops!) ---
+	/** Blocks both player chat AND [NPC] lines. */
+	public static boolean isPlayerChatMessage(String rawStripped, String clean) {
+		if (clean == null || clean.isEmpty()) return true;
+		if (clean.startsWith("[npc]")) return true;
+		return isPlayerChatOnly(rawStripped, clean);
+	}
+
+	// --- Chat & ActionBar Listener (Server Buffer + Live Rules + Alerts + Ambient Co-op Banter!) ---
 
 	@SubscribeEvent
 	public void onChatReceived(ClientChatReceivedEvent event) {
@@ -1340,15 +1569,12 @@ public class McQueenAssistant {
 		McQueenAssistantConfig c = cfg();
 		if (c == null || !c.enabled) return;
 
-		// Type 2 = ActionBar (Throttled 1x/sec -> live HP, Defense, Mana, Skill XP gain!)
 		if (event.type == 2) {
 			long now = System.currentTimeMillis();
 			if ((now - lastActionBarMs) >= 1000L && canWriteSnapshot()) {
 				lastActionBarMs = now;
 				String bar = McQueenEconomyTracker.stripVisualJunk(event.message.getUnformattedText());
-				if (!bar.isEmpty() && bar.length() <= 140) {
-					getCurrentSnapshot().liveActionBar = bar;
-				}
+				if (!bar.isEmpty() && bar.length() <= 140) getCurrentSnapshot().liveActionBar = bar;
 			}
 			return;
 		}
@@ -1357,11 +1583,28 @@ public class McQueenAssistant {
 		String clean = McQueenCrystalTracker.stripClean(event.message.getUnformattedText());
 		if (clean.isEmpty() || isPlayerChatMessage(rawStripped, clean)) return;
 
+		// Record into rolling 40-line official server chat buffer (for self-healing alerts & bug reports!)
+		synchronized (recentServerChat) {
+			recentServerChat.addLast(rawStripped);
+			while (recentServerChat.size() > MAX_RECENT_SERVER_LINES) recentServerChat.removeFirst();
+		}
+
 		if (economyTracker != null) economyTracker.onChatClean(clean);
 
 		ProfileSnapshot snap = getCurrentSnapshot();
 
-		// 1. Live Pet, Mayor & Recipe Unlocks
+		// 0. Check Custom Live Self-Repair Chat Alert Rules (saved in mcqueen_live_rules.json)
+		synchronized (this) {
+			for (LiveChatRule r : liveRules.customChatTriggers) {
+				if (r != null && r.keyword != null && !r.keyword.isEmpty() && clean.contains(r.keyword.toLowerCase(Locale.US))) {
+					String alert = (r.alertText != null && !r.alertText.isEmpty()) ? r.alertText : ("Alert: " + rawStripped);
+					sendAiChat(EnumChatFormatting.YELLOW + alert);
+					break;
+				}
+			}
+		}
+
+		// 1. Live Pet, Mayor, Recipe Unlocks & Session Coin/Combat Counters
 		Matcher sum = CHAT_SUMMON_PET.matcher(rawStripped);
 		if (sum.find()) { snap.activePet = sum.group(1).trim(); dirty = true; }
 		else {
@@ -1380,7 +1623,25 @@ public class McQueenAssistant {
 			if (!rName.isEmpty()) { snap.unlockedRecipes.add(rName); dirty = true; }
 		}
 
-		// 2. Time-Sensitive Location Alerts: Powder Ghast, Fallen Star, Golden/Diamond Goblin, Garden Pest!
+		// Session coin & big AH sale tracking
+		Matcher ahCol = CHAT_AH_COLLECT.matcher(clean);
+		if (ahCol.find()) {
+			double amt = McQueenEconomyTracker.parseCoins(ahCol.group(1));
+			String itemSold = ahCol.group(2).trim();
+			if (amt > 0) {
+				sessionCoinsEarned += amt;
+				if (amt >= 2_000_000.0) triggerAmbientBanter("big_sale", McQueenEconomyTracker.formatCoins(amt) + " (" + capitalizeWords(itemSold) + ")");
+			}
+		} else {
+			Matcher sp = CHAT_SPENT.matcher(clean);
+			if (sp.find()) sessionCoinsSpent += McQueenEconomyTracker.parseCoins(sp.group(1));
+			else {
+				Matcher er = CHAT_EARNED.matcher(clean);
+				if (er.find()) sessionCoinsEarned += McQueenEconomyTracker.parseCoins(er.group(1));
+			}
+		}
+
+		// 2. Time-Sensitive Location Alerts: Powder Ghast, Fallen Star, Golden/Diamond Goblin, Garden Pest
 		if (clean.contains("powder ghast") && (clean.contains("near") || clean.contains("spawn") || clean.contains("spotted") || clean.contains("in the"))) {
 			Matcher pg = POWDER_GHAST_LOC.matcher(rawStripped);
 			String place = pg.find() ? capitalizeWords(pg.group(1).trim()) : "Dwarven Mines";
@@ -1388,19 +1649,23 @@ public class McQueenAssistant {
 			return;
 		}
 		if (clean.contains("fallen star") && (clean.contains("fell") || clean.contains("landed") || clean.contains("near") || clean.contains("in the"))) {
-			Matcher fs = FALLEN_STAR_LOC.matcher(rawStripped);
-			String place = fs.find() ? capitalizeWords(fs.group(1).trim()) : "Dwarven Mines";
-			triggerLocationAlert("fallen_star", place);
+			if (!isQuietModeActive()) {
+				Matcher fs = FALLEN_STAR_LOC.matcher(rawStripped);
+				String place = fs.find() ? capitalizeWords(fs.group(1).trim()) : "Dwarven Mines";
+				triggerLocationAlert("fallen_star", place);
+			}
 			return;
 		}
 		if ((clean.contains("golden goblin") || clean.contains("diamond goblin")) && clean.contains("spawn")) {
-			triggerLocationAlert("goblin", clean.contains("diamond") ? "Diamond Goblin" : "Golden Goblin");
+			if (!isQuietModeActive()) triggerLocationAlert("goblin", clean.contains("diamond") ? "Diamond Goblin" : "Golden Goblin");
 			return;
 		}
 		if (clean.contains("pest") && clean.contains("appeared in")) {
-			Matcher pm = GARDEN_PEST_LOC.matcher(rawStripped);
-			String plot = pm.find() ? pm.group(1).trim() : "your Garden";
-			triggerLocationAlert("pest", plot);
+			if (!isQuietModeActive()) {
+				Matcher pm = GARDEN_PEST_LOC.matcher(rawStripped);
+				String plot = pm.find() ? pm.group(1).trim() : "your Garden";
+				triggerLocationAlert("pest", plot);
+			}
 			return;
 		}
 
@@ -1427,7 +1692,7 @@ public class McQueenAssistant {
 			}
 		}
 
-		// 5. Real Server-Only Rare Drop Reactions (Useful Whitelist + Trash Blacklist)
+		// 5. Real Server-Only Rare Drop Reactions (Synced with Live Self-Repair Whitelist & Blacklist!)
 		Matcher dropM = DROP_BANNER_START.matcher(rawStripped);
 		if (dropM.find()) {
 			String payloadRaw = dropM.group(1).replaceAll("\\(.*?\\)", "").trim();
@@ -1435,18 +1700,51 @@ public class McQueenAssistant {
 			boolean isUltra = clean.startsWith("crazy rare drop") || clean.startsWith("insane drop")
 				|| clean.startsWith("pray to rngesus") || clean.startsWith("rngesus incarnate");
 
+			if (isLiveTrashDrop(payloadClean)) return;
+
 			String mega = matchKeyword(payloadClean, MEGA_RNG_KEYWORDS);
 			if (mega != null) { triggerReaction("mega_rng", capitalizeWords(mega), true); return; }
-			if (isTrashDrop(payloadClean)) return;
+
+			if (isLiveUsefulDrop(payloadClean)) {
+				if (!isQuietModeActive()) triggerReaction("useful_rng", payloadRaw, false);
+				return;
+			}
+			if (isDefaultTrashDrop(payloadClean)) return;
 
 			String useful = matchKeyword(payloadClean, USEFUL_DROP_KEYWORDS);
-			if (useful != null) { triggerReaction("useful_rng", capitalizeWords(useful), false); return; }
-			if (clean.startsWith("pet drop") && !payloadRaw.isEmpty()) { triggerReaction("useful_rng", payloadRaw + " Pet", false); return; }
+			if (useful != null) {
+				if (!isQuietModeActive()) triggerReaction("useful_rng", capitalizeWords(useful), false);
+				return;
+			}
+			if (clean.startsWith("pet drop") && !payloadRaw.isEmpty()) {
+				if (!isQuietModeActive()) triggerReaction("useful_rng", payloadRaw + " Pet", false);
+				return;
+			}
 			if (isUltra && !payloadRaw.isEmpty()) { triggerReaction("mega_rng", payloadRaw, true); return; }
 			return;
 		}
 
-		// 6. Milestones (SB Level, Skills, Cata, Slayer, Bestiary, Collection, Nucleus)
+		// 6. Session Combat & Ambient Co-op Banter (Deaths, Slayer Fail/Kill, S+ Dungeon)
+		if (clean.contains("nice! slayer boss slain")) {
+			sessionSlayerKills++;
+			if (sessionSlayerKills % 10 == 0) triggerAmbientBanter("slayer_streak", sessionSlayerKills + " Slayers");
+			return;
+		}
+		if (clean.contains("slayer quest failed") || (clean.contains("your slayer quest") && clean.contains("failed"))) {
+			triggerAmbientBanter("slayer_fail", "");
+			return;
+		}
+		if (clean.contains("you died") || clean.startsWith("you fell into the void") || clean.startsWith("you were killed by")) {
+			triggerAmbientBanter("death", "");
+			return;
+		}
+		if ((clean.contains("team score:") && clean.contains("(s+)")) || (clean.contains("dungeon") && clean.contains("extra stats") && clean.contains("s+"))) {
+			sessionDungeonClears++;
+			triggerAmbientBanter("dungeon_splus", "");
+			return;
+		}
+
+		// 7. Milestones
 		Matcher sbUp = CHAT_SB_LVLUP.matcher(clean);
 		if (sbUp.find()) {
 			try {
@@ -1474,8 +1772,38 @@ public class McQueenAssistant {
 		} else if (clean.contains("collection maxed")) {
 			triggerReaction("milestone", "Maxed Collection", false);
 		} else if (clean.contains("crystal nucleus") && (clean.contains("loot bundle") || clean.contains("completed"))) {
+			sessionNucleusRuns++;
 			triggerReaction("nucleus", "Crystal Nucleus Run", false);
 		}
+	}
+
+	private void triggerAmbientBanter(String type, String detail) {
+		McQueenAssistantConfig c = cfg();
+		if (c == null || !c.ambientBanterEnabled || isQuietModeActive()) return;
+		long now = System.currentTimeMillis();
+		if ((now - lastAmbientBanterMs) < 45000L) return;
+		lastAmbientBanterMs = now;
+
+		boolean hi = isHinglish();
+		int vibe = getVibeIndex();
+		String msg = "";
+		if ("death".equals(type)) {
+			if (hi) msg = (vibe == 1) ? "Rippp~ Phir se floor kiss kar liya? Koi na, utho aur badla lo!" : ((vibe == 2) ? "Downed. Check your healing wand, Syphon, or EHP before re-engaging." : "Aww rip! Koi baat nahi, hota hai—wapas jaake unhe dikha do~");
+			else msg = (vibe == 1) ? "Oof, kissing the floor again? Shake it off and go get revenge~" : ((vibe == 2) ? "You went down—check healing cooldowns or EHP before jumping back in." : "Aww rip! Don't stress it, hop back in and crush it next try~");
+		} else if ("slayer_fail".equals(type)) {
+			if (hi) msg = (vibe == 1) ? "Boss ne roast kar diya kya? Healing wand ready rakhna next try mein!" : ((vibe == 2) ? "Slayer failed. Verify Power Orb, wand uptime, and armor swap before respawning." : "Arre boss close tha! Next attempt mein pakka down hoga—you got this~");
+			else msg = (vibe == 1) ? "Oof, that boss humbled you a bit~ Pop your wand earlier next run!" : ((vibe == 2) ? "Slayer boss failed. Check orb uptime, healing, and damage reduction." : "Aww tough Slayer fail! Reset your cooldowns—you'll melt it next try~");
+		} else if ("dungeon_splus".equals(type)) {
+			if (hi) msg = (vibe == 1) ? "Clean S+! Ab Bedrock chest mein RNG pray karo~" : ((vibe == 2) ? "S+ clear logged. Check Bedrock chest profit before opening." : "Yay, S+ clear!! Fingers crossed for a crazy chest drop~");
+			else msg = (vibe == 1) ? "Clean S+ run! Now pray the Bedrock chest doesn't troll you~" : ((vibe == 2) ? "S+ secured. Check chest profit before spending coins." : "Woohoo, S+ clear!! Wishing you insane chest luck~");
+		} else if ("big_sale".equals(type)) {
+			if (hi) msg = (vibe == 1) ? ("Oho rich person! " + detail + " ka sale~ Ab purse mein sambhal ke rakhna!") : ((vibe == 2) ? ("Nice sale: " + detail + ". Good capital toward your next upgrade.") : ("Nice!! " + detail + " sell ho gaya—coins stack ho rahe hain~"));
+			else msg = (vibe == 1) ? ("Look at those coins rolling in: " + detail + "~ Don't blow it all on random flips!") : ((vibe == 2) ? ("Solid AH sale: " + detail + ". Bank it or put it toward your goal.") : ("Yay! Just collected " + detail + "—your purse is looking nice~"));
+		} else if ("slayer_streak".equals(type)) {
+			if (hi) msg = (vibe == 1) ? (detail + " is session mein down! RNG meter jaldi bharne wala hai~") : ((vibe == 2) ? (detail + " cleared this session. Strong rhythm.") : (detail + " already this session! Insane consistency~"));
+			else msg = (vibe == 1) ? (detail + " deleted this session! RNG has to pay out eventually~") : ((vibe == 2) ? (detail + " completed this session. Clean pace.") : (detail + " down this session! Keep crushing it~"));
+		}
+		if (!msg.isEmpty()) sendAiChat(msg);
 	}
 
 	private void triggerLocationAlert(String type, String placeOrMob) {
@@ -1483,47 +1811,34 @@ public class McQueenAssistant {
 		int vibe = getVibeIndex();
 		String hl = EnumChatFormatting.AQUA + placeOrMob + EnumChatFormatting.WHITE;
 		String msg;
-
 		if ("powder_ghast".equals(type)) {
-			if (hi) {
-				if (vibe == 1) msg = "Oye! Powder Ghast " + hl + " pe spawn hua hai—jaldi bhaago wahan warna free Mithril Powder chhoot jayega~";
-				else if (vibe == 2) msg = "Powder Ghast spawned at " + hl + ". Move there immediately with a bow for fast Mithril Powder.";
-				else msg = "Yay! Powder Ghast " + hl + " pe aaya hai~ Jaldi jao, free Mithril Powder grab kar lo!";
-			} else {
-				if (vibe == 1) msg = "Hey slowpoke! Powder Ghast just spawned at " + hl + "—sprint there right now for free Mithril Powder~";
-				else if (vibe == 2) msg = "Powder Ghast active at " + hl + ". Head over immediately for fast Mithril Powder.";
-				else msg = "Quick! A Powder Ghast spawned at " + hl + "~ Hurry over and grab that free Mithril Powder!";
-			}
+			if (hi) msg = (vibe == 1) ? ("Oye! Powder Ghast " + hl + " pe spawn hua hai—jaldi bhaago wahan warna free Mithril Powder chhoot jayega~")
+				: ((vibe == 2) ? ("Powder Ghast spawned at " + hl + ". Move there immediately with a bow for fast Mithril Powder.")
+				: ("Yay! Powder Ghast " + hl + " pe aaya hai~ Jaldi jao, free Mithril Powder grab kar lo!"));
+			else msg = (vibe == 1) ? ("Hey slowpoke! Powder Ghast just spawned at " + hl + "—sprint there right now for free Mithril Powder~")
+				: ((vibe == 2) ? ("Powder Ghast active at " + hl + ". Head over immediately for fast Mithril Powder.")
+				: ("Quick! A Powder Ghast spawned at " + hl + "~ Hurry over and grab that free Mithril Powder!"));
 		} else if ("fallen_star".equals(type)) {
-			if (hi) {
-				if (vibe == 1) msg = "Fallen Star " + hl + " pe gira hai—jao Starfall loot lo before koi aur le jaye~";
-				else if (vibe == 2) msg = "Fallen Star landed at " + hl + ". Good for Starfall and Fallen Star commissions.";
-				else msg = "Fallen Star " + hl + " pe land hua hai~ Starfall grab kar lo!";
-			} else {
-				if (vibe == 1) msg = "Fallen Star dropped at " + hl + "~ Race over there before everyone steals the Starfall!";
-				else if (vibe == 2) msg = "Fallen Star active at " + hl + ". Ideal for Starfall or commission progress.";
-				else msg = "A Fallen Star landed at " + hl + "~ Go snag the Starfall!";
-			}
+			if (hi) msg = (vibe == 1) ? ("Fallen Star " + hl + " pe gira hai—jao Starfall loot lo before koi aur le jaye~")
+				: ((vibe == 2) ? ("Fallen Star landed at " + hl + ". Good for Starfall and commissions.")
+				: ("Fallen Star " + hl + " pe land hua hai~ Starfall grab kar lo!"));
+			else msg = (vibe == 1) ? ("Fallen Star dropped at " + hl + "~ Race over before everyone steals the Starfall!")
+				: ((vibe == 2) ? ("Fallen Star active at " + hl + ". Ideal for Starfall or commission progress.")
+				: ("A Fallen Star landed at " + hl + "~ Go snag the Starfall!"));
 		} else if ("goblin".equals(type)) {
-			if (hi) {
-				if (vibe == 1) msg = hl + " spawn hua hai!! Jaldi maaro warna bhaag jayega~";
-				else if (vibe == 2) msg = hl + " spawned nearby—eliminate it immediately for bonus Mithril Powder.";
-				else msg = "Ooh! " + hl + " spawn hua hai—jaldi kill karke free Powder le lo~";
-			} else {
-				if (vibe == 1) msg = "Don't miss it—a " + hl + " just popped out! Smack it before it runs away~";
-				else if (vibe == 2) msg = hl + " spawned. Kill it quickly for free Mithril Powder.";
-				else msg = "Nice! A " + hl + " spawned right near you—grab that bonus Powder~";
-			}
+			if (hi) msg = (vibe == 1) ? (hl + " spawn hua hai!! Jaldi maaro warna bhaag jayega~")
+				: ((vibe == 2) ? (hl + " spawned nearby—eliminate it immediately for bonus Mithril Powder.")
+				: ("Ooh! " + hl + " spawn hua hai—jaldi kill karke free Powder le lo~"));
+			else msg = (vibe == 1) ? ("Don't miss it—a " + hl + " just popped out! Smack it before it runs away~")
+				: ((vibe == 2) ? (hl + " spawned. Kill it quickly for free Mithril Powder.")
+				: ("Nice! A " + hl + " spawned right near you—grab that bonus Powder~"));
 		} else {
-			if (hi) {
-				if (vibe == 1) msg = "Pest " + hl + " mein ghus gaya hai! Jaldi vacuum karo warna Farming Fortune gir jayegi~";
-				else if (vibe == 2) msg = "Garden Pest spawned in " + hl + ". Clear it soon to protect Farming Fortune.";
-				else msg = "Heads up! Plot " + hl + " mein Pest aaya hai—vacuum karke free drops lo~";
-			} else {
-				if (vibe == 1) msg = "A Pest invaded " + hl + "! Go vacuum it before it wrecks your Farming Fortune~";
-				else if (vibe == 2) msg = "Garden Pest detected in " + hl + ". Clear it to avoid Fortune loss.";
-				else msg = "Heads up! A Pest spawned in " + hl + "~ Clear it for bonus Farming drops!";
-			}
+			if (hi) msg = (vibe == 1) ? ("Pest " + hl + " mein ghus gaya hai! Jaldi vacuum karo warna Farming Fortune gir jayegi~")
+				: ((vibe == 2) ? ("Garden Pest spawned in " + hl + ". Clear it soon to protect Farming Fortune.")
+				: ("Heads up! Plot " + hl + " mein Pest aaya hai—vacuum karke free drops lo~"));
+			else msg = (vibe == 1) ? ("A Pest invaded " + hl + "! Go vacuum it before it wrecks your Farming Fortune~")
+				: ((vibe == 2) ? ("Garden Pest detected in " + hl + ". Clear it to avoid Fortune loss.")
+				: ("Heads up! A Pest spawned in " + hl + "~ Clear it for bonus Farming drops!"));
 		}
 		sendAiChat(msg);
 	}
@@ -1533,15 +1848,18 @@ public class McQueenAssistant {
 		return null;
 	}
 
-	private static boolean isTrashDrop(String payloadClean) {
-		for (String junk : TRASH_DROP_BLACKLIST) {
-			if (payloadClean.equals(junk) || payloadClean.startsWith(junk + " ") || payloadClean.endsWith(" " + junk) || payloadClean.contains(" " + junk + " ")) return true;
-		}
+	private static boolean matchesWord(String text, String needle) {
+		return text.equals(needle) || text.startsWith(needle + " ") || text.endsWith(" " + needle) || text.contains(" " + needle + " ");
+	}
+
+	private static boolean isDefaultTrashDrop(String payloadClean) {
+		for (String junk : TRASH_DROP_BLACKLIST) { if (matchesWord(payloadClean, junk)) return true; }
 		return false;
 	}
 
 	private void triggerReaction(String type, String detail, boolean bypassCooldown) {
 		long now = System.currentTimeMillis();
+		if (!bypassCooldown && isQuietModeActive()) return;
 		if (!bypassCooldown && (now - lastReactionTimeMs) < 12000L) return;
 		lastReactionTimeMs = now;
 
@@ -1597,10 +1915,8 @@ public class McQueenAssistant {
 
 		List<String> readyForge = new ArrayList<String>();
 		for (ForgeJob j : snap.forgeSlots.values()) { if (j != null && j.finishAtMs > 0L && now >= j.finishAtMs) readyForge.add(j.itemName); }
-		if (!readyForge.isEmpty()) {
-			tasks.add(hi ? ("Forge Ready (" + joinList(readyForge, ", ") + ") — claim karke naya Forge craft start karo!")
-				: ("Forge Ready (" + joinList(readyForge, ", ") + ") — claim it and queue your next craft!"));
-		}
+		if (!readyForge.isEmpty()) tasks.add(hi ? ("Forge Ready (" + joinList(readyForge, ", ") + ") — claim karke naya craft start karo!") : ("Forge Ready (" + joinList(readyForge, ", ") + ") — claim it and queue your next craft!"));
+
 		if (!snap.activeEvent.isEmpty()) {
 			String evLow = snap.activeEvent.toLowerCase(Locale.US);
 			if (evLow.contains("2x powder")) tasks.add(hi ? "Abhi 2x Powder live hai! Jaldi CH chests ya Mithril grind karo!" : "2x Powder is live! Grind CH chests or Mithril now for double powder!");
@@ -1612,8 +1928,7 @@ public class McQueenAssistant {
 			McQueenExtrasUtil.CraftGoal g = ex.getActiveGoal();
 			int done = 0;
 			for (McQueenExtrasUtil.GoalItem gi : g.items) { if (gi.currentQty >= gi.targetQty) done++; }
-			tasks.add(hi ? ("Pinned Goal (" + g.title + "): " + done + "/" + g.items.size() + " mats ready — isko finish karo!")
-				: ("Pinned Goal (" + g.title + "): " + done + "/" + g.items.size() + " mats ready — keep pushing this!"));
+			tasks.add(hi ? ("Pinned Goal (" + g.title + "): " + done + "/" + g.items.size() + " mats ready — isko finish karo!") : ("Pinned Goal (" + g.title + "): " + done + "/" + g.items.size() + " mats ready — keep pushing this!"));
 		}
 
 		String mayor = (snap.mayorName != null) ? snap.mayorName.toLowerCase(Locale.US) : "";
@@ -1623,39 +1938,25 @@ public class McQueenAssistant {
 		else if (mayor.contains("finnegan")) tasks.add(hi ? "Mayor Finnegan active hai! Garden Visitors, Pests aur Farming contests best hain." : "Mayor Finnegan is active! Great time for Garden Visitors, Pests & Contests.");
 		else if (mayor.contains("derpy")) tasks.add(hi ? "Mayor Derpy active hai (+50% Skill XP)! Apne lowest skills push karo!" : "Mayor Derpy is active (+50% Skill XP)! Grind your lowest skills now.");
 
-		boolean commsDone = snap.dailiesDone.contains("Daily Commissions");
-		boolean expDone = snap.dailiesDone.contains("Experimentation Table");
-
-		if (snap.hotmTier > 0 && snap.hotmTier < 7 && !commsDone) {
-			tasks.add(hi ? ("HotM " + snap.hotmTier + " pe ho — 4x Daily Commissions finish karke HotM 7 jaldi unlock karo.")
-				: ("You're HotM " + snap.hotmTier + " — finish your 4x Daily Commissions to rush HotM 7."));
+		if (snap.hotmTier > 0 && snap.hotmTier < 7 && !snap.dailiesDone.contains("Daily Commissions")) {
+			tasks.add(hi ? ("HotM " + snap.hotmTier + " pe ho — 4x Daily Commissions finish karke HotM 7 jaldi unlock karo.") : ("You're HotM " + snap.hotmTier + " — finish your 4x Daily Commissions to rush HotM 7."));
 		}
-		if (!expDone) {
-			tasks.add(hi ? "Aaj ka Experimentation Table baki hai — free Enchanting XP + T7 book chance mat chhodo."
-				: "Experimentation Table is still pending today — grab your free Enchanting XP & T7 chance.");
+		if (!snap.dailiesDone.contains("Experimentation Table")) {
+			tasks.add(hi ? "Aaj ka Experimentation Table baki hai — free Enchanting XP + T7 book chance mat chhodo." : "Experimentation Table is still pending today — grab your free Enchanting XP & T7 chance.");
 		}
 		if (snap.magicalPower > 0 && snap.magicalPower < (snap.ironman ? 450 : 550)) {
 			tasks.add(snap.ironman
-				? (hi ? ("MP " + snap.magicalPower + " hai — Ironman pe easy collection talismans craft karke damage badhao.")
-					: ("Your MP is " + snap.magicalPower + " — craft easy missing collection accessories for free damage."))
-				: (hi ? ("MP " + snap.magicalPower + " hai — /mq ask dupes check karke 550+ MP push karo.")
-					: ("Your MP is " + snap.magicalPower + " — run /mq ask dupes and push past 550+ MP.")));
+				? (hi ? ("MP " + snap.magicalPower + " hai — Ironman pe easy collection talismans craft karke damage badhao.") : ("Your MP is " + snap.magicalPower + " — craft easy missing collection accessories for free damage."))
+				: (hi ? ("MP " + snap.magicalPower + " hai — /mq ask dupes check karke 550+ MP push karo.") : ("Your MP is " + snap.magicalPower + " — run /mq ask dupes and push past 550+ MP.")));
 		}
 		if (!snap.skills.isEmpty()) {
 			String lowSkill = findLowestMainSkill(snap.skills);
-			if (!lowSkill.isEmpty()) {
-				tasks.add(hi ? ("Lowest core skill " + lowSkill + " hai — thoda grind karke Skill Avg & SB XP badhao!")
-					: ("Your lowest core skill is " + lowSkill + " — leveling it boosts Skill Avg & SB XP fast!"));
-			}
+			if (!lowSkill.isEmpty()) tasks.add(hi ? ("Lowest core skill " + lowSkill + " hai — thoda grind karke Skill Avg & SB XP badhao!") : ("Your lowest core skill is " + lowSkill + " — leveling it boosts Skill Avg & SB XP fast!"));
 		}
 		if (snap.gardenLevel > 0) {
-			tasks.add(hi ? ("Garden Lv " + snap.gardenLevel + " — Visitors & Crop Milestones push karke Farming Fortune badhao.")
-				: ("Garden Lv " + snap.gardenLevel + " — serve Visitors & push Crop Milestones for Fortune."));
+			tasks.add(hi ? ("Garden Lv " + snap.gardenLevel + " — Visitors & Crop Milestones push karke Farming Fortune badhao.") : ("Garden Lv " + snap.gardenLevel + " — serve Visitors & push Crop Milestones for Fortune."));
 		}
-		if (tasks.isEmpty()) {
-			tasks.add(hi ? "Menus (/skills, /hotm, /desk, Wardrobe) kholo ya /mq ask <question> pucho!"
-				: "Open /skills, /hotm, /desk & Wardrobe or run /mq ask <question>!");
-		}
+		if (tasks.isEmpty()) tasks.add(hi ? "Menus (/skills, /hotm, /desk, Wardrobe) kholo ya /c <msg> se baat karo!" : "Open /skills, /hotm, /desk & Wardrobe or talk anytime with /c <msg>!");
 		return tasks;
 	}
 
@@ -1708,15 +2009,332 @@ public class McQueenAssistant {
 		return manual ? ("Hey! Here's what looks best for " + prof + " (" + modeTag + ") right now~") : ("Welcome back to " + prof + " (" + modeTag + ")~");
 	}
 
-	// --- Instant Local Utility Commands (Zero API Calls, 0 FPS!) ---
+	// --- Live Self-Repair Action Engine (Safe Whitelist + Undo + Bug Report Dump!) ---
+
+	private synchronized void pushRulesUndo() {
+		rulesUndoStack.addLast(liveRules.deepCopy());
+		while (rulesUndoStack.size() > 10) rulesUndoStack.removeFirst();
+	}
+
+	public synchronized String undoLastLiveFix() {
+		if (rulesUndoStack.isEmpty()) {
+			return isHinglish() ? "Undo karne ke liye koi recent live fix nahi hai!" : "No recent live fix to undo!";
+		}
+		liveRules = rulesUndoStack.removeLast();
+		liveRules.ensureInitialized();
+		saveLiveRules();
+		if (economyTracker != null) economyTracker.setAhToastSuppressed(liveRules.muteAhDealToasts);
+		return isHinglish() ? "Done! Pichla live fix undo kar diya~" : "Reverted your last live self-repair fix~";
+	}
+
+	public String dumpBugReport(String reason, boolean announceInChat) {
+		if (neuDir == null) return "Bug report folder unavailable.";
+		File out = new File(neuDir, "mcqueen_bug_report.txt");
+		Minecraft mc = Minecraft.getMinecraft();
+		ProfileSnapshot s = getCurrentSnapshot();
+		StringBuilder sb = new StringBuilder();
+		sb.append("=== McQueen's mod [Fakepixel] v1.0 Bug Report ===\n");
+		sb.append("Time (UTC): ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())).append("\n");
+		sb.append("Reason: ").append((reason == null || reason.trim().isEmpty()) ? "(manual dump)" : reason.trim()).append("\n");
+		sb.append("Profile: ").append(s.profileName).append(" | Ironman=").append(s.ironman)
+			.append(" | Pet=").append(s.activePet).append(" | HotM=").append(s.hotmTier)
+			.append(" | MP=").append(s.magicalPower).append(" | Zone=").append(s.currentZone).append("\n");
+		sb.append("Live Rules: trash=").append(liveRules.extraTrashDrops.size())
+			.append(" useful=").append(liveRules.extraUsefulDrops.size())
+			.append(" chatTriggers=").append(liveRules.customChatTriggers.size())
+			.append(" muteAhToasts=").append(liveRules.muteAhDealToasts).append("\n");
+		sb.append("Last API Error: ").append(lastApiDiagnostic.isEmpty() ? "None" : lastApiDiagnostic).append("\n");
+		sb.append("Held Item: ").append(describeCurrentlyHeldItem()).append("\n");
+
+		if (mc != null && mc.currentScreen instanceof GuiChest) {
+			try {
+				ContainerChest cc = (ContainerChest) ((GuiChest) mc.currentScreen).inventorySlots;
+				IInventory inv = cc.getLowerChestInventory();
+				if (inv != null && inv.getDisplayName() != null) {
+					sb.append("\n--- Open Menu: ").append(McQueenEconomyTracker.stripVisualJunk(inv.getDisplayName().getUnformattedText())).append(" ---\n");
+					for (int i = 0; i < Math.min(inv.getSizeInventory(), 54); i++) {
+						ItemStack st = inv.getStackInSlot(i);
+						if (st == null) continue;
+						String rn = McQueenEconomyTracker.getRealDisplayName(st);
+						String id = McQueenEconomyTracker.getSkyblockId(st);
+						String unloc = (st.getItem() != null) ? st.getUnlocalizedName() : "";
+						sb.append("Slot ").append(i).append(": ").append(rn)
+							.append(" [unloc=").append(unloc).append(", meta=").append(st.getItemDamage())
+							.append(", id=").append(id).append("]\n");
+					}
+				}
+			} catch (Exception ignored) {}
+		}
+
+		sb.append("\n--- Recent Official Server Chat (Last ").append(recentServerChat.size()).append(") ---\n");
+		synchronized (recentServerChat) {
+			for (String line : recentServerChat) sb.append(line).append("\n");
+		}
+
+		BufferedWriter bw = null;
+		try {
+			bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(out), StandardCharsets.UTF_8));
+			bw.write(sb.toString());
+			String msg = isHinglish()
+				? ("Bug report save kar diya: " + out.getName() + " (NEU config folder mein)! Paste karke exact code fix le sakte ho~")
+				: ("Saved bug report to " + out.getName() + " inside your NEU config folder!");
+			if (announceInChat) sendAiChat(msg);
+			return msg;
+		} catch (Exception ex) {
+			String err = "Failed to save bug report: " + shortException(ex);
+			if (announceInChat) sendAiChat(err);
+			return err;
+		} finally {
+			if (bw != null) try { bw.close(); } catch (IOException ignored) {}
+		}
+	}
+
+	/** Executes a whitelisted Gemini native Function Call safely on the client. */
+	private String executeWhitelistedTool(String fnName, JsonObject args) {
+		if (fnName == null) return "Unknown tool";
+		if (args == null) args = new JsonObject();
+		try {
+			if ("manage_drop_filter".equals(fnName)) {
+				String action = strArg(args, "action").toLowerCase(Locale.US);
+				String item = strArg(args, "item_name").toLowerCase(Locale.US).trim();
+				if (item.isEmpty()) return "Missing item_name";
+				synchronized (this) {
+					pushRulesUndo();
+					if ("ignore".equals(action)) {
+						liveRules.extraUsefulDrops.remove(item);
+						if (!liveRules.extraTrashDrops.contains(item)) liveRules.extraTrashDrops.add(item);
+						saveLiveRules();
+						return "Added '" + item + "' to live Trash Drop ignore list (companion & RNG journal).";
+					} else if ("watch".equals(action)) {
+						liveRules.extraTrashDrops.remove(item);
+						if (!liveRules.extraUsefulDrops.contains(item)) liveRules.extraUsefulDrops.add(item);
+						saveLiveRules();
+						return "Added '" + item + "' to live Useful Rare-Drop watch list.";
+					} else if ("remove".equals(action)) {
+						liveRules.extraTrashDrops.remove(item);
+						liveRules.extraUsefulDrops.remove(item);
+						saveLiveRules();
+						return "Removed custom drop filter for '" + item + "'.";
+					}
+				}
+				return "Unknown drop filter action: " + action;
+			}
+
+			if ("add_chat_alert_rule".equals(fnName)) {
+				String kw = strArg(args, "keyword").toLowerCase(Locale.US).trim();
+				String alert = strArg(args, "alert_text").trim();
+				if (kw.length() < 3) return "Keyword must be at least 3 characters.";
+				synchronized (this) {
+					pushRulesUndo();
+					liveRules.customChatTriggers.add(new LiveChatRule(kw, alert.isEmpty() ? ("Detected: " + kw) : alert));
+					saveLiveRules();
+				}
+				return "Saved live server chat alert trigger for '" + kw + "'.";
+			}
+
+			if ("fix_profile_state".equals(fnName)) {
+				String action = strArg(args, "action").toLowerCase(Locale.US);
+				String val = strArg(args, "value").trim();
+				ProfileSnapshot s = getCurrentSnapshot();
+				if ("mark_daily_exp".equals(action)) {
+					s.dailiesDone.add("Experimentation Table"); dirty = true; saveProfiles();
+					return "Marked Experimentation Table completed for today.";
+				} else if ("mark_daily_comms".equals(action)) {
+					s.dailiesDone.add("Daily Commissions"); dirty = true; saveProfiles();
+					return "Marked Daily Commissions completed for today.";
+				} else if ("clear_forge".equals(action)) {
+					s.forgeSlots.clear(); dirty = true; saveProfiles();
+					return "Cleared all stuck Forge slot timers.";
+				} else if ("reset_gui_cache".equals(action)) {
+					lastGuiFingerprint = "";
+					return "Reset open GUI scanner fingerprint so the next menu scan refreshes immediately.";
+				} else if ("set_hotm".equals(action)) {
+					int t = parseRomanOrInt(val);
+					if (t >= 1 && t <= 15) { s.hotmTier = t; dirty = true; saveProfiles(); return "Updated HotM Tier to " + t + "."; }
+					return "Invalid HotM tier value.";
+				} else if ("set_pet".equals(action) && !val.isEmpty()) {
+					s.activePet = val; dirty = true; saveProfiles();
+					return "Updated active pet to " + val + ".";
+				}
+				return "Unknown profile fix action: " + action;
+			}
+
+			if ("fix_economy".equals(fnName)) {
+				String action = strArg(args, "action").toLowerCase(Locale.US);
+				String item = strArg(args, "item_name").trim();
+				String details = strArg(args, "details").trim();
+				if ("reset_price".equals(action)) {
+					int n = (economyTracker != null) ? economyTracker.resetPriceByQuery(item) : 0;
+					return (n > 0) ? ("Cleared " + n + " cached Fakepixel price entries matching '" + item + "'.") : ("No cached prices matched '" + item + "'.");
+				} else if ("add_recipe".equals(action)) {
+					boolean ok = (economyTracker != null) && economyTracker.addCustomRecipe(item, details);
+					return ok ? ("Saved custom recipe for " + item + " (" + details + ").") : "Could not parse recipe (use Item1:Qty, Item2:Qty).";
+				} else if ("toggle_ah_toasts".equals(action)) {
+					boolean mute = "off".equalsIgnoreCase(details) || "mute".equalsIgnoreCase(details) || "false".equalsIgnoreCase(details);
+					synchronized (this) {
+						pushRulesUndo();
+						liveRules.muteAhDealToasts = mute;
+						saveLiveRules();
+					}
+					if (economyTracker != null) economyTracker.setAhToastSuppressed(mute);
+					return mute ? "Muted automatic AH deal toasts." : "Enabled automatic AH deal toasts.";
+				}
+				return "Unknown economy action: " + action;
+			}
+
+			if ("update_companion_settings".equals(fnName)) {
+				String setting = strArg(args, "setting").toLowerCase(Locale.US);
+				String val = strArg(args, "value").trim();
+				McQueenAssistantConfig c = cfg();
+				if (c == null) return "Config not ready.";
+				if ("vibe".equals(setting)) {
+					String vl = val.toLowerCase(Locale.US);
+					if (vl.contains("teas") || vl.contains("play") || vl.equals("1")) c.vibeIndex = 1;
+					else if (vl.contains("calm") || vl.contains("focus") || vl.contains("strat") || vl.equals("2")) c.vibeIndex = 2;
+					else c.vibeIndex = 0;
+					NotEnoughUpdates.INSTANCE.saveConfig();
+					return "Updated vibe to index " + c.vibeIndex + ".";
+				} else if ("language".equals(setting)) {
+					c.languageIndex = val.toLowerCase(Locale.US).contains("hing") || val.toLowerCase(Locale.US).contains("hind") ? 1 : 0;
+					NotEnoughUpdates.INSTANCE.saveConfig();
+					return "Switched language to " + (c.languageIndex == 1 ? "Hinglish" : "English") + ".";
+				} else if ("direct_chat".equals(setting)) {
+					c.directChatMode = val.equalsIgnoreCase("on") || val.equalsIgnoreCase("true");
+					NotEnoughUpdates.INSTANCE.saveConfig();
+					return "Direct Chat Mode set to " + (c.directChatMode ? "ON" : "OFF") + ".";
+				} else if ("ambient_banter".equals(setting)) {
+					c.ambientBanterEnabled = !(val.equalsIgnoreCase("off") || val.equalsIgnoreCase("false"));
+					NotEnoughUpdates.INSTANCE.saveConfig();
+					return "Ambient Co-op Banter set to " + (c.ambientBanterEnabled ? "ON" : "OFF") + ".";
+				} else if ("quiet_minutes".equals(setting)) {
+					int m = 30;
+					try { m = Integer.parseInt(val.replaceAll("[^0-9]", "")); } catch (NumberFormatException ignored) {}
+					quietUntilMs = (m <= 0) ? 0L : (System.currentTimeMillis() + Math.min(240, m) * 60L * 1000L);
+					return (m <= 0) ? "Quiet mode disabled." : ("Quiet mode enabled for " + Math.min(240, m) + " minutes.");
+				} else if ("name".equals(setting) && !val.isEmpty()) {
+					String cleanName = val.replaceAll("(?i)\u00a7.", "").trim();
+					if (cleanName.length() > 20) cleanName = cleanName.substring(0, 20);
+					c.assistantName = cleanName;
+					NotEnoughUpdates.INSTANCE.saveConfig();
+					return "Renamed companion to " + cleanName + ".";
+				}
+				return "Unknown setting: " + setting;
+			}
+
+			if ("manage_memory_note".equals(fnName)) {
+				String action = strArg(args, "action").toLowerCase(Locale.US);
+				String note = strArg(args, "note").trim();
+				if (note.isEmpty()) return "Note cannot be empty.";
+				synchronized (this) {
+					List<String> notes = getCurrentNotesList();
+					if ("remove".equals(action)) {
+						String nl = note.toLowerCase(Locale.US);
+						int removed = 0;
+						for (int i = notes.size() - 1; i >= 0; i--) {
+							if (notes.get(i).toLowerCase(Locale.US).contains(nl)) { notes.remove(i); removed++; }
+						}
+						memoryDirty = true;
+						saveChatMemory();
+						return "Removed " + removed + " matching memory notes.";
+					} else {
+						if (note.length() > 90) note = note.substring(0, 87) + "...";
+						if (!notes.contains(note)) notes.add(note);
+						while (notes.size() > 15) notes.remove(0);
+						memoryDirty = true;
+						saveChatMemory();
+						return "Saved personal note: " + note;
+					}
+				}
+			}
+
+			if ("set_craft_goal".equals(fnName)) {
+				String spec = strArg(args, "goal_spec").trim();
+				McQueenExtrasUtil ex = McQueenManager.getInstance().getExtras();
+				if (ex == null) return "Goal tracker unavailable.";
+				if (spec.equalsIgnoreCase("clear") || spec.equalsIgnoreCase("none") || spec.isEmpty()) {
+					ex.clearGoal();
+					return "Cleared pinned craft goal.";
+				} else if (spec.contains("|")) {
+					ex.setCustomGoal(spec);
+					return "Pinned custom goal: " + spec;
+				} else {
+					ex.setGoalPreset(spec);
+					return "Pinned preset goal: " + spec;
+				}
+			}
+
+			if ("dump_bug_report".equals(fnName)) {
+				return dumpBugReport(strArg(args, "reason"), false);
+			}
+
+			if ("undo_last_fix".equals(fnName)) {
+				return undoLastLiveFix();
+			}
+		} catch (Exception ex) {
+			return "Tool error: " + shortException(ex);
+		}
+		return "Unsupported tool: " + fnName;
+	}
+
+	private static String strArg(JsonObject obj, String key) {
+		if (obj == null || !obj.has(key) || obj.get(key).isJsonNull()) return "";
+		try { return obj.get(key).getAsString(); } catch (Exception ignored) { return ""; }
+	}
+
+	// --- Instant Zero-API Local Commands (Work Offline & In /c or /mq ask!) ---
 
 	private String tryHandleInstantLocalCommand(String q) {
 		String low = q.toLowerCase(Locale.US).trim();
 		boolean hi = isHinglish();
+
 		if (low.equals("status") || low.equals("stats") || low.equals("debug") || low.equals("memory")) return buildStatusSummary();
 		if (low.equals("clear") || low.equals("clear memory") || low.equals("reset chat")) {
 			clearChatMemory();
-			return hi ? "Chat memory clear kar di! Ab fresh conversation shuru karte hain~" : "Cleared our recent chat memory! Ready for a fresh topic~";
+			return hi ? "Chat memory clear kar di! Ab fresh baat shuru karte hain~" : "Cleared our saved chat history! Ready for a fresh topic~";
+		}
+		if (low.equals("notes")) {
+			List<String> notes = getCurrentNotesList();
+			if (notes.isEmpty()) return hi ? "Abhi koi personal note saved nahi hai! Example: /c remember I am saving 40M for Shadow Fury" : "No personal notes saved yet! Example: /c remember I am saving 40M for Shadow Fury";
+			return "Saved Notes (" + notes.size() + "):\n- " + joinList(notes, "\n- ");
+		}
+		if (low.startsWith("remember ")) {
+			JsonObject a = new JsonObject(); a.addProperty("action", "add"); a.addProperty("note", q.substring(9).trim());
+			return executeWhitelistedTool("manage_memory_note", a);
+		}
+		if (low.startsWith("ignore drop ")) {
+			JsonObject a = new JsonObject(); a.addProperty("action", "ignore"); a.addProperty("item_name", q.substring(12).trim());
+			return executeWhitelistedTool("manage_drop_filter", a);
+		}
+		if (low.startsWith("watch drop ")) {
+			JsonObject a = new JsonObject(); a.addProperty("action", "watch"); a.addProperty("item_name", q.substring(11).trim());
+			return executeWhitelistedTool("manage_drop_filter", a);
+		}
+		if (low.equals("fix daily exp") || low.equals("fix exp")) {
+			JsonObject a = new JsonObject(); a.addProperty("action", "mark_daily_exp");
+			return executeWhitelistedTool("fix_profile_state", a);
+		}
+		if (low.equals("fix daily comms") || low.equals("fix comms")) {
+			JsonObject a = new JsonObject(); a.addProperty("action", "mark_daily_comms");
+			return executeWhitelistedTool("fix_profile_state", a);
+		}
+		if (low.equals("fix forge") || low.equals("clear forge")) {
+			JsonObject a = new JsonObject(); a.addProperty("action", "clear_forge");
+			return executeWhitelistedTool("fix_profile_state", a);
+		}
+		if (low.equals("undo fix") || low.equals("undo")) return undoLastLiveFix();
+		if (low.equals("reset rules")) { resetLiveRules(false); return hi ? "Live self-repair rules reset kar diye~" : "All live self-repair rules reset to defaults~"; }
+		if (low.equals("bugdump") || low.startsWith("bugdump ")) return dumpBugReport(low.length() > 7 ? q.substring(7).trim() : "", false);
+		if (low.equals("chat on")) { setDirectChatMode(true); return ""; }
+		if (low.equals("chat off")) { setDirectChatMode(false); return ""; }
+		if (low.equals("quiet") || low.startsWith("quiet ")) {
+			String arg = low.length() > 5 ? low.substring(5).trim() : "";
+			if (arg.equals("off") || arg.equals("0")) setQuietMinutes(0);
+			else {
+				int m = 30;
+				try { if (!arg.isEmpty()) m = Integer.parseInt(arg.replaceAll("[^0-9]", "")); } catch (NumberFormatException ignored) {}
+				setQuietMinutes(m > 0 ? m : 30);
+			}
+			return "";
 		}
 		if (low.startsWith("find ")) return searchPlayerStorage(q.substring(5).trim(), hi);
 		if (low.equals("dupes") || low.equals("duplicates") || low.equals("duplicate talismans") || low.equals("check dupes")) return findDuplicateAccessories(hi);
@@ -1728,20 +2346,21 @@ public class McQueenAssistant {
 
 	private String buildStatusSummary() {
 		ProfileSnapshot s = getCurrentSnapshot();
+		McQueenAssistantConfig c = cfg();
 		StringBuilder sb = new StringBuilder();
 		sb.append("Scanned Profile: ").append(s.profileName).append(" (").append(s.ironman ? "Ironman" : "Main").append(")");
 		if (s.skyblockLevel > 0) sb.append(" | SB Lv ").append(s.skyblockLevel);
 		sb.append("\n- Pet: ").append(s.activePet).append(" | HotM: ").append(s.hotmTier)
 			.append(" (M:").append(s.mithrilPowder).append(" G:").append(s.gemstonePowder).append(") | MP: ").append(s.magicalPower);
-		sb.append("\n- Cata: ").append(s.catacombsLevel).append(" | Skills: ").append(s.skills.size())
-			.append(" | Bestiary MS: ").append(s.bestiaryMilestone).append(" | Mayor: ").append(s.mayorName);
-		sb.append("\n- Deep Menus Cached (").append(s.menuSnapshots.size()).append("): ").append(trimListString(new ArrayList<String>(s.menuSnapshots.keySet()), 150));
+		sb.append("\n- Deep Menus (").append(s.menuSnapshots.size()).append("): ").append(trimListString(new ArrayList<String>(s.menuSnapshots.keySet()), 130));
 		sb.append("\n- Storage: Wardrobe ").append(s.wardrobeSets.size()).append(", E-Chest ").append(s.enderChestPages.size())
 			.append(" pgs, Backpacks ").append(s.backpacks.size()).append(", Pets ").append(s.allPets.size())
-			.append(", Recipes ").append(s.unlockedRecipes.size()).append(", Forge ").append(s.forgeSlots.size());
-		sb.append("\n- HUD: Event=").append(s.activeEvent.isEmpty() ? "None" : s.activeEvent)
-			.append(" | GodPot=").append(s.godPotionTimer.isEmpty() ? "?" : s.godPotionTimer)
-			.append(" | Dailies=").append(s.dailiesDone.isEmpty() ? "None" : s.dailiesDone.toString())
+			.append(", Forge ").append(s.forgeSlots.size());
+		sb.append("\n- Session: ").append(buildShortSessionStats())
+			.append(" | DirectChat=").append(c != null && c.directChatMode ? "ON" : "OFF")
+			.append(" | Quiet=").append(isQuietModeActive() ? "ON" : "OFF")
+			.append(" | LiveRules=").append(liveRules.extraTrashDrops.size() + liveRules.extraUsefulDrops.size() + liveRules.customChatTriggers.size())
+			.append(" | Notes=").append(getCurrentNotesList().size())
 			.append(" | Prices=").append(economyTracker != null ? economyTracker.getCachedPriceCount() : 0);
 		return sb.toString();
 	}
@@ -1751,26 +2370,17 @@ public class McQueenAssistant {
 		String qLow = query.trim().toLowerCase(Locale.US);
 		ProfileSnapshot s = getCurrentSnapshot();
 		List<String> hits = new ArrayList<String>();
-
 		collectMatches(s.equippedArmorDetailed, "Equipped Armor", qLow, hits);
 		collectMatches(s.equipment, "Equipment", qLow, hits);
 		collectMatches(s.fullInventory, "Inventory", qLow, hits);
 		collectMatches(s.personalVault, "Personal Vault", qLow, hits);
 		collectMatches(s.allPets, "Pets", qLow, hits);
-		for (Map.Entry<String, String> e : s.wardrobeSets.entrySet()) {
-			if (e.getValue().toLowerCase(Locale.US).contains(qLow)) hits.add("Wardrobe " + e.getKey() + ": " + e.getValue());
-		}
+		for (Map.Entry<String, String> e : s.wardrobeSets.entrySet()) { if (e.getValue().toLowerCase(Locale.US).contains(qLow)) hits.add("Wardrobe " + e.getKey() + ": " + e.getValue()); }
 		for (Map.Entry<String, List<String>> e : s.enderChestPages.entrySet()) collectMatches(e.getValue(), "Ender Chest " + e.getKey(), qLow, hits);
 		for (Map.Entry<String, List<String>> e : s.backpacks.entrySet()) collectMatches(e.getValue(), e.getKey(), qLow, hits);
 		for (Map.Entry<String, List<String>> e : s.accessoryPages.entrySet()) collectMatches(e.getValue(), "Accessory Bag " + e.getKey(), qLow, hits);
-		for (Map.Entry<String, String> e : s.sacks.entrySet()) {
-			if (e.getKey().toLowerCase(Locale.US).contains(qLow)) hits.add("Sack: " + e.getKey() + " (" + e.getValue() + ")");
-		}
-
-		if (hits.isEmpty()) {
-			return hi ? ("'" + query + "' scanned storage mein nahi mila! Unscanned E-Chest/Backpack ek baar open kar lo.")
-				: ("Couldn't find '" + query + "' in scanned storage! Open any unscanned E-Chest/Backpack page once.");
-		}
+		for (Map.Entry<String, String> e : s.sacks.entrySet()) { if (e.getKey().toLowerCase(Locale.US).contains(qLow)) hits.add("Sack: " + e.getKey() + " (" + e.getValue() + ")"); }
+		if (hits.isEmpty()) return hi ? ("'" + query + "' scanned storage mein nahi mila! Unscanned E-Chest/Backpack ek baar open kar lo.") : ("Couldn't find '" + query + "' in scanned storage! Open any unscanned E-Chest/Backpack page once.");
 		StringBuilder sb = new StringBuilder("Found '" + query + "' (" + hits.size() + "):");
 		for (int i = 0; i < Math.min(8, hits.size()); i++) sb.append("\n- ").append(hits.get(i));
 		return sb.toString();
@@ -1802,7 +2412,7 @@ public class McQueenAssistant {
 		return sb.toString();
 	}
 
-	// --- Hybrid /mq ask <question> (TLS 1.2 + Failover Gemini API + 5-Turn Memory + Smart Menu Routing!) ---
+	// --- Hybrid Live Gemini Engine (systemInstruction + Native Function Calling + thoughtSignature + Persistent 15-Turn Memory!) ---
 
 	private static SSLSocketFactory getTls12FallbackFactory() {
 		if (cachedTlsFallbackFactory != null) return cachedTlsFallbackFactory;
@@ -1829,10 +2439,10 @@ public class McQueenAssistant {
 	}
 
 	private static String sanitizeModelId(String raw) {
-		if (raw == null || raw.trim().isEmpty()) return "gemini-helium";
+		if (raw == null || raw.trim().isEmpty()) return "gemini-3.8-flash";
 		String s = raw.trim().replace("\r", "").replace("\n", "").replace(" ", "");
 		if (s.startsWith("models/")) s = s.substring("models/".length());
-		if (s.isEmpty() || s.equalsIgnoreCase("gemini-2.5-flash")) return "gemini-3.5-flash-lite";
+		if (s.isEmpty() || s.equalsIgnoreCase("gemini-2.5-flash")) return "gemini-3.8-flash";
 		return s;
 	}
 
@@ -1852,61 +2462,121 @@ public class McQueenAssistant {
 		lastQuestion = q;
 
 		String instant = tryHandleInstantLocalCommand(q);
-		if (instant != null) { lastReply = instant; deliverAnswer(instant, openGuiOnFinish); return; }
+		if (instant != null) {
+			if (!instant.isEmpty()) {
+				lastReply = instant;
+				deliverAnswer(instant, openGuiOnFinish);
+			}
+			return;
+		}
 
 		McQueenAssistantConfig c = cfg();
 		final String apiKey = sanitizeApiKey(c != null ? c.geminiApiKey : "");
 		final String primaryModel = sanitizeModelId(c != null ? c.geminiModel : "");
 
-		if (apiKey.isEmpty()) { String offline = generateOfflineAnswer(q); lastReply = offline; deliverAnswer(offline, openGuiOnFinish); return; }
+		if (apiKey.isEmpty()) {
+			String offline = generateOfflineAnswer(q);
+			lastReply = offline;
+			deliverAnswer(offline, openGuiOnFinish);
+			return;
+		}
 		if (!askingBusy.compareAndSet(false, true)) {
-			sendAiChat(isHinglish() ? "Ek second ruko, pichla reply soch rahi hoon~" : "Hold on a sec, still thinking on your last question~");
+			sendAiChat(isHinglish() ? "Ek sec ruko, pichla reply type kar rahi hoon~" : "Hold on a sec, still typing my last reply~");
 			return;
 		}
 
 		thinking = true;
-		sendAiChat(EnumChatFormatting.GRAY + (isHinglish() ? "Soch rahi hoon..." : "Thinking..."));
-
-		final String prompt = buildGeminiPrompt(q);
+		final String systemPrompt = buildSystemInstruction();
+		final String userMessage = buildUserTurnPayload(q);
 		final List<ChatTurn> historyCopy;
-		synchronized (this) { historyCopy = new ArrayList<ChatTurn>(chatHistory); }
+		synchronized (this) { historyCopy = new ArrayList<ChatTurn>(getCurrentHistoryList()); }
 		final List<String> modelChain = buildModelChain(primaryModel);
+		final JsonArray toolsDecl = buildToolDeclarations();
 
 		aiExecutor.submit(new Runnable() {
 			@Override
 			public void run() {
 				GeminiCallResult finalRes = null;
 				String lastTriedModel = primaryModel;
+				List<String> appliedFixLogs = new ArrayList<String>();
 				try {
 					for (String m : modelChain) {
 						lastTriedModel = m;
-						GeminiCallResult res = callGeminiApiWithSslFallback(apiKey, m, prompt, historyCopy);
+						JsonArray contents = buildInitialContents(historyCopy, userMessage);
+						GeminiCallResult res = callGeminiApiWithSslFallback(apiKey, m, systemPrompt, contents, toolsDecl);
 						finalRes = res;
+
+						// Handle up to 2 native Gemini tool-calling rounds (preserving exact model parts + thoughtSignature!)
+						int toolRounds = 0;
+						while (res != null && !res.functionCallParts.isEmpty() && res.modelContent != null && toolRounds < 2) {
+							toolRounds++;
+							contents.add(res.modelContent); // Preserves exact thoughtSignature & functionCall id!
+							JsonArray fnRespParts = new JsonArray();
+							for (JsonObject fcPart : res.functionCallParts) {
+								JsonObject fc = fcPart.getAsJsonObject("functionCall");
+								String fnName = fc.has("name") ? fc.get("name").getAsString() : "";
+								JsonObject fnArgs = (fc.has("args") && fc.get("args").isJsonObject()) ? fc.getAsJsonObject("args") : new JsonObject();
+								String execOut = executeWhitelistedTool(fnName, fnArgs);
+								appliedFixLogs.add(execOut);
+
+								JsonObject respPayload = new JsonObject();
+								respPayload.addProperty("result", execOut);
+
+								JsonObject fnRespObj = new JsonObject();
+								fnRespObj.addProperty("name", fnName);
+								if (fc.has("id") && !fc.get("id").isJsonNull()) {
+									fnRespObj.addProperty("id", fc.get("id").getAsString());
+								}
+								fnRespObj.add("response", respPayload);
+
+								JsonObject wrapPart = new JsonObject();
+								wrapPart.add("functionResponse", fnRespObj);
+								fnRespParts.add(wrapPart);
+							}
+							JsonObject userToolTurn = new JsonObject();
+							userToolTurn.addProperty("role", "user");
+							userToolTurn.add("parts", fnRespParts);
+							contents.add(userToolTurn);
+
+							res = callGeminiApiWithSslFallback(apiKey, m, systemPrompt, contents, toolsDecl);
+							finalRes = res;
+						}
+
 						if (res != null && res.text != null && !res.text.trim().isEmpty()) break;
 						if (res != null && (res.httpCode == 401 || res.httpCode == 403)) break;
 					}
 				} catch (Exception ex) {
-					finalRes = new GeminiCallResult(null, shortException(ex), 0);
+					finalRes = new GeminiCallResult(null, shortException(ex), 0, null, null);
 				} finally {
 					thinking = false;
 					askingBusy.set(false);
 				}
 
-				final boolean success = (finalRes != null && finalRes.text != null && !finalRes.text.trim().isEmpty());
+				String rawReply = (finalRes != null && finalRes.text != null) ? finalRes.text.trim() : "";
+				if (rawReply.isEmpty() && !appliedFixLogs.isEmpty()) {
+					rawReply = joinList(appliedFixLogs, " | ");
+				}
+				final boolean success = !rawReply.isEmpty();
 				if (success) {
-					String trimmed = finalRes.text.trim();
 					synchronized (McQueenAssistant.this) {
-						chatHistory.add(new ChatTurn(q, trimmed));
-						while (chatHistory.size() > 5) chatHistory.remove(0);
+						List<ChatTurn> hist = getCurrentHistoryList();
+						hist.add(new ChatTurn(q, rawReply));
+						while (hist.size() > MAX_CHAT_TURNS) hist.remove(0);
+						memoryDirty = true;
+						saveChatMemory();
 					}
+					lastApiDiagnostic = "";
+				} else if (finalRes != null && finalRes.errorReason != null) {
+					lastApiDiagnostic = lastTriedModel + ": " + finalRes.errorReason;
 				}
 
 				final String errTag = (!success && finalRes != null && finalRes.errorReason != null && !finalRes.errorReason.isEmpty()) ? (" [" + finalRes.errorReason + "]") : "";
 				final String finalAnswer = success
-					? finalRes.text.trim()
+					? rawReply
 					: (generateOfflineAnswer(q) + (isHinglish() ? (" (Offline backup" + errTag + ")") : (" (Offline fallback" + errTag + ")")));
 				final String diagModel = lastTriedModel;
 				final String diagnosticLine = (!success && finalRes != null && finalRes.errorReason != null && !finalRes.errorReason.isEmpty()) ? finalRes.errorReason : "";
+				final List<String> fixLogCopy = new ArrayList<String>(appliedFixLogs);
 
 				lastReply = finalAnswer;
 				Minecraft.getMinecraft().addScheduledTask(new Runnable() {
@@ -1915,6 +2585,9 @@ public class McQueenAssistant {
 						if (!diagnosticLine.isEmpty()) {
 							McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "AI Live Error (" + diagModel + "): " + EnumChatFormatting.YELLOW + diagnosticLine);
 						}
+						for (String fLog : fixLogCopy) {
+							McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Live Fix Applied: " + EnumChatFormatting.AQUA + fLog);
+						}
 						deliverAnswer(finalAnswer, openGuiOnFinish);
 					}
 				});
@@ -1922,71 +2595,112 @@ public class McQueenAssistant {
 		});
 	}
 
+	/**
+	 * Inline wrapped chat delivery (no forced GUI popup interrupting gameplay!).
+	 * Clicking any companion line pre-fills "/c " on mobile for instant tap-to-reply.
+	 */
 	private void deliverAnswer(String answer, boolean openGui) {
-		String clean = answer.replace("\r", "").replace("**", "").replace("*", "");
-		if (clean.length() <= 210 && !clean.contains("\n")) {
-			sendAiChat(clean);
-		} else {
-			String preview = clean.replace("\n", " ");
-			if (preview.length() > 140) preview = preview.substring(0, 137) + "...";
-			sendAiChat(preview + EnumChatFormatting.GRAY + " (Full reply in /mq ai)");
-			if (openGui || Minecraft.getMinecraft().currentScreen == null) NotEnoughUpdates.INSTANCE.openGui = new McQueenAssistantGui();
+		String clean = answer.replace("\r", "").replace("**", "").replace("*", "").trim();
+		if (clean.isEmpty()) return;
+		if (openGui) {
+			sendAiChat(clean.length() > 140 ? (clean.replace("\n", " ").substring(0, 137) + "...") : clean);
+			NotEnoughUpdates.INSTANCE.openGui = new McQueenAssistantGui();
+			return;
+		}
+		String[] lines = clean.split("\n");
+		int printed = 0;
+		for (String rawLine : lines) {
+			String ln = rawLine.trim();
+			if (ln.isEmpty()) continue;
+			if (printed == 0) sendAiChat(ln);
+			else sendAiChatContinuation(ln);
+			printed++;
+			if (printed >= 5) break;
 		}
 	}
 
-	// --- Smart Prompt Packing (Routes Top 3 Relevant Universal Deep Menu Snapshots + Live HUD!) ---
+	// --- Dedicated System Instruction + Casual vs. Strategy Context Builder ---
 
-	private String buildGeminiPrompt(String userQuestion) {
+	private String buildSystemInstruction() {
+		String vibeDesc = (getVibeIndex() == 1)
+			? "playful, lightly teasing, witty, energetic co-op teammate"
+			: ((getVibeIndex() == 2) ? "calm, sharp, grounded co-op strategist" : "warm, sweet, supportive, natural co-op friend");
+		String langDesc = isHinglish()
+			? "Speak in natural casual Hinglish (Hindi written in English script mixed with SkyBlock terms, like texting a friend)."
+			: "Speak in natural, casual, friendly English like a real co-op teammate in Minecraft chat.";
+
+		return "You are " + getAiName() + ", a " + vibeDesc + " hanging out with the player in Fakepixel SkyBlock (Minecraft 1.8.9). "
+			+ langDesc + " "
+			+ "Be a real person in chat—not a robotic Q&A helpdesk! "
+			+ "For casual banter, greetings, or venting, reply in 1-2 short, natural conversational lines without bullet points or stat lectures. "
+			+ "For SkyBlock strategy, gear checks, mining/dungeon/garden/economy questions, give concrete, sharp advice in 2-4 compact lines (plain text, NO markdown stars or headers). "
+			+ "STRICT FAKEPIXEL RULES: Rely only on the player's scanned stats/menus/held item; never tell an Ironman to buy on AH/BZ; never invent Hypixel prices if missing from the Fakepixel cache; never assume Hypixel-only updates. "
+			+ "LIVE SELF-REPAIR TOOLS: Whenever the player asks you to ignore/watch a drop, fix a missed alert (check RECENT SERVER CHAT to pick the exact keyword), fix a stuck daily/Forge/HotM/Pet, reset a glitched price, add a recipe, change your vibe/language/name/quiet/direct chat, remember a personal note, set a goal, undo a fix, or dump a bug report, call the matching tool immediately and confirm warmly in character.";
+	}
+
+	private boolean isCasualMessage(String qLow) {
+		if (qLow == null) return true;
+		String[] stratKws = new String[]{
+			"hotm", "mining", "powder", "drill", "mithril", "gem", "hollow", "commission",
+			"skill", "xp", "level", "slayer", "dungeon", "cata", "floor", "f7", "armor",
+			"wardrobe", "gear", "weapon", "item", "held", "this", "check", "missing",
+			"damage", "dmg", "ehp", "mp", "magical", "talisman", "pet", "garden", "farm",
+			"crop", "desk", "composter", "forge", "price", "cost", "worth", "buy", "sell",
+			"craft", "ah", "bz", "bazaar", "npc", "coin", "money", "upgrade", "mayor",
+			"what should", "next", "plan", "todo", "goal", "bestiary", "recipe", "collection",
+			"bug", "fix", "ignore", "watch", "alert", "missed", "stuck", "undo", "quiet",
+			"mute", "vibe", "hinglish", "english", "remember", "note", "session", "grind"
+		};
+		for (String k : stratKws) { if (qLow.contains(k)) return false; }
+		return true;
+	}
+
+	private String buildUserTurnPayload(String userQuestion) {
 		ProfileSnapshot s = getCurrentSnapshot();
 		String qLow = userQuestion.toLowerCase(Locale.US);
-
-		String vibeDesc = (getVibeIndex() == 1) ? "playful, lightly teasing, energetic co-op partner"
-			: ((getVibeIndex() == 2) ? "calm, focused, smart strategist" : "warm, sweet, encouraging co-op partner");
-		String langDesc = isHinglish()
-			? "Reply in natural casual Hinglish (Hindi written in English script mixed with SkyBlock terms)."
-			: "Reply in natural friendly English.";
-
 		StringBuilder sb = new StringBuilder();
-		sb.append("You are ").append(getAiName()).append(", a ").append(vibeDesc)
-			.append(" helping the player on FAKEPIXEL SKYBLOCK (Minecraft 1.8.9). ").append(langDesc)
-			.append(" Keep replies concise (3-5 short lines, plain text, no markdown stars). ")
-			.append("STRICT FAKEPIXEL RULES: Rely on the player's scanned stats/menus below, never tell an Ironman to buy on AH/BZ, never invent Hypixel market prices if missing from the Fakepixel cache, and never assume Hypixel-only updates that differ from Fakepixel.\n\n");
 
-		sb.append("LIVE PLAYER HUD & SNAPSHOT:\n");
+		List<String> notes = getCurrentNotesList();
+		String heldDesc = describeCurrentlyHeldItem();
+
+		// Lightweight context for casual conversation -> makes her talk like a real person!
+		if (isCasualMessage(qLow)) {
+			sb.append("[Context: ").append(s.profileName).append(s.ironman ? " Ironman" : " Main")
+				.append(" | Zone: ").append(s.currentZone.isEmpty() ? "SkyBlock" : s.currentZone)
+				.append(" | Pet: ").append(s.activePet)
+				.append(" | Session: ").append(buildShortSessionStats());
+			if (!s.activeEvent.isEmpty()) sb.append(" | Event: ").append(s.activeEvent);
+			if (!notes.isEmpty()) sb.append(" | Notes: ").append(trimListString(notes, 180));
+			sb.append("]\n").append(userQuestion);
+			return sb.toString();
+		}
+
+		// Rich context for strategy, gear inspection, self-repair, or economy queries
+		sb.append("PLAYER CONTEXT:\n");
 		sb.append("- Profile: ").append(s.profileName).append(" (").append(s.ironman ? "IRONMAN" : "Normal").append(")");
 		if (s.skyblockLevel > 0) sb.append(" | SB Lv: ").append(s.skyblockLevel);
-		sb.append("\n- Purse: ").append(s.purse).append(" | Bank: ").append(s.bank).append(" | Bits: ").append(s.bits);
-		sb.append("\n- Zone: ").append(s.currentZone).append(" | Active Pet: ").append(s.activePet).append(" | MP: ").append(s.magicalPower);
+		sb.append(" | Purse: ").append(s.purse).append(" | Bank: ").append(s.bank).append(" | Bits: ").append(s.bits).append("\n");
+		sb.append("- Zone: ").append(s.currentZone).append(" | Pet: ").append(s.activePet).append(" | MP: ").append(s.magicalPower);
 		if (!s.powerStone.isEmpty()) sb.append(" (").append(s.powerStone).append(")");
-		sb.append("\n- Mayor: ").append(s.mayorName).append(s.mayorPerks.isEmpty() ? "" : (" (" + s.mayorPerks + ")"));
-		if (!s.activeEvent.isEmpty()) sb.append(" | Event: ").append(s.activeEvent);
-		if (!s.activeBossBar.isEmpty() && !s.activeBossBar.equalsIgnoreCase(s.activeEvent)) sb.append(" | BossBar: ").append(s.activeBossBar);
-		sb.append("\n- HotM: ").append(s.hotmTier);
-		if (!"0".equals(s.mithrilPowder) || !"0".equals(s.gemstonePowder)) {
-			sb.append(" (Mithril ").append(s.mithrilPowder).append(", Gem ").append(s.gemstonePowder);
-			if (!"0".equals(s.glacitePowder)) sb.append(", Glacite ").append(s.glacitePowder);
-			sb.append(")");
-		}
-		sb.append(" | Cata: ").append(s.catacombsLevel);
-		if (s.bestiaryMilestone > 0) sb.append(" | Bestiary MS: ").append(s.bestiaryMilestone);
+		sb.append(" | Mayor: ").append(s.mayorName).append("\n");
+		sb.append("- HotM: ").append(s.hotmTier).append(" (M:").append(s.mithrilPowder).append(" G:").append(s.gemstonePowder).append(") | Cata: ").append(s.catacombsLevel);
 		if (!s.gardenSummary.isEmpty()) sb.append(" | Garden: ").append(s.gardenSummary);
-		sb.append("\n");
+		sb.append(" | Session: ").append(buildShortSessionStats()).append("\n");
 
-		if (!s.liveActionBar.isEmpty()) sb.append("- Live ActionBar: ").append(s.liveActionBar).append("\n");
-		if (!s.activeSlayerQuest.isEmpty()) sb.append("- Active Slayer Quest: ").append(s.activeSlayerQuest).append("\n");
+		if (!s.activeEvent.isEmpty()) sb.append("- Live Event: ").append(s.activeEvent).append("\n");
+		if (!s.activeBossBar.isEmpty() && !s.activeBossBar.equalsIgnoreCase(s.activeEvent)) sb.append("- BossBar: ").append(s.activeBossBar).append("\n");
+		if (!s.liveActionBar.isEmpty()) sb.append("- ActionBar: ").append(s.liveActionBar).append("\n");
+		if (!s.activeSlayerQuest.isEmpty()) sb.append("- Active Slayer: ").append(s.activeSlayerQuest).append("\n");
 		if (!s.dungeonStatus.isEmpty()) sb.append("- Live Dungeon: ").append(s.dungeonStatus).append("\n");
-		if (!s.godPotionTimer.isEmpty() || !s.boosterCookieTimer.isEmpty()) {
-			sb.append("- Buffs: GodPot=").append(s.godPotionTimer.isEmpty() ? "?" : s.godPotionTimer)
-				.append(" | Cookie=").append(s.boosterCookieTimer.isEmpty() ? "?" : s.boosterCookieTimer).append("\n");
-		}
+		if (!s.godPotionTimer.isEmpty() || !s.boosterCookieTimer.isEmpty()) sb.append("- Buffs: GodPot=").append(s.godPotionTimer).append(" Cookie=").append(s.boosterCookieTimer).append("\n");
 		if (!s.nucleusCrystals.isEmpty()) sb.append("- Nucleus Crystals: ").append(s.nucleusCrystals.toString()).append("\n");
-		if (!s.dailiesDone.isEmpty()) sb.append("- Dailies Completed Today (DO NOT re-suggest): ").append(s.dailiesDone.toString()).append("\n");
+		if (!s.dailiesDone.isEmpty()) sb.append("- Dailies Done Today: ").append(s.dailiesDone.toString()).append("\n");
+		if (!notes.isEmpty()) sb.append("- Remembered Notes: ").append(trimListString(notes, 240)).append("\n");
+		if (!heldDesc.isEmpty()) sb.append("- Currently Holding (NBT): ").append(heldDesc).append("\n");
 
 		List<String> armShow = !s.equippedArmorDetailed.isEmpty() ? s.equippedArmorDetailed : s.equippedArmor;
-		List<String> hotShow = !s.hotbarDetailed.isEmpty() ? s.hotbarDetailed : s.notableItems;
-		if (!armShow.isEmpty()) sb.append("- Equipped Armor (NBT): ").append(trimListString(armShow, 360)).append("\n");
-		if (!s.equipment.isEmpty()) sb.append("- Equipment (NBT): ").append(trimListString(s.equipment, 260)).append("\n");
-		if (!hotShow.isEmpty()) sb.append("- Hotbar (NBT): ").append(trimListString(hotShow, 360)).append("\n");
+		if (!armShow.isEmpty()) sb.append("- Equipped Armor: ").append(trimListString(armShow, 340)).append("\n");
+		if (!s.equipment.isEmpty()) sb.append("- Equipment: ").append(trimListString(s.equipment, 240)).append("\n");
 		if (!s.skills.isEmpty()) sb.append("- Skills: ").append(s.skills.toString()).append("\n");
 		if (!s.slayers.isEmpty()) sb.append("- Slayers: ").append(s.slayers.toString()).append("\n");
 		if (!s.forgeSlots.isEmpty()) {
@@ -1996,39 +2710,101 @@ public class McQueenAssistant {
 				long mins = Math.max(0L, (j.finishAtMs - now) / 60000L);
 				fl.add(j.itemName + (mins == 0L ? " (READY)" : (" (" + mins + "m left)")));
 			}
-			sb.append("- Active Forge: ").append(fl.toString()).append("\n");
+			sb.append("- Forge: ").append(fl.toString()).append("\n");
 		}
-
 		McQueenExtrasUtil ex = McQueenManager.getInstance().getExtras();
 		if (ex != null && ex.getActiveGoal() != null) sb.append("- Pinned Goal: ").append(ex.getActiveGoal().title).append("\n");
 
-		// Smartly attach storage/pets/recipes when relevant
-		if (containsAny(qLow, "armor", "wardrobe", "gear", "setup", "chest", "echest", "ender", "backpack", "vault", "storage", "have", "inv", "weapon", "item", "upgrade", "damage", "ehp", "use", "wear", "craft", "sell")) {
-			if (!s.wardrobeSets.isEmpty()) sb.append("- Wardrobe: ").append(trimMapString(s.wardrobeSets, 380)).append("\n");
-			if (!s.enderChestPages.isEmpty()) sb.append("- Ender Chest: ").append(trimNestedMap(s.enderChestPages, 360)).append("\n");
-			if (!s.backpacks.isEmpty()) sb.append("- Backpacks: ").append(trimNestedMap(s.backpacks, 280)).append("\n");
-			if (!s.personalVault.isEmpty()) sb.append("- Vault: ").append(trimListString(s.personalVault, 180)).append("\n");
-			if (!s.sacks.isEmpty()) sb.append("- Sacks: ").append(trimMapString(s.sacks, 200)).append("\n");
+		if (containsAny(qLow, "armor", "wardrobe", "gear", "setup", "chest", "echest", "ender", "backpack", "vault", "storage", "have", "inv", "weapon", "item", "upgrade", "damage", "ehp", "craft", "sell")) {
+			if (!s.wardrobeSets.isEmpty()) sb.append("- Wardrobe: ").append(trimMapString(s.wardrobeSets, 340)).append("\n");
+			if (!s.enderChestPages.isEmpty()) sb.append("- Ender Chest: ").append(trimNestedMap(s.enderChestPages, 320)).append("\n");
+			if (!s.backpacks.isEmpty()) sb.append("- Backpacks: ").append(trimNestedMap(s.backpacks, 260)).append("\n");
 		}
-		if (containsAny(qLow, "pet", "pets", "damage", "mining", "farming", "slayer", "dungeon", "combat", "setup", "best") && !s.allPets.isEmpty()) {
-			sb.append("- Owned Pets: ").append(trimListString(s.allPets, 300)).append("\n");
-		}
-		if (containsAny(qLow, "recipe", "craft", "unlock", "collection", "ironman", "make")) {
-			if (!s.collections.isEmpty()) sb.append("- Collections: ").append(trimMapString(s.collections, 240)).append("\n");
-			if (!s.unlockedRecipes.isEmpty()) sb.append("- Unlocked Recipes (").append(s.unlockedRecipes.size()).append("): ").append(trimListString(new ArrayList<String>(s.unlockedRecipes), 260)).append("\n");
+		if (containsAny(qLow, "pet", "pets", "damage", "mining", "farming", "slayer", "dungeon", "combat", "setup") && !s.allPets.isEmpty()) {
+			sb.append("- Owned Pets: ").append(trimListString(s.allPets, 280)).append("\n");
 		}
 
-		// Attach Top 3 Relevant Universal Deep Menu Snapshots (HotM perk tree, Skills XP, Commissions, Garden Desk, Core Stats, etc.!)
 		appendRelevantMenuSnapshots(sb, s.menuSnapshots, qLow);
 
-		// Attach Fakepixel Economy Cache only for economy/price/buy questions
+		// Attach recent official server chat lines if user is reporting a missed alert, drop, or bug!
+		if (containsAny(qLow, "miss", "missed", "alert", "bug", "fix", "chat", "drop", "trigger", "ghast", "event", "broken", "detect", "didn't", "didnt", "not working")) {
+			List<String> tail = new ArrayList<String>();
+			synchronized (recentServerChat) {
+				int skip = Math.max(0, recentServerChat.size() - 12);
+				int idx = 0;
+				for (String line : recentServerChat) { if (idx++ >= skip) tail.add(line); }
+			}
+			if (!tail.isEmpty()) sb.append("- RECENT SERVER CHAT (use to build live chat rules): ").append(joinList(tail, " || ")).append("\n");
+		}
+
 		if (economyTracker != null) {
 			String econCtx = economyTracker.buildEconomyPromptContext(userQuestion, s.ironman);
 			if (!econCtx.isEmpty()) sb.append("\n").append(econCtx);
 		}
 
-		sb.append("\nPLAYER QUESTION: ").append(userQuestion);
+		sb.append("\nPLAYER MESSAGE: ").append(userQuestion);
 		return sb.toString();
+	}
+
+	private static JsonArray buildToolDeclarations() {
+		JsonArray decls = new JsonArray();
+		decls.add(fnDecl("manage_drop_filter", "Add or remove an item from the live Trash Drop ignore list or Useful Rare-Drop watch list.",
+			new String[]{"action", "item_name"}, new String[]{"ignore, watch, or remove", "SkyBlock item name"}));
+		decls.add(fnDecl("add_chat_alert_rule", "Add a live server chat keyword alert rule when Fakepixel changes a message format or adds a new event.",
+			new String[]{"keyword", "alert_text"}, new String[]{"Lowercase substring from server chat to match", "Short alert text to show in chat"}));
+		decls.add(fnDecl("fix_profile_state", "Repair a stuck profile stat, daily checklist, Forge slot, or open GUI scanner cache.",
+			new String[]{"action", "value"}, new String[]{"mark_daily_exp, mark_daily_comms, clear_forge, reset_gui_cache, set_hotm, or set_pet", "Optional value for set_hotm or set_pet"}));
+		decls.add(fnDecl("fix_economy", "Reset a glitched cached Fakepixel price, add a custom recipe override, or mute/unmute AH deal toasts.",
+			new String[]{"action", "item_name", "details"}, new String[]{"reset_price, add_recipe, or toggle_ah_toasts", "Item name", "Ingredients (Item1:Qty, Item2:Qty) or on/off"}));
+		decls.add(fnDecl("update_companion_settings", "Change companion vibe, language, name, direct_chat, ambient_banter, or quiet_minutes.",
+			new String[]{"setting", "value"}, new String[]{"vibe, language, name, direct_chat, ambient_banter, or quiet_minutes", "New value (e.g. teasing, hinglish, on, off, 30, Luna)"}));
+		decls.add(fnDecl("manage_memory_note", "Save or remove a short personal note about the player across restarts.",
+			new String[]{"action", "note"}, new String[]{"add or remove", "Short personal note"}));
+		decls.add(fnDecl("set_craft_goal", "Pin a craft goal preset (divan, x655, gauntlet, juju, term), custom goal (Name | Item:Qty), or clear.",
+			new String[]{"goal_spec"}, new String[]{"Preset name, custom spec, or clear"}));
+		decls.add(fnDecl("dump_bug_report", "Save open menu NBT, recent server chat, and errors to mcqueen_bug_report.txt for a real Java bug.",
+			new String[]{"reason"}, new String[]{"Brief description of the bug"}));
+		decls.add(fnDecl("undo_last_fix", "Revert the most recent live self-repair rule change.", new String[0], new String[0]));
+
+		JsonObject toolObj = new JsonObject();
+		toolObj.add("functionDeclarations", decls);
+		JsonArray tools = new JsonArray();
+		tools.add(toolObj);
+		return tools;
+	}
+
+	private static JsonObject fnDecl(String name, String desc, String[] paramNames, String[] paramDescs) {
+		JsonObject fn = new JsonObject();
+		fn.addProperty("name", name);
+		fn.addProperty("description", desc);
+		JsonObject params = new JsonObject();
+		params.addProperty("type", "OBJECT");
+		JsonObject props = new JsonObject();
+		JsonArray req = new JsonArray();
+		for (int i = 0; i < paramNames.length; i++) {
+			JsonObject p = new JsonObject();
+			p.addProperty("type", "STRING");
+			p.addProperty("description", paramDescs[i]);
+			props.add(paramNames[i], p);
+			if (i == 0) req.add(paramNames[i]);
+		}
+		params.add("properties", props);
+		if (req.size() > 0) params.add("required", req);
+		fn.add("parameters", params);
+		return fn;
+	}
+
+	private static JsonArray buildInitialContents(List<ChatTurn> history, String userPayload) {
+		JsonArray contents = new JsonArray();
+		if (history != null) {
+			for (ChatTurn turn : history) {
+				if (turn == null) continue;
+				contents.add(buildContentTurn("user", turn.userQuestion));
+				contents.add(buildContentTurn("model", turn.assistantReply));
+			}
+		}
+		contents.add(buildContentTurn("user", userPayload));
+		return contents;
 	}
 
 	private static void appendRelevantMenuSnapshots(StringBuilder sb, Map<String, List<String>> menus, String qLow) {
@@ -2049,17 +2825,11 @@ public class McQueenAssistant {
 			if (tLow.contains("slayer") && containsAny(qLow, "slayer", "rev", "eman", "enderman", "voidgloom", "sven", "tara", "blaze", "boss")) score += 10;
 			if (tLow.contains("bestiary") && containsAny(qLow, "bestiary", "combat", "level", "xp", "sb")) score += 9;
 			if (tLow.contains("forge") && containsAny(qLow, "forge", "drill", "mithril", "titanium", "craft", "money")) score += 9;
-			// Direct word match against menu title
-			for (String tok : tLow.split("\\s+")) {
-				if (tok.length() >= 4 && qLow.contains(tok)) score += 6;
-			}
+			for (String tok : tLow.split("\\s+")) { if (tok.length() >= 4 && qLow.contains(tok)) score += 6; }
 			if (score > 0) scored.add(new java.util.AbstractMap.SimpleEntry<String, Integer>(e.getKey(), score));
 		}
 		Collections.sort(scored, new Comparator<Map.Entry<String, Integer>>() {
-			@Override
-			public int compare(Map.Entry<String, Integer> a, Map.Entry<String, Integer> b) {
-				return b.getValue().compareTo(a.getValue());
-			}
+			@Override public int compare(Map.Entry<String, Integer> a, Map.Entry<String, Integer> b) { return b.getValue().compareTo(a.getValue()); }
 		});
 		int attached = 0;
 		for (Map.Entry<String, Integer> sc : scored) {
@@ -2070,18 +2840,9 @@ public class McQueenAssistant {
 		}
 	}
 
-	private static boolean containsAny(String text, String... words) {
-		for (String w : words) { if (text.contains(w)) return true; }
-		return false;
-	}
-	private static String trimListString(List<String> list, int maxLen) {
-		String s = list.toString();
-		return s.length() > maxLen ? (s.substring(0, maxLen - 3) + "...") : s;
-	}
-	private static String trimMapString(Map<?, ?> map, int maxLen) {
-		String s = map.toString();
-		return s.length() > maxLen ? (s.substring(0, maxLen - 3) + "...") : s;
-	}
+	private static boolean containsAny(String text, String... words) { for (String w : words) { if (text.contains(w)) return true; } return false; }
+	private static String trimListString(List<String> list, int maxLen) { String s = list.toString(); return s.length() > maxLen ? (s.substring(0, maxLen - 3) + "...") : s; }
+	private static String trimMapString(Map<?, ?> map, int maxLen) { String s = map.toString(); return s.length() > maxLen ? (s.substring(0, maxLen - 3) + "...") : s; }
 	private static String trimNestedMap(Map<String, List<String>> map, int maxLen) {
 		StringBuilder sb = new StringBuilder();
 		for (Map.Entry<String, List<String>> e : map.entrySet()) {
@@ -2094,15 +2855,15 @@ public class McQueenAssistant {
 		return s.length() > maxLen ? (s.substring(0, maxLen - 3) + "...") : s;
 	}
 
-	private GeminiCallResult callGeminiApiWithSslFallback(String apiKey, String model, String prompt, List<ChatTurn> history) {
-		try { return callGeminiApi(apiKey, model, prompt, history, false); }
+	private GeminiCallResult callGeminiApiWithSslFallback(String apiKey, String model, String systemPrompt, JsonArray contents, JsonArray toolsDecl) {
+		try { return callGeminiApi(apiKey, model, systemPrompt, contents, toolsDecl, false); }
 		catch (SSLException sslEx) {
-			try { return callGeminiApi(apiKey, model, prompt, history, true); }
-			catch (Exception retryEx) { return new GeminiCallResult(null, "SSL: " + shortException(retryEx), 0); }
-		} catch (Exception ex) { return new GeminiCallResult(null, shortException(ex), 0); }
+			try { return callGeminiApi(apiKey, model, systemPrompt, contents, toolsDecl, true); }
+			catch (Exception retryEx) { return new GeminiCallResult(null, "SSL: " + shortException(retryEx), 0, null, null); }
+		} catch (Exception ex) { return new GeminiCallResult(null, shortException(ex), 0, null, null); }
 	}
 
-	private GeminiCallResult callGeminiApi(String apiKey, String model, String prompt, List<ChatTurn> history, boolean useTlsFallback) throws Exception {
+	private GeminiCallResult callGeminiApi(String apiKey, String model, String systemPrompt, JsonArray contents, JsonArray toolsDecl, boolean useTlsFallback) throws Exception {
 		URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent");
 		HttpURLConnection conn = (HttpURLConnection) url.openConnection();
 		if (useTlsFallback && (conn instanceof HttpsURLConnection)) {
@@ -2124,21 +2885,29 @@ public class McQueenAssistant {
 		conn.setRequestProperty("Accept", "application/json");
 		conn.setRequestProperty("x-goog-api-key", apiKey);
 
-		JsonArray contents = new JsonArray();
-		if (history != null) {
-			for (ChatTurn turn : history) {
-				contents.add(buildContentTurn("user", turn.userQuestion));
-				contents.add(buildContentTurn("model", turn.assistantReply));
-			}
-		}
-		contents.add(buildContentTurn("user", prompt));
+		JsonObject sysPart = new JsonObject();
+		sysPart.addProperty("text", systemPrompt);
+		JsonArray sysParts = new JsonArray();
+		sysParts.add(sysPart);
+		JsonObject sysInst = new JsonObject();
+		sysInst.add("parts", sysParts);
 
 		JsonObject genCfg = new JsonObject();
 		genCfg.addProperty("maxOutputTokens", 450);
 
+		JsonObject fnCfg = new JsonObject();
+		fnCfg.addProperty("mode", "AUTO");
+		JsonObject toolCfg = new JsonObject();
+		toolCfg.add("functionCallingConfig", fnCfg);
+
 		JsonObject body = new JsonObject();
+		body.add("systemInstruction", sysInst);
 		body.add("contents", contents);
 		body.add("generationConfig", genCfg);
+		if (toolsDecl != null) {
+			body.add("tools", toolsDecl);
+			body.add("toolConfig", toolCfg);
+		}
 
 		byte[] payload = GSON.toJson(body).getBytes(StandardCharsets.UTF_8);
 		OutputStream os = conn.getOutputStream();
@@ -2157,23 +2926,29 @@ public class McQueenAssistant {
 			br.close();
 			bodyText = resp.toString();
 		}
-		if (code < 200 || code >= 300) return new GeminiCallResult(null, parseApiError(code, bodyText), code);
+		if (code < 200 || code >= 300) return new GeminiCallResult(null, parseApiError(code, bodyText), code, null, null);
 
 		JsonObject root = GSON.fromJson(bodyText, JsonObject.class);
-		if (root == null || !root.has("candidates")) return new GeminiCallResult(null, "Empty API response", code);
+		if (root == null || !root.has("candidates")) return new GeminiCallResult(null, "Empty API response", code, null, null);
 		JsonArray cands = root.getAsJsonArray("candidates");
-		if (cands == null || cands.size() == 0) return new GeminiCallResult(null, "No candidates returned", code);
+		if (cands == null || cands.size() == 0) return new GeminiCallResult(null, "No candidates returned", code, null, null);
 		JsonObject c0 = cands.get(0).getAsJsonObject();
-		if (!c0.has("content") || !c0.get("content").isJsonObject()) return new GeminiCallResult(null, "Blocked/empty candidate", code);
-		JsonArray rParts = c0.getAsJsonObject("content").getAsJsonArray("parts");
-		if (rParts == null || rParts.size() == 0) return new GeminiCallResult(null, "Empty response parts", code);
+		if (!c0.has("content") || !c0.get("content").isJsonObject()) return new GeminiCallResult(null, "Blocked/empty candidate", code, null, null);
+		JsonObject modelContent = c0.getAsJsonObject("content");
+		JsonArray rParts = modelContent.getAsJsonArray("parts");
+		if (rParts == null || rParts.size() == 0) return new GeminiCallResult(null, "Empty response parts", code, null, null);
 
 		StringBuilder visibleText = new StringBuilder();
 		StringBuilder anyText = new StringBuilder();
+		List<JsonObject> fcParts = new ArrayList<JsonObject>();
 		for (int i = 0; i < rParts.size(); i++) {
 			JsonElement el = rParts.get(i);
 			if (el == null || !el.isJsonObject()) continue;
 			JsonObject po = el.getAsJsonObject();
+			if (po.has("functionCall") && po.get("functionCall").isJsonObject()) {
+				fcParts.add(po);
+				continue;
+			}
 			if (!po.has("text") || po.get("text").isJsonNull()) continue;
 			String t = po.get("text").getAsString();
 			if (t == null || t.isEmpty()) continue;
@@ -2183,7 +2958,8 @@ public class McQueenAssistant {
 			anyText.append(t);
 		}
 		String out = visibleText.length() > 0 ? visibleText.toString() : anyText.toString();
-		return out.trim().isEmpty() ? new GeminiCallResult(null, "No text in response", code) : new GeminiCallResult(out, null, code);
+		if (!fcParts.isEmpty()) return new GeminiCallResult(out, null, code, modelContent, fcParts);
+		return out.trim().isEmpty() ? new GeminiCallResult(null, "No text in response", code, null, null) : new GeminiCallResult(out, null, code, modelContent, fcParts);
 	}
 
 	private static JsonObject buildContentTurn(String role, String text) {
@@ -2238,6 +3014,9 @@ public class McQueenAssistant {
 		if (q.contains("buy this") || q.contains("worth") || q.contains("compare") || q.contains("deal")) {
 			if (economyTracker != null && economyTracker.getLastInspectedAuction() != null) return economyTracker.formatLastAuctionSummary(hi, s.ironman);
 		}
+		if (q.contains("session") || q.contains("how's my grind") || q.contains("hows my grind")) {
+			return (hi ? "Abhi tak ka session: " : "Your session so far: ") + buildShortSessionStats() + "~";
+		}
 		if (q.contains("money") || q.contains("coin") || q.contains("paisa") || q.contains("rich")) {
 			return s.ironman
 				? (hi ? ("Ironman NPC coins: 1) Garden Melon/Pumpkin/Wart, 2) HotM 7 Gemstone mining, 3) End Nodes. Purse: " + s.purse + "~")
@@ -2248,8 +3027,8 @@ public class McQueenAssistant {
 		if (q.contains("mining") || q.contains("hotm") || q.contains("powder") || q.contains("hollow") || q.contains("drill")) {
 			McQueenExtrasUtil ex = McQueenManager.getInstance().getExtras();
 			int ms = (ex != null) ? ex.getLiveMiningSpeed() : 0;
-			return hi ? ("Mining (HotM " + s.hotmTier + ", MS " + ms + "): 1) Daily 4x Commissions, 2) /mq ticks se agla speed breakpoint check karo, 3) CH Powder grind karo!")
-				: ("Mining (HotM " + s.hotmTier + ", MS " + ms + "): 1) Finish 4x Daily Commissions, 2) Run /mq ticks for your next breakpoint, 3) Grind CH Powder!");
+			return hi ? ("Mining (HotM " + s.hotmTier + ", MS " + ms + "): 1) Daily 4x Commissions, 2) /mq ticks check karo, 3) CH Powder grind karo!")
+				: ("Mining (HotM " + s.hotmTier + ", MS " + ms + "): 1) Finish 4x Daily Commissions, 2) Run /mq ticks, 3) Grind CH Powder!");
 		}
 
 		List<String> prios = buildRankedPriorities();
@@ -2258,16 +3037,34 @@ public class McQueenAssistant {
 		return out.toString();
 	}
 
+	/** Clickable companion chat line (tap on mobile to pre-fill "/c " for instant reply!). */
 	public void sendAiChat(String msg) {
 		Minecraft mc = Minecraft.getMinecraft();
 		if (mc != null && mc.thePlayer != null) {
-			mc.thePlayer.addChatMessage(new ChatComponentText(
+			ChatComponentText comp = new ChatComponentText(
 				EnumChatFormatting.LIGHT_PURPLE + "[" + getAiName() + "] " + EnumChatFormatting.WHITE + msg
-			));
+			);
+			ChatStyle style = new ChatStyle();
+			style.setChatClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/c "));
+			style.setChatHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+				new ChatComponentText(EnumChatFormatting.LIGHT_PURPLE + "Tap to reply to " + getAiName() + EnumChatFormatting.GRAY + " (/c ...)")));
+			comp.setChatStyle(style);
+			mc.thePlayer.addChatMessage(comp);
 		}
 	}
 
-	// --- Helpers & Disk Persistence ---
+	private void sendAiChatContinuation(String msg) {
+		Minecraft mc = Minecraft.getMinecraft();
+		if (mc != null && mc.thePlayer != null) {
+			ChatComponentText comp = new ChatComponentText(EnumChatFormatting.LIGHT_PURPLE + "  " + EnumChatFormatting.WHITE + msg);
+			ChatStyle style = new ChatStyle();
+			style.setChatClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/c "));
+			comp.setChatStyle(style);
+			mc.thePlayer.addChatMessage(comp);
+		}
+	}
+
+	// --- Helpers & Disk Persistence (Profiles + Live Rules + Persistent Chat Memory) ---
 
 	private static long parseDurationMs(String text) {
 		if (text == null || text.trim().isEmpty()) return 0L;
@@ -2350,11 +3147,66 @@ public class McQueenAssistant {
 			for (Map.Entry<String, JsonElement> e : root.entrySet()) {
 				if (e.getValue() == null || !e.getValue().isJsonObject()) continue;
 				ProfileSnapshot snap = GSON.fromJson(e.getValue(), ProfileSnapshot.class);
-				if (snap != null) {
-					snap.ensureInitialized();
-					snap.profileName = e.getKey();
-					profiles.put(e.getKey(), snap);
-				}
+				if (snap != null) { snap.ensureInitialized(); snap.profileName = e.getKey(); profiles.put(e.getKey(), snap); }
+			}
+		} catch (Exception ignored) {
+		} finally {
+			if (br != null) try { br.close(); } catch (IOException ignored) {}
+		}
+	}
+
+	private synchronized void saveLiveRules() {
+		if (liveRulesFile == null) return;
+		BufferedWriter bw = null;
+		try {
+			bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(liveRulesFile), StandardCharsets.UTF_8));
+			bw.write(GSON.toJson(liveRules));
+		} catch (Exception ignored) {
+		} finally {
+			if (bw != null) try { bw.close(); } catch (IOException ignored) {}
+		}
+	}
+
+	private synchronized void loadLiveRules() {
+		liveRules = new LiveRulesData();
+		if (liveRulesFile == null || !liveRulesFile.exists()) return;
+		BufferedReader br = null;
+		try {
+			br = new BufferedReader(new InputStreamReader(new FileInputStream(liveRulesFile), StandardCharsets.UTF_8));
+			LiveRulesData loaded = GSON.fromJson(br, LiveRulesData.class);
+			if (loaded != null) { loaded.ensureInitialized(); liveRules = loaded; }
+		} catch (Exception ignored) {
+		} finally {
+			if (br != null) try { br.close(); } catch (IOException ignored) {}
+		}
+	}
+
+	private synchronized void saveChatMemory() {
+		if (chatHistoryFile == null) return;
+		BufferedWriter bw = null;
+		try {
+			bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(chatHistoryFile), StandardCharsets.UTF_8));
+			bw.write(GSON.toJson(memoryStore));
+			memoryDirty = false;
+		} catch (Exception ignored) {
+		} finally {
+			if (bw != null) try { bw.close(); } catch (IOException ignored) {}
+		}
+	}
+
+	private synchronized void loadChatMemory() {
+		memoryStore.ensureInitialized();
+		if (chatHistoryFile == null || !chatHistoryFile.exists()) return;
+		BufferedReader br = null;
+		try {
+			br = new BufferedReader(new InputStreamReader(new FileInputStream(chatHistoryFile), StandardCharsets.UTF_8));
+			ChatMemoryStore loaded = GSON.fromJson(br, ChatMemoryStore.class);
+			if (loaded != null) {
+				loaded.ensureInitialized();
+				memoryStore.historyByProfile.clear();
+				memoryStore.historyByProfile.putAll(loaded.historyByProfile);
+				memoryStore.notesByProfile.clear();
+				memoryStore.notesByProfile.putAll(loaded.notesByProfile);
 			}
 		} catch (Exception ignored) {
 		} finally {

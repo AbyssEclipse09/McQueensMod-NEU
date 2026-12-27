@@ -39,7 +39,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * McQueen v10 Non-NEF Progression & Mobile QoL Extras:
+ * McQueen v1.0 Non-NEF Progression & Mobile QoL Extras:
  * 1. Crystal Nucleus Run Counter & Avg/Best Timer
  * 2. Mining Speed Tick Breakpoint Helper (/mq ticks)
  * 3. Custom Chat Keyword Pings (/mq ping)
@@ -646,6 +646,11 @@ public class McQueenExtrasUtil {
 	}
 
 	private static boolean isTrashRngDrop(String dropLow) {
+		McQueenAssistant ai = McQueenManager.getInstance().getAssistant();
+		if (ai != null) {
+			if (ai.isLiveUsefulDrop(dropLow)) return false;
+			if (ai.isLiveTrashDrop(dropLow)) return true;
+		}
 		for (String junk : TRASH_RNG_BLACKLIST) {
 			if (dropLow.equals(junk) || dropLow.startsWith(junk + " ") || dropLow.endsWith(" " + junk)
 				|| dropLow.contains(" " + junk + " ")) {

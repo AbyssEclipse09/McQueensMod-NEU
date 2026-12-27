@@ -79,7 +79,7 @@ public class McQueenHudEditorGui extends GuiScreen {
 		if (h == null) return;
 
 		this.drawCenteredString(this.fontRendererObj,
-			EnumChatFormatting.GOLD + "McQueen Touch HUD Editor v10 " + EnumChatFormatting.GRAY + "- Drag any box to move",
+			EnumChatFormatting.GOLD + "McQueen Touch HUD Editor v1.0 " + EnumChatFormatting.GRAY + "- Drag any box to move",
 			this.width / 2, 8, 0xFFFFFF);
 
 		drawHudBox(BOX_TIMER, h, mouseX, mouseY, new String[]{

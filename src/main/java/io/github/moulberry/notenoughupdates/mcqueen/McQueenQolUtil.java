@@ -231,7 +231,9 @@ public class McQueenQolUtil {
 		String raw = event.message.getUnformattedText();
 		if (raw == null) return;
 		String clean = raw.replaceAll("(?i)\u00a7.", "").trim();
-		if (clean.isEmpty() || clean.startsWith("[McQueen]")) return;
+		if (clean.isEmpty() || clean.startsWith("[McQueen]") || clean.startsWith("[You ->")) return;
+		McQueenAssistant ai = McQueenManager.getInstance().getAssistant();
+		if (ai != null && clean.startsWith("[" + ai.getAiName() + "]")) return;
 
 		long now = System.currentTimeMillis();
 		if (clean.equals(lastCompactClean) && (now - lastCompactMs) <= 20000L) {

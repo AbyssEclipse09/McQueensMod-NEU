@@ -86,6 +86,7 @@ public class McQueenManager {
 		MinecraftForge.EVENT_BUS.register(renderer);
 
 		ClientCommandHandler.instance.registerCommand(new MqNeuCommand());
+		ClientCommandHandler.instance.registerCommand(new McQueenChatCommand());
 	}
 
 	@SubscribeEvent
@@ -216,7 +217,7 @@ public class McQueenManager {
 		}
 	}
 
-	// --- Unified Clean v10 /mq & /mcqueen Command Suite ---
+	// --- Unified Clean v1.0 /mq, /mcqueen & /c Command Suite ---
 
 	private class MqNeuCommand extends CommandBase {
 
@@ -228,7 +229,7 @@ public class McQueenManager {
 
 		@Override
 		public String getCommandUsage(ICommandSender sender) {
-			return "/mq [ai|ask|todo|path|ticks|goal|rng|ping|hud|glint|autohide|r|fps|farm|powder|inv|cust|ench|slotlock|sync|help]";
+			return "/mq [ai|ask|chat|quiet|bugdump|todo|path|ticks|goal|rng|ping|hud|glint|autohide|r|fps|farm|powder|inv|cust|ench|slotlock|sync|help]";
 		}
 
 		@Override
@@ -260,9 +261,30 @@ public class McQueenManager {
 				}
 			} else if (sub.equals("name") || sub.equals("rename")) {
 				assistant.setAiName(joinArgs(args, 1));
-			} else if (sub.equals("ask")) {
+			} else if (sub.equals("ask") || sub.equals("talk")) {
 				String q = joinArgs(args, 1);
 				assistant.askQuestion(q, false);
+			} else if (sub.equals("chat")) {
+				if (args.length >= 2) {
+					String mode = args[1].toLowerCase(Locale.US);
+					if (mode.equals("on") || mode.equals("true")) assistant.setDirectChatMode(true);
+					else if (mode.equals("off") || mode.equals("false")) assistant.setDirectChatMode(false);
+					else assistant.toggleDirectChatMode();
+				} else {
+					assistant.toggleDirectChatMode();
+				}
+			} else if (sub.equals("quiet") || sub.equals("focus") || sub.equals("mute")) {
+				if (args.length >= 2 && (args[1].equalsIgnoreCase("off") || args[1].equals("0"))) {
+					assistant.setQuietMinutes(0);
+				} else if (args.length >= 2) {
+					int mins = 30;
+					try { mins = Integer.parseInt(args[1].replaceAll("[^0-9]", "")); } catch (NumberFormatException ignored) {}
+					assistant.setQuietMinutes(mins > 0 ? mins : 30);
+				} else {
+					assistant.toggleQuietMode();
+				}
+			} else if (sub.equals("bugdump") || sub.equals("bug")) {
+				assistant.dumpBugReport(joinArgs(args, 1), true);
 			} else if (sub.equals("ticks") || sub.equals("ms") || sub.equals("speed")) {
 				extras.printMiningTickTableToChat();
 			} else if (sub.equals("rng") || sub.equals("drops")) {
@@ -509,8 +531,9 @@ public class McQueenManager {
 		}
 
 		private void showHelp() {
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "--- McQueen's mod [Fakepixel] v10.0 ---");
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.LIGHT_PURPLE + "/mq ai" + EnumChatFormatting.GRAY + " - Companion & To-Do | " + EnumChatFormatting.LIGHT_PURPLE + "/mq ai name <Name>" + EnumChatFormatting.GRAY + " - Rename AI | " + EnumChatFormatting.LIGHT_PURPLE + "/mq ask <q>" + EnumChatFormatting.GRAY + " - Ask AI");
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "--- McQueen's mod [Fakepixel] v1.0 ---");
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.LIGHT_PURPLE + "/c <msg>" + EnumChatFormatting.GRAY + " or " + EnumChatFormatting.LIGHT_PURPLE + "@" + assistant.getAiName() + " <msg>" + EnumChatFormatting.GRAY + " - Talk to companion | " + EnumChatFormatting.LIGHT_PURPLE + "/mq chat" + EnumChatFormatting.GRAY + " - Direct Chat | " + EnumChatFormatting.LIGHT_PURPLE + "/mq quiet" + EnumChatFormatting.GRAY + " - Focus Mode");
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.LIGHT_PURPLE + "/mq ai" + EnumChatFormatting.GRAY + " - Companion GUI | " + EnumChatFormatting.LIGHT_PURPLE + "/mq ai name <Name>" + EnumChatFormatting.GRAY + " - Rename | " + EnumChatFormatting.LIGHT_PURPLE + "/mq bugdump" + EnumChatFormatting.GRAY + " - Save Bug Report");
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq path [cn|other|next|<name>|off]" + EnumChatFormatting.GRAY + " - Open-Cave Nucleus Gate Pathfinder");
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq ticks" + EnumChatFormatting.GRAY + " - Mining Speed Breakpoints | " + EnumChatFormatting.AQUA + "/mq goal" + EnumChatFormatting.GRAY + " - Craft Goal | " + EnumChatFormatting.AQUA + "/mq rng" + EnumChatFormatting.GRAY + " - RNG Journal");
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "/mq ping [add|del] <word>" + EnumChatFormatting.GRAY + " - Chat Pings | " + EnumChatFormatting.AQUA + "/mq hud" + EnumChatFormatting.GRAY + " - Touch HUD Editor | " + EnumChatFormatting.AQUA + "/mq r" + EnumChatFormatting.GRAY + " - Routes GUI");
@@ -525,6 +548,41 @@ public class McQueenManager {
 				sb.append(args[i]);
 			}
 			return sb.toString().trim();
+		}
+	}
+
+	private class McQueenChatCommand extends CommandBase {
+		@Override
+		public String getCommandName() { return "c"; }
+
+		@Override
+		public List<String> getCommandAliases() { return Arrays.asList("talk"); }
+
+		@Override
+		public String getCommandUsage(ICommandSender sender) { return "/c <message>"; }
+
+		@Override
+		public int getRequiredPermissionLevel() { return 0; }
+
+		@Override
+		public boolean canCommandSenderUseCommand(ICommandSender sender) { return true; }
+
+		@Override
+		public void processCommand(ICommandSender sender, String[] args) {
+			if (args.length == 0) {
+				assistant.toggleDirectChatMode();
+				return;
+			}
+			StringBuilder sb = new StringBuilder();
+			for (int i = 0; i < args.length; i++) {
+				if (i > 0) sb.append(" ");
+				sb.append(args[i]);
+			}
+			String msg = sb.toString().trim();
+			if (!msg.isEmpty()) {
+				assistant.echoPlayerChat(msg);
+				assistant.askQuestion(msg, false);
+			}
 		}
 	}
 }

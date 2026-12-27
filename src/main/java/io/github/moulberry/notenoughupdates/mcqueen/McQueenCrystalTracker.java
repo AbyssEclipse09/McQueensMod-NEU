@@ -897,6 +897,9 @@ public class McQueenCrystalTracker {
 			return;
 		}
 
+		String strippedAscii = McQueenEconomyTracker.stripVisualJunk(raw);
+		if (McQueenAssistant.isPlayerChatOnly(strippedAscii, clean)) return;
+
 		if (inCrystalHollows && (clean.contains("scheduled reboot") || clean.contains("game update")
 			|| clean.contains("evacuating to hub") || clean.contains("server will restart")
 			|| clean.contains("server reboot") || clean.contains("lobby is closing")
