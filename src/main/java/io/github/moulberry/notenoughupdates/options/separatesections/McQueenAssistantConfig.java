@@ -15,7 +15,7 @@ import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
 public class McQueenAssistantConfig {
 
 	@Expose
-	@ConfigOption(name = "Enable Personal Assistant", desc = "Tracks your per-profile progress (Main & Ironman separately) and suggests what to do next")
+	@ConfigOption(name = "Enable Personal Assistant", desc = "Tracks your per-profile progress (Main & Ironman separately) and chats with you live")
 	@ConfigEditorBoolean
 	public boolean enabled = true;
 
@@ -27,9 +27,9 @@ public class McQueenAssistantConfig {
 	@ConfigEditorButton(buttonText = "Suggest")
 	public Runnable suggestNowBtn = () -> McQueenManager.getInstance().getAssistant().sendSuggestionToChat(true);
 
-	// --- Accordion 1: Persona & Full Name Control ---
+	// --- Accordion 1: Persona & Chat Experience ---
 
-	@ConfigOption(name = "Companion Persona & Custom Name", desc = "Change your AI's name anytime here or with /mq ai name <NewName>!")
+	@ConfigOption(name = "Companion Persona, Name & Chat Mode", desc = "Customize your companion's name (/mq ai name), vibe, Direct Chat (/mq chat), and banter")
 	@ConfigEditorAccordion(id = 1)
 	public boolean personaAccordion = true;
 
@@ -41,7 +41,7 @@ public class McQueenAssistantConfig {
 
 	@Expose
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "Companion Vibe / Personality", desc = "Choose how she talks to you in chat and in /mq ask replies")
+	@ConfigOption(name = "Companion Vibe / Personality", desc = "Choose how she talks to you in chat, reactions, and /c replies")
 	@ConfigEditorDropdown(values = {"Sweet & Supportive", "Playful & Teasing", "Calm & Focused"})
 	public int vibeIndex = 0;
 
@@ -53,30 +53,47 @@ public class McQueenAssistantConfig {
 
 	@Expose
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "Auto-Suggest on Join / Profile Switch", desc = "Automatically greets you and suggests your best next move when joining Fakepixel or switching profiles")
+	@ConfigOption(name = "True Direct Chat Mode (/mq chat)", desc = "When ON, normal chat messages go privately to your companion instead of server chat (commands starting with / still work normally). You can also use @Name anytime!")
+	@ConfigEditorBoolean
+	public boolean directChatMode = false;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Ambient Co-op Banter & Reactions", desc = "Reacts naturally to deaths, Slayer fails, S+ clears, big AH sales, and long grind streaks (0 FPS, 0 API calls)")
+	@ConfigEditorBoolean
+	public boolean ambientBanterEnabled = true;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Auto-Suggest on Join / Profile Switch", desc = "Greets you with non-repeating personalized suggestions (45m cooldown saved across reconnects)")
 	@ConfigEditorBoolean
 	public boolean autoGreetOnJoin = true;
 
 	// --- Accordion 2: Hybrid Live AI (Optional Free Gemini API Key) ---
 
-	@ConfigOption(name = "Hybrid Live AI Settings (Optional Gemini API)", desc = "Works 100% offline by default! Paste a free Google AI Studio key for live AI replies in /mq ask")
+	@ConfigOption(name = "Hybrid Live AI & Self-Repair Settings", desc = "Works offline by default! Paste a free Google AI Studio key for live conversation & in-game self-repair")
 	@ConfigEditorAccordion(id = 2)
 	public boolean apiAccordion = false;
 
 	@Expose
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(name = "Gemini API Key (Optional)", desc = "Paste your free Google AI Studio API key (leave blank to use the built-in Offline Smart Planner)")
+	@ConfigOption(name = "Gemini API Key (Optional)", desc = "Paste your free Google AI Studio API key (leave blank for Offline Smart Planner)")
 	@ConfigEditorText
 	public String geminiApiKey = "";
 
 	@Expose
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(name = "Gemini Model ID", desc = "Editable model name so it stays future-proof (default: gemini-2.5-flash)")
+	@ConfigOption(name = "Gemini Model ID", desc = "Editable model name with automatic free-tier failover (default: gemini-3.8-flash)")
 	@ConfigEditorText
-	public String geminiModel = "gemini-2.5-flash";
+	public String geminiModel = "gemini-3.8-flash";
 
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(name = "Reset Current Profile Snapshot", desc = "Clear cached Skills/Bank/Collections for this profile so she re-learns fresh from menus")
-	@ConfigEditorButton(buttonText = "Reset")
+	@ConfigOption(name = "Reset Current Profile Snapshot", desc = "Clear cached Skills/Bank/Menus for this profile so she re-learns fresh")
+	@ConfigEditorButton(buttonText = "Reset Profile")
 	public Runnable resetProfileBtn = () -> McQueenManager.getInstance().getAssistant().resetCurrentProfileSnapshot();
+
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "Reset Live Self-Repair Rules", desc = "Restore default drop filters, chat triggers, and live repair overrides")
+	@ConfigEditorButton(buttonText = "Reset Rules")
+	public Runnable resetRulesBtn = () -> McQueenManager.getInstance().getAssistant().resetLiveRules(true);
 }
