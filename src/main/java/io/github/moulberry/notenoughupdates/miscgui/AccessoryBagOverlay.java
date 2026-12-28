@@ -31,6 +31,8 @@ import io.github.moulberry.notenoughupdates.autosubscribe.NEUAutoSubscribe;
 import io.github.moulberry.notenoughupdates.core.util.ArrowPagesUtils;
 import io.github.moulberry.notenoughupdates.events.ButtonExclusionZoneEvent;
 import io.github.moulberry.notenoughupdates.events.RepositoryReloadEvent;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenAssistant;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
 import io.github.moulberry.notenoughupdates.mixins.AccessorGuiContainer;
 import io.github.moulberry.notenoughupdates.options.NEUConfig;
 import io.github.moulberry.notenoughupdates.profileviewer.GuiProfileViewer;
@@ -93,7 +95,7 @@ public class AccessoryBagOverlay {
 
 	public static final AccessoryBagOverlay INSTANCE = new AccessoryBagOverlay();
 
-	private static final Pattern PAGE_NUM_PATTERN = Pattern.compile("page\\s+(\\d+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern PAGE_NUM_PATTERN = Pattern.compile("(?:page\\s*#?|\\()(\\d+)(?:\\s*/\\s*\\d+\\))?", Pattern.CASE_INSENSITIVE);
 
 	// Arrow pages variables
 	private static int statsPageActive = 0;
@@ -608,10 +610,17 @@ public class AccessoryBagOverlay {
 		}
 
 		NEUConfig.HiddenProfileSpecific profileSpecific = NotEnoughUpdates.INSTANCE.config.getProfileSpecific();
+		int localMp = computeLocalMagicalPower();
 		int mp = 0;
-		if (profileSpecific != null) mp = profileSpecific.magicalPower;
-		if (mp == 0) {
-			mp = computeLocalMagicalPower();
+		McQueenAssistant mqAi = McQueenManager.getInstance().getAssistant();
+		if (mqAi != null) {
+			mp = mqAi.getAuthoritativeMagicalPower();
+		}
+		if (mp <= 0) {
+			mp = localMp;
+		}
+		if (mp <= 0 && profileSpecific != null) {
+			mp = profileSpecific.magicalPower;
 		}
 		Utils.renderAlignedString(
 			EnumChatFormatting.AQUA + "Magical Power",
@@ -1006,38 +1015,45 @@ public class AccessoryBagOverlay {
 	}
 
 	private static int detectFakepixelPage(IInventory inv) {
-		if (inv == null || inv.getSizeInventory() <= 45) return 1;
+		if (inv == null) return 1;
+		int size = inv.getSizeInventory();
+		if (size < 18) return 1;
 		boolean hasPrev = false;
 		boolean hasNext = false;
 		int prevPageNum = -1;
 		int nextPageNum = -1;
 
-		int end = Math.min(54, inv.getSizeInventory());
-		for (int i = 45; i < end; i++) {
+		// Scan the bottom navigation row of ANY chest size (27/36/45/54 slots)
+		int navStart = Math.max(0, size - 9);
+		int navMid = navStart + 4;
+		for (int i = navStart; i < size; i++) {
 			ItemStack st = inv.getStackInSlot(i);
 			if (st == null) continue;
 			String clean = normalizeName(st.getDisplayName());
-			// CRITICAL Fakepixel Fix: Slot 48 is "Go Back" arrow — NEVER treat "Go Back" / "Close" as "Previous Page"!
+			// NEVER treat "Go Back" / "Close" / "SkyBlock Menu" as page navigation!
 			if (clean.contains("go back") || clean.equals("back") || clean.contains("close") || clean.contains("skyblock menu")) {
 				continue;
 			}
-			if (clean.contains("previous page") || clean.contains("prev page")) {
+			if (clean.contains("previous page") || clean.contains("prev page") || clean.contains("last page")) {
 				hasPrev = true;
 				prevPageNum = extractPageFromNavStack(st);
 			} else if (clean.contains("next page")) {
 				hasNext = true;
 				nextPageNum = extractPageFromNavStack(st);
-			} else if (st.getItem() == Items.arrow) {
-				// Only treat an unnamed arrow as page nav if its tooltip/name explicitly mentions a page number
+			} else if (st.getItem() == Items.arrow || st.getItem() == Items.skull || clean.contains("page")) {
 				int p = extractPageFromNavStack(st);
 				if (p > 0) {
-					if (i < 49) {
+					if (i < navMid) {
 						hasPrev = true;
 						prevPageNum = p;
-					} else if (i > 49) {
+					} else if (i > navMid) {
 						hasNext = true;
 						nextPageNum = p;
 					}
+				} else if (i == navStart && (clean.contains("prev") || clean.contains("previous") || clean.contains("<-"))) {
+					hasPrev = true;
+				} else if (i == size - 1 && (clean.contains("next") || clean.contains("->"))) {
+					hasNext = true;
 				}
 			}
 		}
@@ -1051,7 +1067,8 @@ public class AccessoryBagOverlay {
 
 	private static boolean scanBagSlotsIntoMap(IInventory inv, int pageNumber) {
 		boolean changed = false;
-		int maxSlot = Math.min(45, inv.getSizeInventory());
+		int size = inv.getSizeInventory();
+		int maxSlot = (size >= 18) ? Math.min(45, size - 9) : size;
 		for (int i = 0; i < maxSlot; i++) {
 			String slotKey = "p" + pageNumber + ":" + i;
 			ItemStack stack = inv.getStackInSlot(i);
@@ -1062,6 +1079,11 @@ public class AccessoryBagOverlay {
 					changed = true;
 				}
 			} else if (slotAccessoryMap.remove(slotKey) != null) {
+				changed = true;
+			}
+		}
+		for (int i = maxSlot; i < 45; i++) {
+			if (slotAccessoryMap.remove("p" + pageNumber + ":" + i) != null) {
 				changed = true;
 			}
 		}
