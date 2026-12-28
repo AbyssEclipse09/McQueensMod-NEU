@@ -129,10 +129,17 @@ public class McQueenAssistant {
 	public static class ChatTurn {
 		public String userQuestion = "";
 		public String assistantReply = "";
+		public boolean localOnly = false;
 		public ChatTurn() {}
 		public ChatTurn(String q, String a) {
 			this.userQuestion = q;
 			this.assistantReply = a;
+			this.localOnly = false;
+		}
+		public ChatTurn(String q, String a, boolean localOnly) {
+			this.userQuestion = q;
+			this.assistantReply = a;
+			this.localOnly = localOnly;
 		}
 	}
 
@@ -151,10 +158,13 @@ public class McQueenAssistant {
 		public boolean ironman = false;
 		public String purse = "0";
 		public String bank = "Unknown";
+		public String personalBank = "";
+		public String coopBank = "";
 		public String bits = "0";
 		public String activePet = "None";
 		public String currentZone = "";
 		public int magicalPower = 0;
+		public int authoritativeMp = 0;
 		public int hotmTier = 0;
 		public int catacombsLevel = 0;
 		public String mithrilPowder = "0";
@@ -233,6 +243,8 @@ public class McQueenAssistant {
 			if (activeSlayerQuest == null) activeSlayerQuest = "";
 			if (dungeonStatus == null) dungeonStatus = "";
 			if (liveActionBar == null) liveActionBar = "";
+			if (personalBank == null) personalBank = "";
+			if (coopBank == null) coopBank = "";
 			if (dailyResetDate == null) dailyResetDate = "";
 			if (lastSuggestionText == null) lastSuggestionText = "";
 		}
@@ -270,11 +282,17 @@ public class McQueenAssistant {
 
 	private static final Pattern PURSE_PATTERN = Pattern.compile("(?:purse|piggy):\\s*([0-9.,kmb]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern BITS_PATTERN = Pattern.compile("bits:\\s*([0-9.,kmb]+)", Pattern.CASE_INSENSITIVE);
-	private static final Pattern BANK_PATTERN = Pattern.compile("bank(?:\\s+account)?(?:\\s+balance)?:?\\s*([0-9.,kmb]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern BANK_SPLIT_PATTERN = Pattern.compile("bank(?:\\s+account)?(?:\\s+balance)?:?\\s*([0-9.,]+[kmb]?)\\s*/\\s*([0-9.,]+[kmb]?)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern PERSONAL_BANK_PATTERN = Pattern.compile("personal(?:\\s+bank)?(?:\\s+account)?(?:\\s+balance)?:?\\s*([0-9.,]+[kmb]?)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern COOP_BANK_PATTERN = Pattern.compile("co-?op(?:\\s+bank)?(?:\\s+account)?(?:\\s+balance)?:?\\s*([0-9.,]+[kmb]?)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern BANK_PATTERN = Pattern.compile("bank(?:\\s+account)?(?:\\s+balance)?:?\\s*([0-9.,]+[kmb]?)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern COIN_BALANCE_PATTERN = Pattern.compile("(?:current\\s+balance|balance)[:\\s]+([0-9.,]+[kmb]?)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern TAB_PROFILE_PATTERN = Pattern.compile("profile:\\s*([a-z]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern TAB_PET_PATTERN = Pattern.compile("^pet:\\s*(.+)$", Pattern.CASE_INSENSITIVE);
 	private static final Pattern PET_LVL_LINE_PATTERN = Pattern.compile("^\\[lvl\\s*\\d+\\]\\s*.+", Pattern.CASE_INSENSITIVE);
-	private static final Pattern TAB_MP_PATTERN = Pattern.compile("magical power:\\s*([0-9,]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern TAB_MP_PATTERN = Pattern.compile("(?:your\\s+)?magical\\s+power[:\\s]+([0-9,]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MP_REVERSE_PATTERN = Pattern.compile("\\b([0-9,]+)\\s+magical\\s+power\\b", Pattern.CASE_INSENSITIVE);
+	private static final Pattern DUNGEON_FLOOR_PATTERN = Pattern.compile("catacombs\\s*\\(([^)]+)\\)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern SB_LEVEL_PATTERN = Pattern.compile("(?:skyblock|sb)\\s*level[:\\s]+\\[?(\\d+)\\]?", Pattern.CASE_INSENSITIVE);
 	private static final Pattern SKILL_TITLE_PATTERN = Pattern.compile("^(farming|mining|combat|foraging|fishing|enchanting|alchemy|taming|carpentry|runecrafting)\\s+([ivxlcdm]+|\\d+)$", Pattern.CASE_INSENSITIVE);
 	private static final Pattern SLAYER_TITLE_PATTERN = Pattern.compile("^(revenant|tarantula|sven|voidgloom|inferno|zombie|spider|wolf|enderman|blaze).*?lvl\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
@@ -372,8 +390,10 @@ public class McQueenAssistant {
 	private int sessionNucleusRuns = 0;
 	private double sessionCoinsEarned = 0.0;
 	private double sessionCoinsSpent = 0.0;
-	private int sessionStreakMinutesNotified = 0;
 	private long quietUntilMs = 0L;
+	private String lastDeathOrFailContext = "";
+	private long lastDeathOrFailTimeMs = 0L;
+	private String lastDungeonFloor = "";
 	private long lastAmbientBanterMs = 0L;
 
 	private String currentProfileName = "Default";
@@ -391,6 +411,7 @@ public class McQueenAssistant {
 
 	private volatile String lastQuestion = "";
 	private volatile String lastReply = "";
+	private volatile String lastSuccessfulModel = "";
 	private volatile boolean thinking = false;
 
 	private static volatile SSLSocketFactory cachedTlsFallbackFactory = null;
@@ -541,7 +562,38 @@ public class McQueenAssistant {
 	public String getCurrentProfileName() { return currentProfileName; }
 	public String getLastQuestion() { return lastQuestion; }
 	public String getLastReply() { return lastReply; }
+	public String getLastSuccessfulModel() { return lastSuccessfulModel; }
 	public boolean isThinking() { return thinking; }
+	public boolean isDirectChatMode() { McQueenAssistantConfig c = cfg(); return c != null && c.directChatMode; }
+
+	public int getAuthoritativeMagicalPower() {
+		ProfileSnapshot s = getCurrentSnapshot();
+		return (s != null) ? s.authoritativeMp : 0;
+	}
+
+	public int getEffectiveMagicalPower(ProfileSnapshot s) {
+		if (s == null) return 0;
+		return (s.authoritativeMp > 0) ? s.authoritativeMp : s.magicalPower;
+	}
+
+	public double getSkillAverage() {
+		ProfileSnapshot s = getCurrentSnapshot();
+		if (s == null || s.skills == null || s.skills.isEmpty()) return 0.0;
+		int sum = 0;
+		int count = 0;
+		for (Map.Entry<String, Integer> e : s.skills.entrySet()) {
+			if (e.getKey() == null || e.getValue() == null || e.getValue() <= 0) continue;
+			String k = e.getKey().toLowerCase(Locale.US);
+			if (k.equals("runecrafting") || k.equals("social")) continue;
+			sum += e.getValue();
+			count++;
+		}
+		return (count > 0) ? ((double) sum / (double) count) : 0.0;
+	}
+
+	public synchronized List<ChatTurn> getChatHistorySnapshot() {
+		return new ArrayList<ChatTurn>(getCurrentHistoryList());
+	}
 
 	public synchronized boolean isLiveTrashDrop(String dropLow) {
 		if (dropLow == null || dropLow.isEmpty()) return false;
@@ -674,7 +726,6 @@ public class McQueenAssistant {
 
 		if (tickCounter % 100 == 0 && canWriteSnapshot()) {
 			checkReadyForgeJobs();
-			checkSessionGrindCheckIn();
 		}
 
 		if (pendingJoinGreet && c.autoGreetOnJoin && (System.currentTimeMillis() - worldJoinedMs) >= 4500L) {
@@ -686,29 +737,6 @@ public class McQueenAssistant {
 			if (dirty) { saveProfiles(); dirty = false; }
 			if (memoryDirty) { saveChatMemory(); memoryDirty = false; }
 			if (economyTracker != null && economyTracker.isDirty()) economyTracker.save();
-		}
-	}
-
-	private void checkSessionGrindCheckIn() {
-		McQueenAssistantConfig c = cfg();
-		if (c == null || !c.ambientBanterEnabled || isQuietModeActive()) return;
-		if (!NotEnoughUpdates.INSTANCE.hasSkyblockScoreboard()) return;
-		int mins = (int) ((System.currentTimeMillis() - sessionStartMs) / 60000L);
-		if (mins >= 30 && mins >= sessionStreakMinutesNotified + 30) {
-			sessionStreakMinutesNotified = (mins / 30) * 30;
-			boolean hi = isHinglish();
-			int vibe = getVibeIndex();
-			String msg;
-			if (hi) {
-				if (vibe == 1) msg = sessionStreakMinutesNotified + " minute se lagatar grind chal raha hai—paani pee lo thoda, warna keyboard/screen garam ho jayega~";
-				else if (vibe == 2) msg = sessionStreakMinutesNotified + "m session milestone (" + buildShortSessionStats() + "). Quick hydration check.";
-				else msg = "Hey! " + sessionStreakMinutesNotified + " min ka solid grind ho gaya (" + buildShortSessionStats() + ")~ Thoda paani pee lo!";
-			} else {
-				if (vibe == 1) msg = sessionStreakMinutesNotified + " minutes straight on the grind—hydrate before you turn into a SkyBlock NPC~";
-				else if (vibe == 2) msg = sessionStreakMinutesNotified + "m session check-in (" + buildShortSessionStats() + "). Solid pace.";
-				else msg = "Hey, " + sessionStreakMinutesNotified + "m into the grind (" + buildShortSessionStats() + ")! Don't forget to grab some water~";
-			}
-			sendAiChat(msg);
 		}
 	}
 
@@ -794,7 +822,7 @@ public class McQueenAssistant {
 			? SBInfo.getInstance().currentProfile.trim() : "";
 
 		boolean ironmanSeen = false;
-		String purseSeen = null, bitsSeen = null, bankSeen = null, petSeen = null, mayorSeen = null;
+		String purseSeen = null, bitsSeen = null, coopBankSeen = null, personalBankSeen = null, genericBankSeen = null, petSeen = null, mayorSeen = null;
 		String eventSeen = "", slayerQuestSeen = "", godPotSeen = null, cookieSeen = null, dungeonSeen = "";
 		String tabMithril = null, tabGem = null, tabGlacite = null;
 		int tabMp = 0, sbLvlSeen = 0, tabHotm = 0;
@@ -834,6 +862,8 @@ public class McQueenAssistant {
 					if (bm.find()) bitsSeen = bm.group(1);
 					Matcher mm = MAYOR_PATTERN.matcher(clean);
 					if (mm.find()) mayorSeen = capitalize(mm.group(1));
+					Matcher dfm = DUNGEON_FLOOR_PATTERN.matcher(stripped);
+					if (dfm.find()) lastDungeonFloor = "Catacombs (" + dfm.group(1).trim() + ")";
 
 					if (clean.equals("slayer quest")) { inSlayer = true; continue; }
 					else if (inSlayer) {
@@ -910,10 +940,26 @@ public class McQueenAssistant {
 
 					Matcher prm = TAB_PROFILE_PATTERN.matcher(clean);
 					if (prm.find() && detectedProfile.isEmpty()) detectedProfile = capitalize(prm.group(1));
-					Matcher bkm = BANK_PATTERN.matcher(clean);
-					if (bkm.find()) bankSeen = bkm.group(1);
-					Matcher mpm = TAB_MP_PATTERN.matcher(clean);
-					if (mpm.find()) { try { tabMp = Integer.parseInt(mpm.group(1).replace(",", "")); } catch (NumberFormatException ignored) {} }
+					Matcher splitBk = BANK_SPLIT_PATTERN.matcher(clean);
+					if (splitBk.find()) {
+						coopBankSeen = splitBk.group(1);
+						personalBankSeen = splitBk.group(2);
+					} else {
+						Matcher pBk = PERSONAL_BANK_PATTERN.matcher(clean);
+						if (pBk.find()) {
+							personalBankSeen = pBk.group(1);
+						} else {
+							Matcher cBk = COOP_BANK_PATTERN.matcher(clean);
+							if (cBk.find()) {
+								coopBankSeen = cBk.group(1);
+							} else {
+								Matcher bkm = BANK_PATTERN.matcher(clean);
+								if (bkm.find()) genericBankSeen = bkm.group(1);
+							}
+						}
+					}
+					int parsedMp = extractMagicalPowerFromLine(clean);
+					if (parsedMp > 0) tabMp = Math.max(tabMp, parsedMp);
 					Matcher sbm = SB_LEVEL_PATTERN.matcher(clean);
 					if (sbm.find()) { try { sbLvlSeen = Math.max(sbLvlSeen, Integer.parseInt(sbm.group(1))); } catch (NumberFormatException ignored) {} }
 					Matcher mm = MAYOR_PATTERN.matcher(clean);
@@ -958,7 +1004,23 @@ public class McQueenAssistant {
 		if (ironmanSeen && !snap.ironman) { snap.ironman = true; dirty = true; }
 		if (purseSeen != null) snap.purse = purseSeen;
 		if (bitsSeen != null) snap.bits = bitsSeen;
-		if (bankSeen != null && !bankSeen.equals(snap.bank)) { snap.bank = bankSeen; dirty = true; }
+		boolean bankChanged = false;
+		if (personalBankSeen != null && !personalBankSeen.equals(snap.personalBank)) { snap.personalBank = personalBankSeen; bankChanged = true; }
+		if (coopBankSeen != null && !coopBankSeen.equals(snap.coopBank)) { snap.coopBank = coopBankSeen; bankChanged = true; }
+		if (genericBankSeen != null) {
+			double genVal = McQueenEconomyTracker.parseCoins(genericBankSeen);
+			double persVal = McQueenEconomyTracker.parseCoins(snap.personalBank);
+			if (genVal > 0.0 || (persVal <= 0.0 && !"0".equals(snap.bank))) {
+				if (!genericBankSeen.equals(snap.coopBank) && personalBankSeen == null && coopBankSeen == null) {
+					snap.coopBank = genericBankSeen;
+					bankChanged = true;
+				}
+			}
+		}
+		if (bankChanged) {
+			refreshCombinedBankDisplay(snap);
+			dirty = true;
+		}
 		if (petSeen != null && !petSeen.isEmpty() && !petSeen.equals(snap.activePet)) { snap.activePet = petSeen; dirty = true; }
 		if (mayorSeen != null && !mayorSeen.isEmpty() && !mayorSeen.equals(snap.mayorName)) { snap.mayorName = mayorSeen; dirty = true; }
 		if (sbLvlSeen > 0 && sbLvlSeen != snap.skyblockLevel) { snap.skyblockLevel = sbLvlSeen; dirty = true; }
@@ -996,8 +1058,25 @@ public class McQueenAssistant {
 		if (tracker != null && !tracker.getCurrentZone().isEmpty()) snap.currentZone = tracker.getCurrentZone();
 		else if (SBInfo.getInstance() != null && SBInfo.getInstance().getLocation() != null) snap.currentZone = SBInfo.getInstance().getLocation();
 
-		int bestMp = Math.max(tabMp, AccessoryBagOverlay.getLastComputedMagicalPower());
-		if (bestMp > 0 && bestMp != snap.magicalPower) { snap.magicalPower = bestMp; dirty = true; }
+		if (tabMp > 0) {
+			if (tabMp != snap.authoritativeMp || tabMp != snap.magicalPower) {
+				snap.authoritativeMp = tabMp;
+				snap.magicalPower = tabMp;
+				dirty = true;
+			}
+		} else if (snap.authoritativeMp > 0) {
+			// Authoritative Maxwell/Tab MP is locked—never let a partial bag count overwrite it downward!
+			if (snap.magicalPower != snap.authoritativeMp) {
+				snap.magicalPower = snap.authoritativeMp;
+				dirty = true;
+			}
+		} else {
+			int bagMp = AccessoryBagOverlay.getLastComputedMagicalPower();
+			if (bagMp > 0 && bagMp != snap.magicalPower) {
+				snap.magicalPower = bagMp;
+				dirty = true;
+			}
+		}
 		snap.lastUpdatedMs = System.currentTimeMillis();
 	}
 
@@ -1350,25 +1429,39 @@ public class McQueenAssistant {
 			if (!eq.isEmpty()) { snap.equipment.clear(); snap.equipment.addAll(eq); dirty = true; }
 			return;
 		}
-		if (title.contains("accessory bag") || title.contains("thaumaturgy")) {
-			if (title.contains("thaumaturgy")) {
+		boolean isMaxwellOrPowerMenu = title.contains("thaumaturgy") || title.contains("maxwell")
+			|| title.contains("accessory bag power") || title.contains("select power")
+			|| title.contains("power stone") || title.contains("stats tuning") || title.contains("tuning")
+			|| title.contains("your stats");
+		if (title.contains("accessory bag") || isMaxwellOrPowerMenu) {
+			if (isMaxwellOrPowerMenu) {
 				for (int i = 0; i < sz; i++) {
 					ItemStack st = inv.getStackInSlot(i);
 					if (st == null) continue;
+					String dispClean = McQueenCrystalTracker.stripClean(McQueenEconomyTracker.getRealDisplayName(st));
+					int dMp = extractMagicalPowerFromLine(dispClean);
+					if (dMp > 0) { snap.authoritativeMp = dMp; snap.magicalPower = dMp; dirty = true; }
 					for (String lc : McQueenEconomyTracker.readRawLoreClean(st)) {
-						Matcher mpm = TAB_MP_PATTERN.matcher(lc);
-						if (mpm.find()) { try { int mp = Integer.parseInt(mpm.group(1).replace(",", "")); if (mp > 0) { snap.magicalPower = mp; dirty = true; } } catch (NumberFormatException ignored) {} }
+						int mp = extractMagicalPowerFromLine(lc);
+						if (mp > 0) { snap.authoritativeMp = mp; snap.magicalPower = mp; dirty = true; }
 						Matcher psm = POWER_STONE_PATTERN.matcher(lc);
 						if (psm.find()) { snap.powerStone = capitalizeWords(psm.group(1).trim()); dirty = true; }
 					}
 				}
 			} else {
+				int maxAccSlot = (sz >= 18) ? Math.min(45, sz - 9) : sz;
 				List<String> accList = new ArrayList<String>();
-				for (int i = 0; i < Math.min(sz, 45); i++) {
+				for (int i = 0; i < sz; i++) {
 					ItemStack st = inv.getStackInSlot(i);
 					if (st == null) continue;
-					String real = McQueenEconomyTracker.getRealDisplayName(st);
-					if (!McQueenEconomyTracker.isMenuFiller(st, real)) accList.add(real);
+					for (String lc : McQueenEconomyTracker.readRawLoreClean(st)) {
+						int mp = extractMagicalPowerFromLine(lc);
+						if (mp > 0) { snap.authoritativeMp = mp; snap.magicalPower = mp; dirty = true; }
+					}
+					if (i < maxAccSlot) {
+						String real = McQueenEconomyTracker.getRealDisplayName(st);
+						if (!McQueenEconomyTracker.isMenuFiller(st, real)) accList.add(real);
+					}
 				}
 				if (!accList.isEmpty()) { snap.accessoryPages.put("Page " + extractPageNumber(rawTitle), accList); dirty = true; }
 			}
@@ -1398,13 +1491,39 @@ public class McQueenAssistant {
 				if (m.matches()) { int lv = parseRomanOrInt(m.group(2)); if (lv > 0) { snap.skills.put(capitalize(m.group(1)), lv); dirty = true; } }
 			}
 		} else if (title.contains("bank")) {
+			boolean titlePersonal = title.contains("personal");
+			boolean titleCoop = title.contains("co-op") || title.contains("coop");
 			for (int i = 0; i < sz; i++) {
 				ItemStack st = inv.getStackInSlot(i);
 				if (st == null) continue;
+				String dispLow = McQueenCrystalTracker.stripClean(McQueenEconomyTracker.getRealDisplayName(st));
+				boolean itemPersonal = titlePersonal || dispLow.contains("personal");
+				boolean itemCoop = !itemPersonal && (titleCoop || dispLow.contains("co-op") || dispLow.contains("coop"));
 				for (String line : McQueenEconomyTracker.readRawLoreClean(st)) {
-					Matcher m = BANK_PATTERN.matcher(line);
-					if (m.find()) { snap.bank = m.group(1); dirty = true; break; }
-					if (line.contains("current balance:")) { String v = line.replace("current balance:", "").trim(); if (!v.isEmpty()) { snap.bank = v; dirty = true; } }
+					String val = null;
+					Matcher cm = COIN_BALANCE_PATTERN.matcher(line);
+					if (cm.find()) val = cm.group(1);
+					else {
+						Matcher pm = PERSONAL_BANK_PATTERN.matcher(line);
+						if (pm.find()) { itemPersonal = true; val = pm.group(1); }
+						else {
+							Matcher bm = BANK_PATTERN.matcher(line);
+							if (bm.find()) val = bm.group(1);
+						}
+					}
+					if (val != null && !val.isEmpty()) {
+						if (itemPersonal) { snap.personalBank = val; dirty = true; }
+						else if (itemCoop) { snap.coopBank = val; dirty = true; }
+						else {
+							double parsed = McQueenEconomyTracker.parseCoins(val);
+							if (parsed > 0.0 || McQueenEconomyTracker.parseCoins(snap.personalBank) <= 0.0) {
+								snap.coopBank = val;
+								dirty = true;
+							}
+						}
+						refreshCombinedBankDisplay(snap);
+						break;
+					}
 				}
 			}
 		} else if (title.contains("slayer")) {
@@ -1732,10 +1851,12 @@ public class McQueenAssistant {
 			return;
 		}
 		if (clean.contains("slayer quest failed") || (clean.contains("your slayer quest") && clean.contains("failed"))) {
+			recordDeathOrFailSnapshot("Slayer Failed", rawStripped);
 			triggerAmbientBanter("slayer_fail", "");
 			return;
 		}
 		if (clean.contains("you died") || clean.startsWith("you fell into the void") || clean.startsWith("you were killed by")) {
+			recordDeathOrFailSnapshot("Death", rawStripped);
 			triggerAmbientBanter("death", "");
 			return;
 		}
@@ -2156,6 +2277,18 @@ public class McQueenAssistant {
 				} else if ("set_pet".equals(action) && !val.isEmpty()) {
 					s.activePet = val; dirty = true; saveProfiles();
 					return "Updated active pet to " + val + ".";
+				} else if ("set_mp".equals(action)) {
+					try {
+						int mp = Integer.parseInt(val.replaceAll("[^0-9]", ""));
+						if (mp > 0 && mp <= 5000) {
+							s.authoritativeMp = mp;
+							s.magicalPower = mp;
+							dirty = true;
+							saveProfiles();
+							return "Locked authoritative Magical Power to " + mp + " MP.";
+						}
+					} catch (NumberFormatException ignored) {}
+					return "Invalid MP value.";
 				}
 				return "Unknown profile fix action: " + action;
 			}
@@ -2348,20 +2481,27 @@ public class McQueenAssistant {
 	private String buildStatusSummary() {
 		ProfileSnapshot s = getCurrentSnapshot();
 		McQueenAssistantConfig c = cfg();
+		int mp = getEffectiveMagicalPower(s);
+		double sa = getSkillAverage();
+		String activeModel = !lastSuccessfulModel.isEmpty()
+			? lastSuccessfulModel
+			: (sanitizeModelId(c != null ? c.geminiModel : "") + " (ready)");
 		StringBuilder sb = new StringBuilder();
 		sb.append("Scanned Profile: ").append(s.profileName).append(" (").append(s.ironman ? "Ironman" : "Main").append(")");
 		if (s.skyblockLevel > 0) sb.append(" | SB Lv ").append(s.skyblockLevel);
+		if (sa > 0.0) sb.append(" | SA ").append(String.format(Locale.US, "%.1f", sa));
+		sb.append("\n- Purse: ").append(s.purse).append(" | Bank: ").append(s.bank)
+			.append(" | MP: ").append(mp).append(s.authoritativeMp > 0 ? " (Maxwell)" : " (Bag Est)");
 		sb.append("\n- Pet: ").append(s.activePet).append(" | HotM: ").append(s.hotmTier)
-			.append(" (M:").append(s.mithrilPowder).append(" G:").append(s.gemstonePowder).append(") | MP: ").append(s.magicalPower);
-		sb.append("\n- Deep Menus (").append(s.menuSnapshots.size()).append("): ").append(trimListString(new ArrayList<String>(s.menuSnapshots.keySet()), 130));
+			.append(" (M:").append(s.mithrilPowder).append(" G:").append(s.gemstonePowder).append(")");
+		sb.append("\n- Deep Menus (").append(s.menuSnapshots.size()).append("): ").append(trimListString(new ArrayList<String>(s.menuSnapshots.keySet()), 120));
 		sb.append("\n- Storage: Wardrobe ").append(s.wardrobeSets.size()).append(", E-Chest ").append(s.enderChestPages.size())
 			.append(" pgs, Backpacks ").append(s.backpacks.size()).append(", Pets ").append(s.allPets.size())
 			.append(", Forge ").append(s.forgeSlots.size());
-		sb.append("\n- Session: ").append(buildShortSessionStats())
+		sb.append("\n- Active Model: ").append(activeModel)
 			.append(" | DirectChat=").append(c != null && c.directChatMode ? "ON" : "OFF")
 			.append(" | Quiet=").append(isQuietModeActive() ? "ON" : "OFF")
 			.append(" | LiveRules=").append(liveRules.extraTrashDrops.size() + liveRules.extraUsefulDrops.size() + liveRules.customChatTriggers.size())
-			.append(" | Notes=").append(getCurrentNotesList().size())
 			.append(" | Prices=").append(economyTracker != null ? economyTracker.getCachedPriceCount() : 0);
 		return sb.toString();
 	}
@@ -2466,6 +2606,9 @@ public class McQueenAssistant {
 		if (instant != null) {
 			if (!instant.isEmpty()) {
 				lastReply = instant;
+				if (openGuiOnFinish) {
+					appendGuiHistoryTurn(q, instant, true);
+				}
 				deliverAnswer(instant, openGuiOnFinish);
 			}
 			return;
@@ -2478,6 +2621,7 @@ public class McQueenAssistant {
 		if (apiKey.isEmpty()) {
 			String offline = generateOfflineAnswer(q);
 			lastReply = offline;
+			appendGuiHistoryTurn(q, offline, true);
 			deliverAnswer(offline, openGuiOnFinish);
 			return;
 		}
@@ -2559,13 +2703,8 @@ public class McQueenAssistant {
 				}
 				final boolean success = !rawReply.isEmpty();
 				if (success) {
-					synchronized (McQueenAssistant.this) {
-						List<ChatTurn> hist = getCurrentHistoryList();
-						hist.add(new ChatTurn(q, rawReply));
-						while (hist.size() > MAX_CHAT_TURNS) hist.remove(0);
-						memoryDirty = true;
-						saveChatMemory();
-					}
+					lastSuccessfulModel = lastTriedModel;
+					appendGuiHistoryTurn(q, rawReply, false);
 					lastApiDiagnostic = "";
 				} else if (finalRes != null && finalRes.errorReason != null) {
 					lastApiDiagnostic = lastTriedModel + ": " + finalRes.errorReason;
@@ -2589,6 +2728,9 @@ public class McQueenAssistant {
 						for (String fLog : fixLogCopy) {
 							McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Live Fix Applied: " + EnumChatFormatting.AQUA + fLog);
 						}
+						if (!success && openGuiOnFinish) {
+							appendGuiHistoryTurn(q, finalAnswer, true);
+						}
 						deliverAnswer(finalAnswer, openGuiOnFinish);
 					}
 				});
@@ -2604,8 +2746,13 @@ public class McQueenAssistant {
 		String clean = answer.replace("\r", "").replace("**", "").replace("*", "").trim();
 		if (clean.isEmpty()) return;
 		if (openGui) {
-			sendAiChat(clean.length() > 140 ? (clean.replace("\n", " ").substring(0, 137) + "...") : clean);
-			NotEnoughUpdates.INSTANCE.openGui = new McQueenAssistantGui();
+			Minecraft mc = Minecraft.getMinecraft();
+			if (mc != null && mc.currentScreen instanceof McQueenAssistantGui) {
+				((McQueenAssistantGui) mc.currentScreen).onNewMessageArrived();
+			} else {
+				sendAiChat(clean.length() > 140 ? (clean.replace("\n", " ").substring(0, 137) + "...") : clean);
+				NotEnoughUpdates.INSTANCE.openGui = new McQueenAssistantGui();
+			}
 			return;
 		}
 		String[] lines = clean.split("\n");
@@ -2634,9 +2781,13 @@ public class McQueenAssistant {
 			+ langDesc + " "
 			+ "Be a real person in chat—not a robotic Q&A helpdesk! "
 			+ "For casual banter, greetings, or venting, reply in 1-2 short, natural conversational lines without bullet points or stat lectures. "
-			+ "For SkyBlock strategy, gear checks, mining/dungeon/garden/economy questions, give concrete, sharp advice in 2-4 compact lines (plain text, NO markdown stars or headers). "
-			+ "STRICT FAKEPIXEL RULES: Rely only on the player's scanned stats/menus/held item; never tell an Ironman to buy on AH/BZ; never invent Hypixel prices if missing from the Fakepixel cache; never assume Hypixel-only updates. "
-			+ "LIVE SELF-REPAIR TOOLS: Whenever the player asks you to ignore/watch a drop, fix a missed alert (check RECENT SERVER CHAT to pick the exact keyword), fix a stuck daily/Forge/HotM/Pet, reset a glitched price, add a recipe, change your vibe/language/name/quiet/direct chat, remember a personal note, set a goal, undo a fix, or dump a bug report, call the matching tool immediately and confirm warmly in character.";
+			+ "For SkyBlock strategy, gear checks, death diagnosis, mining/dungeon/garden/economy questions, give concrete, sharp advice in 2-4 compact lines (plain text, NO markdown stars or headers). "
+			+ "STRICT ACCURACY & BUDGET RULES: "
+			+ "1) ALWAYS trust the latest PLAYER CONTEXT numbers (MP, Purse, Bank, Pet, Armor, HotM, Skills) over any older numbers mentioned in previous chat turns! "
+			+ "2) Check Total Liquid Budget (Purse + Bank) before suggesting purchases—NEVER recommend endgame 500M-1B+ items (like Golden Dragon, Hyperion, or Terminator) as an immediate buy when their budget is much smaller unless they ask for a long-term goal. "
+			+ "3) NEVER invent invalid SkyBlock combos or mix item categories (e.g. Waxed is an equipment reforge, NOT a pet; pets use Pet Items like Dwarf Turtle Shelmet, Crochet Tiger Plushie, Minos Relic, Antique Remedies, Textbook—never armor/equipment reforges). "
+			+ "4) Never tell an Ironman to buy on AH/BZ, never invent Hypixel prices if missing from the Fakepixel cache, and never assume Hypixel-only updates. "
+			+ "LIVE SELF-REPAIR TOOLS: Whenever the player asks you to ignore/watch a drop, fix a missed alert (check RECENT SERVER CHAT to pick the exact keyword), fix a stuck daily/Forge/HotM/Pet/MP, reset a glitched price, add a recipe, change your vibe/language/name/quiet/direct chat, remember a personal note, set a goal, undo a fix, or dump a bug report, call the matching tool immediately and confirm warmly in character.";
 	}
 
 	private boolean isCasualMessage(String qLow) {
@@ -2650,7 +2801,8 @@ public class McQueenAssistant {
 			"craft", "ah", "bz", "bazaar", "npc", "coin", "money", "upgrade", "mayor",
 			"what should", "next", "plan", "todo", "goal", "bestiary", "recipe", "collection",
 			"bug", "fix", "ignore", "watch", "alert", "missed", "stuck", "undo", "quiet",
-			"mute", "vibe", "hinglish", "english", "remember", "note", "session", "grind"
+			"mute", "vibe", "hinglish", "english", "remember", "note", "session", "grind",
+			"die", "died", "death", "fail", "failed", "survive", "kill", "killed", "heal", "healing", "bank", "budget"
 		};
 		for (String k : stratKws) { if (qLow.contains(k)) return false; }
 		return true;
@@ -2680,8 +2832,13 @@ public class McQueenAssistant {
 		sb.append("PLAYER CONTEXT:\n");
 		sb.append("- Profile: ").append(s.profileName).append(" (").append(s.ironman ? "IRONMAN" : "Normal").append(")");
 		if (s.skyblockLevel > 0) sb.append(" | SB Lv: ").append(s.skyblockLevel);
-		sb.append(" | Purse: ").append(s.purse).append(" | Bank: ").append(s.bank).append(" | Bits: ").append(s.bits).append("\n");
-		sb.append("- Zone: ").append(s.currentZone).append(" | Pet: ").append(s.activePet).append(" | MP: ").append(s.magicalPower);
+		double totalBudget = computeTotalLiquidBudget(s);
+		int effMp = getEffectiveMagicalPower(s);
+		sb.append(" | Purse: ").append(s.purse).append(" | Bank: ").append(s.bank);
+		if (totalBudget > 0.0) sb.append(" | Total Liquid Budget: ~").append(McQueenEconomyTracker.formatCoins(totalBudget));
+		sb.append(" | Bits: ").append(s.bits).append("\n");
+		sb.append("- Zone: ").append(s.currentZone).append(" | Pet: ").append(s.activePet).append(" | MP: ").append(effMp);
+		if (s.authoritativeMp > 0) sb.append(" [Maxwell Verified]");
 		if (!s.powerStone.isEmpty()) sb.append(" (").append(s.powerStone).append(")");
 		sb.append(" | Mayor: ").append(s.mayorName).append("\n");
 		sb.append("- HotM: ").append(s.hotmTier).append(" (M:").append(s.mithrilPowder).append(" G:").append(s.gemstonePowder).append(") | Cata: ").append(s.catacombsLevel);
@@ -2727,6 +2884,17 @@ public class McQueenAssistant {
 
 		appendRelevantMenuSnapshots(sb, s.menuSnapshots, qLow);
 
+		// Attach post-death / Slayer fail diagnosis context + healing items when relevant
+		boolean askingDeathOrSurvival = containsAny(qLow, "die", "died", "death", "fail", "failed", "survive", "ehp", "heal", "healing", "boss", "slayer", "dungeon", "tank", "kill", "killed", "voidgloom", "f7", "ghost");
+		boolean recentDeath = !lastDeathOrFailContext.isEmpty() && (System.currentTimeMillis() - lastDeathOrFailTimeMs) < 10L * 60L * 1000L;
+		if (recentDeath || (askingDeathOrSurvival && !lastDeathOrFailContext.isEmpty())) {
+			sb.append("- Recent Death/Fail Diagnosis: ").append(lastDeathOrFailContext).append("\n");
+		}
+		if (askingDeathOrSurvival) {
+			List<String> heals = scanHealingAndSurvivalItems(s);
+			sb.append("- Healing/Survival Gear Detected: ").append(heals.isEmpty() ? "None found in hotbar/inventory" : trimListString(heals, 220)).append("\n");
+		}
+
 		// Attach recent official server chat lines if user is reporting a missed alert, drop, or bug!
 		if (containsAny(qLow, "miss", "missed", "alert", "bug", "fix", "chat", "drop", "trigger", "ghast", "event", "broken", "detect", "didn't", "didnt", "not working")) {
 			List<String> tail = new ArrayList<String>();
@@ -2754,7 +2922,7 @@ public class McQueenAssistant {
 		decls.add(fnDecl("add_chat_alert_rule", "Add a live server chat keyword alert rule when Fakepixel changes a message format or adds a new event.",
 			new String[]{"keyword", "alert_text"}, new String[]{"Lowercase substring from server chat to match", "Short alert text to show in chat"}));
 		decls.add(fnDecl("fix_profile_state", "Repair a stuck profile stat, daily checklist, Forge slot, or open GUI scanner cache.",
-			new String[]{"action", "value"}, new String[]{"mark_daily_exp, mark_daily_comms, clear_forge, reset_gui_cache, set_hotm, or set_pet", "Optional value for set_hotm or set_pet"}));
+			new String[]{"action", "value"}, new String[]{"mark_daily_exp, mark_daily_comms, clear_forge, reset_gui_cache, set_hotm, set_pet, or set_mp", "Optional value for set_hotm, set_pet, or set_mp"}));
 		decls.add(fnDecl("fix_economy", "Reset a glitched cached Fakepixel price, add a custom recipe override, or mute/unmute AH deal toasts.",
 			new String[]{"action", "item_name", "details"}, new String[]{"reset_price, add_recipe, or toggle_ah_toasts", "Item name", "Ingredients (Item1:Qty, Item2:Qty) or on/off"}));
 		decls.add(fnDecl("update_companion_settings", "Change companion vibe, language, name, direct_chat, ambient_banter, or quiet_minutes.",
@@ -2799,7 +2967,7 @@ public class McQueenAssistant {
 		JsonArray contents = new JsonArray();
 		if (history != null) {
 			for (ChatTurn turn : history) {
-				if (turn == null) continue;
+				if (turn == null || turn.localOnly) continue;
 				contents.add(buildContentTurn("user", turn.userQuestion));
 				contents.add(buildContentTurn("model", turn.assistantReply));
 			}
@@ -3063,6 +3231,103 @@ public class McQueenAssistant {
 			comp.setChatStyle(style);
 			mc.thePlayer.addChatMessage(comp);
 		}
+	}
+
+	// --- Authoritative MP, Bank, Budget, Death Diagnosis & GUI History Helpers ---
+
+	private synchronized void appendGuiHistoryTurn(String userMsg, String replyMsg, boolean localOnly) {
+		List<ChatTurn> hist = getCurrentHistoryList();
+		hist.add(new ChatTurn(userMsg, replyMsg, localOnly));
+		while (hist.size() > MAX_CHAT_TURNS) hist.remove(0);
+		memoryDirty = true;
+		saveChatMemory();
+	}
+
+	private static int extractMagicalPowerFromLine(String cleanLine) {
+		if (cleanLine == null || cleanLine.isEmpty()) return 0;
+		Matcher m1 = TAB_MP_PATTERN.matcher(cleanLine);
+		if (m1.find()) {
+			try {
+				int v = Integer.parseInt(m1.group(1).replace(",", ""));
+				if (v > 0 && v <= 5000) return v;
+			} catch (NumberFormatException ignored) {}
+		}
+		Matcher m2 = MP_REVERSE_PATTERN.matcher(cleanLine);
+		if (m2.find()) {
+			try {
+				int v = Integer.parseInt(m2.group(1).replace(",", ""));
+				if (v > 0 && v <= 5000) return v;
+			} catch (NumberFormatException ignored) {}
+		}
+		return 0;
+	}
+
+	private static void refreshCombinedBankDisplay(ProfileSnapshot snap) {
+		if (snap == null) return;
+		double pVal = McQueenEconomyTracker.parseCoins(snap.personalBank);
+		double cVal = McQueenEconomyTracker.parseCoins(snap.coopBank);
+		if (pVal > 0.0 && cVal > 0.0) {
+			snap.bank = McQueenEconomyTracker.formatCoins(pVal + cVal) + " (P:" + snap.personalBank + ")";
+		} else if (pVal > 0.0) {
+			snap.bank = snap.personalBank;
+		} else if (cVal > 0.0) {
+			snap.bank = snap.coopBank;
+		} else if (!snap.personalBank.isEmpty() || !snap.coopBank.isEmpty()) {
+			snap.bank = "0";
+		}
+	}
+
+	private static double computeTotalLiquidBudget(ProfileSnapshot snap) {
+		if (snap == null) return 0.0;
+		double purseVal = McQueenEconomyTracker.parseCoins(snap.purse);
+		double pVal = McQueenEconomyTracker.parseCoins(snap.personalBank);
+		double cVal = McQueenEconomyTracker.parseCoins(snap.coopBank);
+		double bankVal = (pVal > 0.0 || cVal > 0.0) ? (pVal + cVal) : McQueenEconomyTracker.parseCoins(snap.bank);
+		return purseVal + bankVal;
+	}
+
+	private void recordDeathOrFailSnapshot(String kind, String rawLine) {
+		ProfileSnapshot s = getCurrentSnapshot();
+		List<String> armShow = !s.equippedArmorDetailed.isEmpty() ? s.equippedArmorDetailed : s.equippedArmor;
+		String held = describeCurrentlyHeldItem();
+		String loc = !lastDungeonFloor.isEmpty() && s.currentZone.toLowerCase(Locale.US).contains("catacomb")
+			? lastDungeonFloor
+			: (s.currentZone.isEmpty() ? "SkyBlock" : s.currentZone);
+		StringBuilder sb = new StringBuilder();
+		sb.append(kind).append(" (").append(rawLine).append(") at ").append(loc);
+		if (!s.activeSlayerQuest.isEmpty()) sb.append(" | Slayer: ").append(s.activeSlayerQuest);
+		sb.append(" | MP: ").append(getEffectiveMagicalPower(s));
+		if (!s.powerStone.isEmpty()) sb.append(" (").append(s.powerStone).append(")");
+		sb.append(" | Pet: ").append(s.activePet);
+		if (!armShow.isEmpty()) sb.append(" | Armor: ").append(trimListString(armShow, 180));
+		if (!held.isEmpty()) sb.append(" | Held: ").append(held.length() > 90 ? held.substring(0, 87) + "..." : held);
+		lastDeathOrFailContext = sb.toString();
+		lastDeathOrFailTimeMs = System.currentTimeMillis();
+	}
+
+	private static List<String> scanHealingAndSurvivalItems(ProfileSnapshot s) {
+		List<String> found = new ArrayList<String>();
+		if (s == null) return found;
+		String[] kws = new String[]{
+			"wand of atonement", "wand of restoration", "wand of mending", "wand of healing",
+			"florid zombie sword", "ornate zombie sword", "zombie sword",
+			"plasmaflux", "overflux", "mana flux", "radiant power orb",
+			"wither cloak", "gloomlock", "soul whip", "hyperion", "astraea", "scylla", "gyro", "ice spray"
+		};
+		List<String> pool = new ArrayList<String>();
+		pool.addAll(s.hotbarDetailed);
+		pool.addAll(s.fullInventory);
+		for (String item : pool) {
+			if (item == null) continue;
+			String low = item.toLowerCase(Locale.US);
+			for (String kw : kws) {
+				if (low.contains(kw)) {
+					if (!found.contains(item)) found.add(item);
+					break;
+				}
+			}
+		}
+		return found;
 	}
 
 	// --- Helpers & Disk Persistence (Profiles + Live Rules + Persistent Chat Memory) ---
