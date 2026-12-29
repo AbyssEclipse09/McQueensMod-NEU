@@ -14,6 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiChest;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.entity.boss.BossStatus;
+import net.minecraft.entity.item.EntityArmorStand;
 import net.minecraft.event.ClickEvent;
 import net.minecraft.event.HoverEvent;
 import net.minecraft.inventory.ContainerChest;
@@ -214,6 +215,10 @@ public class McQueenAssistant {
 		public Map<String, String> nucleusCrystals = new LinkedHashMap<String, String>();
 		public Map<String, ForgeJob> forgeSlots = new LinkedHashMap<String, ForgeJob>();
 		public Map<String, List<String>> menuSnapshots = new LinkedHashMap<String, List<String>>();
+		public int minionSlots = 0;
+		public int craftedMinions = 0;
+		public String nextMinionSlotInfo = "";
+		public Map<String, String> placedMinions = new LinkedHashMap<String, String>();
 
 		public void ensureInitialized() {
 			if (dailiesDone == null) dailiesDone = new LinkedHashSet<String>();
@@ -232,6 +237,8 @@ public class McQueenAssistant {
 			if (nucleusCrystals == null) nucleusCrystals = new LinkedHashMap<String, String>();
 			if (forgeSlots == null) forgeSlots = new LinkedHashMap<String, ForgeJob>();
 			if (menuSnapshots == null) menuSnapshots = new LinkedHashMap<String, List<String>>();
+			if (placedMinions == null) placedMinions = new LinkedHashMap<String, String>();
+			if (nextMinionSlotInfo == null) nextMinionSlotInfo = "";
 			if (glacitePowder == null) glacitePowder = "0";
 			if (powerStone == null) powerStone = "";
 			if (gardenCopper == null) gardenCopper = "";
@@ -305,6 +312,9 @@ public class McQueenAssistant {
 	private static final Pattern BESTIARY_MILESTONE_PATTERN = Pattern.compile("bestiary\\s*milestone\\s*([ivxlcdm]+|\\d+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern POWER_STONE_PATTERN = Pattern.compile("selected\\s*power[:\\s]+([a-z\\s]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern GARDEN_LVL_PATTERN = Pattern.compile("garden\\s*(?:level|lvl)?\\s*([ivxlcdm]+|\\d+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MINION_SLOTS_PATTERN = Pattern.compile("(?:unlocked\\s+)?minion\\s+slots?[:\\s]+(\\d+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern MINIONS_PLACED_PATTERN = Pattern.compile("(\\d+)\\s*/\\s*(\\d+)\\s+minions?\\s+placed", Pattern.CASE_INSENSITIVE);
+	private static final Pattern UNIQUE_MINIONS_PATTERN = Pattern.compile("(?:unique|crafted)\\s+minions?[:\\s]+(\\d+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern COPPER_PATTERN = Pattern.compile("copper[:\\s]+([0-9.,kmb]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern DURATION_PATTERN = Pattern.compile("(?:(\\d+)\\s*d)?\\s*(?:(\\d+)\\s*h)?\\s*(?:(\\d+)\\s*m)?\\s*(?:(\\d+)\\s*s)?", Pattern.CASE_INSENSITIVE);
 	private static final Pattern CRYSTAL_PATTERN = Pattern.compile("^(jade|amber|amethyst|sapphire|topaz)\\s*(?:crystal)?[:\\s]+(not found|found|placed)", Pattern.CASE_INSENSITIVE);
@@ -428,6 +438,7 @@ public class McQueenAssistant {
 		if (economyTracker != null) {
 			economyTracker.setAhToastSuppressed(liveRules.muteAhDealToasts);
 		}
+		McQueenGemstoneRoute.getInstance().init(neuDir);
 	}
 
 	public McQueenEconomyTracker getEconomyTracker() { return economyTracker; }
@@ -523,10 +534,23 @@ public class McQueenAssistant {
 	 * Intercepts @<HerName> <msg> anytime, OR all non-command chat when Direct Chat Mode is ON.
 	 */
 	public boolean interceptOutgoingChat(String rawMessage) {
-		McQueenAssistantConfig c = cfg();
-		if (c == null || !c.enabled || rawMessage == null) return false;
+		if (rawMessage == null) return false;
 		String trimmed = rawMessage.trim();
-		if (trimmed.isEmpty() || trimmed.startsWith("/")) return false;
+		if (trimmed.isEmpty()) return false;
+
+		// Handle /mq gr ... (Gemstone Route) directly without modifying McQueenCommand
+		String cmdLow = trimmed.toLowerCase(Locale.US);
+		if (cmdLow.equals("/mq gr") || cmdLow.startsWith("/mq gr ")
+			|| cmdLow.equals("/mq gemstoneroute") || cmdLow.startsWith("/mq gemstoneroute ")) {
+			String[] parts = trimmed.split("\\s+");
+			String[] subArgs = (parts.length > 2) ? java.util.Arrays.copyOfRange(parts, 2, parts.length) : new String[0];
+			McQueenGemstoneRoute.getInstance().handleCommandArgs(subArgs);
+			return true;
+		}
+
+		McQueenAssistantConfig c = cfg();
+		if (c == null || !c.enabled) return false;
+		if (trimmed.startsWith("/")) return false;
 
 		String myName = getAiName().toLowerCase(Locale.US);
 		String low = trimmed.toLowerCase(Locale.US);
@@ -706,6 +730,9 @@ public class McQueenAssistant {
 	}
 
 	public void onClientTick(Minecraft mc) {
+		if (mc != null && mc.theWorld != null && mc.thePlayer != null) {
+			McQueenGemstoneRoute.getInstance().onClientTick(mc);
+		}
 		McQueenAssistantConfig c = cfg();
 		if (c == null || !c.enabled || mc == null || mc.theWorld == null || mc.thePlayer == null) return;
 		tickCounter++;
@@ -962,6 +989,8 @@ public class McQueenAssistant {
 					if (parsedMp > 0) tabMp = Math.max(tabMp, parsedMp);
 					Matcher sbm = SB_LEVEL_PATTERN.matcher(clean);
 					if (sbm.find()) { try { sbLvlSeen = Math.max(sbLvlSeen, Integer.parseInt(sbm.group(1))); } catch (NumberFormatException ignored) {} }
+					Matcher mpm2 = MINIONS_PLACED_PATTERN.matcher(clean);
+					if (mpm2.find()) { try { int sl = Integer.parseInt(mpm2.group(2)); if (sl > 0 && sl <= 40) { ProfileSnapshot ts = getCurrentSnapshot(); if (sl > ts.minionSlots) { ts.minionSlots = sl; dirty = true; } } } catch (NumberFormatException ignored) {} }
 					Matcher mm = MAYOR_PATTERN.matcher(clean);
 					if (mm.find()) mayorSeen = capitalize(mm.group(1));
 
@@ -1176,7 +1205,8 @@ public class McQueenAssistant {
 	private void captureUniversalMenuSnapshot(String rawTitle, String titleClean, IInventory inv, int sz, ProfileSnapshot snap) {
 		if (titleClean.contains("ender chest") || titleClean.contains("backpack")
 			|| titleClean.contains("personal vault") || titleClean.contains("accessory bag")
-			|| titleClean.startsWith("wardrobe") || titleClean.contains("recipe book")) {
+			|| titleClean.startsWith("wardrobe") || titleClean.contains("recipe book")
+			|| isPlacedMinionGuiTitle(titleClean)) {
 			return;
 		}
 		List<String> entries = new ArrayList<String>();
@@ -1239,8 +1269,20 @@ public class McQueenAssistant {
 					}
 					Matcher sbm = SB_LEVEL_PATTERN.matcher(lc);
 					if (sbm.find()) { try { int lv = Integer.parseInt(sbm.group(1)); if (lv > snap.skyblockLevel) { snap.skyblockLevel = lv; dirty = true; } } catch (NumberFormatException ignored) {} }
+					Matcher msm = MINION_SLOTS_PATTERN.matcher(lc);
+					if (msm.find()) { try { int ms = Integer.parseInt(msm.group(1)); if (ms > snap.minionSlots) { snap.minionSlots = ms; dirty = true; } } catch (NumberFormatException ignored) {} }
+					Matcher umm = UNIQUE_MINIONS_PATTERN.matcher(lc);
+					if (umm.find()) { try { int um = Integer.parseInt(umm.group(1)); if (um > snap.craftedMinions) { snap.craftedMinions = um; dirty = true; } } catch (NumberFormatException ignored) {} }
 				}
 			}
+			return;
+		}
+		if (title.contains("crafted minion") || title.contains("minion slot")) {
+			scanCraftedMinionsMenu(inv, sz, snap);
+			return;
+		}
+		if (isPlacedMinionGuiTitle(title)) {
+			scanPlacedMinionMenu(rawTitle, inv, sz, snap);
 			return;
 		}
 		if (title.equals("pets") || title.startsWith("pets (")) {
@@ -2472,6 +2514,7 @@ public class McQueenAssistant {
 		}
 		if (low.startsWith("find ")) return searchPlayerStorage(q.substring(5).trim(), hi);
 		if (low.equals("dupes") || low.equals("duplicates") || low.equals("duplicate talismans") || low.equals("check dupes")) return findDuplicateAccessories(hi);
+		if (low.equals("minions") || low.equals("minion") || low.equals("my minions")) return buildMinionsSummary(getCurrentSnapshot(), hi, false);
 		if (low.equals("prices") || low.equals("cache")) return economyTracker.lookupItemSummary("", hi);
 		if (low.startsWith("price ")) return economyTracker.lookupItemSummary(q.substring(6).trim(), hi);
 		if (low.equals("compare") || low.equals("deal") || low.equals("ah deal")) return economyTracker.formatLastAuctionSummary(hi, getCurrentSnapshot().ironman);
@@ -2497,7 +2540,7 @@ public class McQueenAssistant {
 		sb.append("\n- Deep Menus (").append(s.menuSnapshots.size()).append("): ").append(trimListString(new ArrayList<String>(s.menuSnapshots.keySet()), 120));
 		sb.append("\n- Storage: Wardrobe ").append(s.wardrobeSets.size()).append(", E-Chest ").append(s.enderChestPages.size())
 			.append(" pgs, Backpacks ").append(s.backpacks.size()).append(", Pets ").append(s.allPets.size())
-			.append(", Forge ").append(s.forgeSlots.size());
+			.append(", Forge ").append(s.forgeSlots.size()).append(", Minions ").append(s.placedMinions.size()).append(s.minionSlots > 0 ? ("/" + s.minionSlots) : "");
 		sb.append("\n- Active Model: ").append(activeModel)
 			.append(" | DirectChat=").append(c != null && c.directChatMode ? "ON" : "OFF")
 			.append(" | Quiet=").append(isQuietModeActive() ? "ON" : "OFF")
@@ -2802,7 +2845,8 @@ public class McQueenAssistant {
 			"what should", "next", "plan", "todo", "goal", "bestiary", "recipe", "collection",
 			"bug", "fix", "ignore", "watch", "alert", "missed", "stuck", "undo", "quiet",
 			"mute", "vibe", "hinglish", "english", "remember", "note", "session", "grind",
-			"die", "died", "death", "fail", "failed", "survive", "kill", "killed", "heal", "healing", "bank", "budget"
+			"die", "died", "death", "fail", "failed", "survive", "kill", "killed", "heal", "healing", "bank", "budget",
+			"minion", "minions", "fuel", "hopper", "compactor", "slime", "soil", "spreading", "flycatcher", "passive", "afk", "island"
 		};
 		for (String k : stratKws) { if (qLow.contains(k)) return false; }
 		return true;
@@ -2880,6 +2924,13 @@ public class McQueenAssistant {
 		}
 		if (containsAny(qLow, "pet", "pets", "damage", "mining", "farming", "slayer", "dungeon", "combat", "setup") && !s.allPets.isEmpty()) {
 			sb.append("- Owned Pets: ").append(trimListString(s.allPets, 280)).append("\n");
+		}
+		if (containsAny(qLow, "minion", "minions", "fuel", "hopper", "compactor", "slime", "soil", "passive", "money", "coin", "afk", "island", "collection", "upgrade", "what should", "next")) {
+			if (s.minionSlots > 0 || s.craftedMinions > 0 || !s.placedMinions.isEmpty()) {
+				sb.append("- Minions: ").append(buildMinionsSummary(s, false, true)).append("\n");
+			} else if (containsAny(qLow, "minion", "minions", "fuel", "hopper")) {
+				sb.append("- Minions: None scanned yet (tell player to right-click their placed minions on Private Island and open Crafted Minions menu once so you can read their tier, fuel, hopper, and upgrades).\n");
+			}
 		}
 
 		appendRelevantMenuSnapshots(sb, s.menuSnapshots, qLow);
@@ -2994,6 +3045,7 @@ public class McQueenAssistant {
 			if (tLow.contains("slayer") && containsAny(qLow, "slayer", "rev", "eman", "enderman", "voidgloom", "sven", "tara", "blaze", "boss")) score += 10;
 			if (tLow.contains("bestiary") && containsAny(qLow, "bestiary", "combat", "level", "xp", "sb")) score += 9;
 			if (tLow.contains("forge") && containsAny(qLow, "forge", "drill", "mithril", "titanium", "craft", "money")) score += 9;
+			if (tLow.contains("minion") && containsAny(qLow, "minion", "minions", "fuel", "hopper", "slime", "slot", "passive", "money", "collection")) score += 10;
 			for (String tok : tLow.split("\\s+")) { if (tok.length() >= 4 && qLow.contains(tok)) score += 6; }
 			if (score > 0) scored.add(new java.util.AbstractMap.SimpleEntry<String, Integer>(e.getKey(), score));
 		}
@@ -3328,6 +3380,170 @@ public class McQueenAssistant {
 			}
 		}
 		return found;
+	}
+
+	// --- Dedicated Minion & Crafted Minions Scanner ---
+
+	private static boolean isPlacedMinionGuiTitle(String titleClean) {
+		if (titleClean == null || !titleClean.contains("minion")) return false;
+		if (titleClean.contains("crafted") || titleClean.contains("slot") || titleClean.contains("recipe")
+			|| titleClean.contains("collection") || titleClean.contains("bazaar") || titleClean.contains("auction")
+			|| titleClean.contains("shop") || titleClean.contains("upgrade") || titleClean.contains("fuel")
+			|| titleClean.contains("chest") || titleClean.contains("storage") || titleClean.contains("skyblock menu")) {
+			return false;
+		}
+		return true;
+	}
+
+	private void scanCraftedMinionsMenu(IInventory inv, int sz, ProfileSnapshot snap) {
+		for (int i = 0; i < sz; i++) {
+			ItemStack st = inv.getStackInSlot(i);
+			if (st == null) continue;
+			String disp = McQueenCrystalTracker.stripClean(McQueenEconomyTracker.getRealDisplayName(st));
+			List<String> lines = new ArrayList<String>();
+			lines.add(disp);
+			lines.addAll(McQueenEconomyTracker.readRawLoreClean(st));
+			for (String line : lines) {
+				Matcher m1 = MINION_SLOTS_PATTERN.matcher(line);
+				if (m1.find()) {
+					try { int v = Integer.parseInt(m1.group(1)); if (v > 0 && v <= 40 && v != snap.minionSlots) { snap.minionSlots = v; dirty = true; } } catch (NumberFormatException ignored) {}
+				}
+				Matcher m2 = MINIONS_PLACED_PATTERN.matcher(line);
+				if (m2.find()) {
+					try { int v = Integer.parseInt(m2.group(2)); if (v > 0 && v <= 40 && v != snap.minionSlots) { snap.minionSlots = v; dirty = true; } } catch (NumberFormatException ignored) {}
+				}
+				Matcher m3 = UNIQUE_MINIONS_PATTERN.matcher(line);
+				if (m3.find()) {
+					try { int v = Integer.parseInt(m3.group(1)); if (v > snap.craftedMinions) { snap.craftedMinions = v; dirty = true; } } catch (NumberFormatException ignored) {}
+				}
+				if (line.contains("next slot:") || line.contains("more unique minion")) {
+					snap.nextMinionSlotInfo = line.length() > 60 ? line.substring(0, 57) + "..." : line;
+					dirty = true;
+				}
+			}
+		}
+	}
+
+	private void scanPlacedMinionMenu(String rawTitle, IInventory inv, int sz, ProfileSnapshot snap) {
+		String minionName = rawTitle.trim();
+		String fuel = "None";
+		String hopper = "";
+		List<String> upgrades = new ArrayList<String>();
+		String speed = "";
+		boolean storageFull = false;
+
+		for (int i = 0; i < sz; i++) {
+			ItemStack st = inv.getStackInSlot(i);
+			if (st == null) continue;
+			String real = McQueenEconomyTracker.getRealDisplayName(st);
+			if (McQueenEconomyTracker.isMenuFiller(st, real)) continue;
+			String low = real.toLowerCase(Locale.US);
+			List<String> lore = McQueenEconomyTracker.readRawLoreClean(st);
+
+			if (low.equals("fuel") || low.equals("automated shipping") || low.equals("upgrade") || low.equals("minion skin")
+				|| low.contains("collect all") || low.contains("pickup minion") || low.contains("ideal layout")
+				|| low.contains("next tier") || low.contains("quick-upgrade") || low.equals("close")) {
+				for (String l : lore) {
+					if (l.contains("time between actions:")) speed = l.replace("time between actions:", "").trim();
+					if (l.contains("storage is full")) storageFull = true;
+				}
+				continue;
+			}
+
+			boolean isFuelSlot = (i == 19) || containsAny(low, "lava bucket", "magma bucket", "plasma bucket", "solar panel", "hamster wheel", "foul flesh", "catalyst", "tasty cheese", "everburning", "charcoal", "block of coal");
+			boolean isHopperSlot = (i == 28) || containsAny(low, "hopper");
+			boolean isUpgradeSlot = (i == 37 || i == 46) || containsAny(low, "compactor", "diamond spreading", "corrupt soil", "minion expander", "flycatcher", "auto smelter", "soulflow engine", "berberis", "krampus", "potato spreading", "enchanted egg", "flint shovel");
+
+			if (!isFuelSlot && !isHopperSlot && !isUpgradeSlot) {
+				for (String l : lore) {
+					if (l.contains("time between actions:")) speed = l.replace("time between actions:", "").trim();
+					if (l.contains("increases the speed of your minion")) isFuelSlot = true;
+					if (l.contains("minion upgrade")) isUpgradeSlot = true;
+					if (l.contains("storage is full")) storageFull = true;
+				}
+			}
+
+			if (isFuelSlot) fuel = real;
+			else if (isHopperSlot) hopper = real;
+			else if (isUpgradeSlot && !upgrades.contains(real)) upgrades.add(real);
+		}
+
+		StringBuilder desc = new StringBuilder();
+		desc.append(minionName).append(" [Fuel: ").append(fuel);
+		if (!hopper.isEmpty()) desc.append(", ").append(hopper);
+		if (!upgrades.isEmpty()) desc.append(", Upg: ").append(joinList(upgrades, " + "));
+		if (!speed.isEmpty()) desc.append(", Speed: ").append(speed);
+		if (storageFull) desc.append(", FULL");
+		desc.append("]");
+
+		String posKey = resolveNearestMinionPosKey(minionName);
+		String val = desc.toString();
+		if (!val.equals(snap.placedMinions.get(posKey))) {
+			snap.placedMinions.put(posKey, val);
+			while (snap.placedMinions.size() > 35) {
+				String oldest = snap.placedMinions.keySet().iterator().next();
+				snap.placedMinions.remove(oldest);
+			}
+			dirty = true;
+		}
+	}
+
+	private static String resolveNearestMinionPosKey(String minionName) {
+		Minecraft mc = Minecraft.getMinecraft();
+		if (mc != null && mc.thePlayer != null && mc.theWorld != null) {
+			EntityArmorStand nearest = null;
+			double bestD2 = 36.0;
+			for (Object obj : mc.theWorld.loadedEntityList) {
+				if (!(obj instanceof EntityArmorStand)) continue;
+				EntityArmorStand stand = (EntityArmorStand) obj;
+				double dx = stand.posX - mc.thePlayer.posX;
+				double dy = stand.posY - mc.thePlayer.posY;
+				double dz = stand.posZ - mc.thePlayer.posZ;
+				double d2 = dx * dx + dy * dy + dz * dz;
+				if (d2 < bestD2) {
+					bestD2 = d2;
+					nearest = stand;
+				}
+			}
+			if (nearest != null) {
+				return minionName + "@" + Math.round(nearest.posX) + "," + Math.round(nearest.posY) + "," + Math.round(nearest.posZ);
+			}
+			return minionName + "@" + (int) Math.floor(mc.thePlayer.posX) + "," + (int) Math.floor(mc.thePlayer.posY) + "," + (int) Math.floor(mc.thePlayer.posZ);
+		}
+		return minionName;
+	}
+
+	private static String buildMinionsSummary(ProfileSnapshot s, boolean hi, boolean compactForPrompt) {
+		if (s == null) return "";
+		Map<String, Integer> grouped = new LinkedHashMap<String, Integer>();
+		for (String setup : s.placedMinions.values()) {
+			if (setup == null || setup.isEmpty()) continue;
+			Integer prev = grouped.get(setup);
+			grouped.put(setup, (prev == null ? 0 : prev) + 1);
+		}
+		if (grouped.isEmpty() && s.minionSlots == 0 && s.craftedMinions == 0) {
+			return hi
+				? "Abhi koi minion scan nahi hua! Private Island pe apne minions pe right-click karo aur Crafted Minions menu ek baar open karo~"
+				: "No minions scanned yet! Right-click your placed minions on your Private Island and open Crafted Minions once~";
+		}
+		StringBuilder sb = new StringBuilder();
+		if (s.minionSlots > 0) sb.append("Slots: ").append(s.placedMinions.size()).append("/").append(s.minionSlots);
+		else sb.append("Scanned: ").append(s.placedMinions.size());
+		if (s.craftedMinions > 0) sb.append(" | Unique Crafted: ").append(s.craftedMinions);
+		if (!s.nextMinionSlotInfo.isEmpty()) sb.append(" (").append(s.nextMinionSlotInfo).append(")");
+
+		if (!grouped.isEmpty()) {
+			sb.append(compactForPrompt ? " | Setups: " : "\n");
+			int shown = 0;
+			for (Map.Entry<String, Integer> e : grouped.entrySet()) {
+				if (compactForPrompt && shown > 0) sb.append("; ");
+				if (!compactForPrompt) sb.append("- ");
+				sb.append(e.getValue()).append("x ").append(e.getKey());
+				if (!compactForPrompt) sb.append("\n");
+				if (++shown >= (compactForPrompt ? 8 : 10)) break;
+			}
+		}
+		return sb.toString().trim();
 	}
 
 	// --- Helpers & Disk Persistence (Profiles + Live Rules + Persistent Chat Memory) ---
