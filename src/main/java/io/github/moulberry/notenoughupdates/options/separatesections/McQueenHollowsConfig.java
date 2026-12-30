@@ -6,17 +6,39 @@ import io.github.moulberry.moulconfig.annotations.ConfigEditorAccordion;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorBoolean;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorButton;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorDropdown;
+import io.github.moulberry.moulconfig.annotations.ConfigEditorSlider;
 import io.github.moulberry.moulconfig.annotations.ConfigOption;
+import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenWaypointListGui;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenWaypointWheelGui;
 
 public class McQueenHollowsConfig {
 
 	@Expose
-	@ConfigOption(name = "Enable McQueen Utilities", desc = "Master toggle for all McQueen Crystal Hollows, Beacons, Pathfinder, Routes & HUDs")
+	@ConfigOption(name = "Enable McQueen Utilities", desc = "Master toggle for all McQueen Crystal Hollows, Waypoints, Pathfinder, Routes & HUDs")
 	@ConfigEditorBoolean
 	public boolean enabled = true;
 
-	// --- Accordion 1: Visual 3D Pathfinder (Full User Control, Nucleus Gate Default, Zero Wall-Piercing) ---
+	@ConfigOption(name = "Open Radial Waypoint Selector (/mq wp)", desc = "Quick-Nav radial wheel with Nucleus, custom XYZ, discovered CH structures & saved Gemstone Routes")
+	@ConfigEditorButton(buttonText = "Open Wheel")
+	public Runnable openWaypointWheelBtn = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenWaypointWheelGui();
+
+	@ConfigOption(name = "Open Waypoint List & Settings (/mq wp list)", desc = "Flat outlined Results / Settings GUI with Navigate, Share, Dismiss, Reset Lobby & live size preview")
+	@ConfigEditorButton(buttonText = "Open List")
+	public Runnable openWaypointListBtn = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenWaypointListGui();
+
+	@Expose
+	@ConfigOption(name = "Clean Outlined Waypoint Pills", desc = "Render crisp dark translucent 1px-bordered pills ([1] Mines of Divan 208m, #1 14m) instead of plain text")
+	@ConfigEditorBoolean
+	public boolean cleanPillWaypoints = true;
+
+	@Expose
+	@ConfigOption(name = "Waypoint Size (%)", desc = "Scale both Crystal Hollows Structure Waypoints and Gemstone Route pads independently of GUI scale (default 60%)")
+	@ConfigEditorSlider(minValue = 50, maxValue = 300, minStep = 5)
+	public int waypointSizePercent = 60;
+
+	// --- Accordion 1: Visual 3D Pathfinder ---
 
 	@ConfigOption(name = "CH 3D Visual Pathfinder (/mq path)", desc = "Strictly open-cave visual guide line to Crystal Nucleus Gates (~Y=120). Zero walls, full user control.")
 	@ConfigEditorAccordion(id = 1)
@@ -69,7 +91,7 @@ public class McQueenHollowsConfig {
 	public boolean nucleusEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Show Waypoint Coordinates", desc = "Display X, Y, Z coordinates below each beacon label")
+	@ConfigOption(name = "Show Waypoint Coordinates", desc = "Display X, Y, Z coordinates inside waypoint labels")
 	@ConfigEditorBoolean
 	public boolean showCoords = false;
 
@@ -89,9 +111,9 @@ public class McQueenHollowsConfig {
 	public boolean slimBeam = true;
 
 	@Expose
-	@ConfigOption(name = "Target Tracer Line", desc = "Draw a thin tracer line to the nearest active waypoint")
+	@ConfigOption(name = "Target Tracer Line", desc = "Draw a thin subtle tracer line to your active waypoint target")
 	@ConfigEditorBoolean
-	public boolean tracerEnabled = false;
+	public boolean tracerEnabled = true;
 
 	@Expose
 	@ConfigOption(name = "Hide Beam When Near", desc = "Automatically hide beams within 8 blocks so your view stays clear")
@@ -138,15 +160,15 @@ public class McQueenHollowsConfig {
 	@ConfigEditorBoolean
 	public boolean debugMode = false;
 
-	@ConfigOption(name = "Add Waypoint Here", desc = "Create a custom beacon at your current position (never hidden by Auto-Hide)")
+	@ConfigOption(name = "Add Waypoint Here", desc = "Create a custom beacon at your current position (saved per lobby)")
 	@ConfigEditorButton(buttonText = "+ Add")
 	public Runnable addHereBtn = () -> McQueenManager.getInstance().getTracker().addManualWaypoint("Saved Spot");
 
-	@ConfigOption(name = "Spawn Test Beacon", desc = "Spawn a test waypoint 15 blocks ahead to preview colors")
+	@ConfigOption(name = "Spawn Test Beacon", desc = "Spawn a test waypoint 15 blocks ahead to preview pill style & size")
 	@ConfigEditorButton(buttonText = "Test")
 	public Runnable testBeaconBtn = () -> McQueenManager.getInstance().getTracker().spawnTestBeacon();
 
-	@ConfigOption(name = "Clear All Beacons", desc = "Remove all current lobby waypoints and clear cache for this lobby")
-	@ConfigEditorButton(buttonText = "Clear")
-	public Runnable clearBeaconsBtn = () -> McQueenManager.getInstance().getTracker().clearAll(true);
+	@ConfigOption(name = "Reset Current Lobby Waypoints", desc = "Clear beacons for ONLY this lobby without wiping your other saved CH lobbies")
+	@ConfigEditorButton(buttonText = "Reset Lobby")
+	public Runnable clearBeaconsBtn = () -> McQueenManager.getInstance().getTracker().resetCurrentLobby(true);
 }

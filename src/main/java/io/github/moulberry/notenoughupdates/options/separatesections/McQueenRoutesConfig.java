@@ -7,11 +7,29 @@ import io.github.moulberry.moulconfig.annotations.ConfigEditorSlider;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorText;
 import io.github.moulberry.moulconfig.annotations.ConfigOption;
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenGemstoneRoute;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenGemstoneRouteGui;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenRouteBrowserGui;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenRoutes;
 
 public class McQueenRoutesConfig {
+
+	@ConfigOption(name = "Gemstone Route Manager (/mq gr)", desc = "Open Permanent Gemstone Route GUI: 1-tap Clipboard Paste (Skytils/Coleweight/Soopy/Coords), 2-Pad Lookahead & Clean Pill Pads")
+	@ConfigEditorButton(buttonText = "Gemstone Route")
+	public Runnable openGemstoneRouteBtn = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenGemstoneRouteGui();
+
+	@ConfigOption(name = "Toggle Gemstone Route Overlay", desc = "Quickly show or hide your active permanent Gemstone Route pads and lines")
+	@ConfigEditorButton(buttonText = "ON / OFF")
+	public Runnable toggleGemstoneRouteBtn = () -> {
+		McQueenGemstoneRoute.getInstance().toggleEnabled();
+	};
+
+	@ConfigOption(name = "Paste Gemstone Route From Clipboard", desc = "Instantly import a route from your phone clipboard and save it permanently")
+	@ConfigEditorButton(buttonText = "Paste Now")
+	public Runnable pasteGemstoneRouteBtn = () -> {
+		McQueenGemstoneRoute.getInstance().importFromClipboard("", true);
+	};
 
 	@ConfigOption(name = "Saved Routes Manager (/mq r gui)", desc = "View ALL saved CH, SkyBlock & Garden visual routes with 1-tap Load, Unload, Export, Import & Delete")
 	@ConfigEditorButton(buttonText = "Open GUI")

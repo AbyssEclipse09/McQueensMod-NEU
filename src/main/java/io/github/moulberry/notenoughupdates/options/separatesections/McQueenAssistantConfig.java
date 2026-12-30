@@ -63,6 +63,19 @@ public class McQueenAssistantConfig {
 	@ConfigEditorBoolean
 	public boolean ambientBanterEnabled = true;
 
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Romantic Check-In Messages (2-5 min)", desc = "Sends sweet romantic messages in chat every 2-5 minutes using her custom name & language (auto-pauses in /mq quiet)")
+	@ConfigEditorBoolean
+	public boolean romanticMessagesEnabled = true;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Romantic Message Source", desc = "Offline Pool uses 48+ non-repeating English/Hinglish messages with ZERO Gemini API quota; Live AI calls Gemini")
+	@ConfigEditorDropdown(values = {"Offline Pool (0 Quota)", "Live AI (Uses Quota)"})
+	public int romanticMessageMode = 0;
+
 	@Expose
 	@ConfigAccordionId(id = 1)
 	@ConfigOption(name = "Auto-Suggest on Join / Profile Switch", desc = "Greets you with non-repeating personalized suggestions (45m cooldown saved across reconnects)")

@@ -1,6 +1,8 @@
 package io.github.moulberry.notenoughupdates.options.separatesections;
 
 import com.google.gson.annotations.Expose;
+import io.github.moulberry.moulconfig.annotations.ConfigAccordionId;
+import io.github.moulberry.moulconfig.annotations.ConfigEditorAccordion;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorBoolean;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorButton;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorSlider;
@@ -11,32 +13,66 @@ import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
 
 public class McQueenHudConfig {
 
-	@ConfigOption(name = "Touch Drag-to-Move HUD Editor (/mq hud)", desc = "Drag Compass Timer, Main CH/Mining HUD, Goal Tracker & Pickup Log anywhere on screen")
-	@ConfigEditorButton(buttonText = "Move HUDs")
+	@ConfigOption(name = "Touch HUD Editor (/mq hud)", desc = "Drag, resize (50%-200%), 2px-nudge, and toggle all 11 HUDs individually (including the 4-Quadrant CH Map)")
+	@ConfigEditorButton(buttonText = "Edit All HUDs")
 	public Runnable openHudEditor = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenHudEditorGui();
 
+	// --- Accordion 1: Clean Phone UI Widgets (Video 2 Style, No HP/Mana/Defense Bar) ---
+
+	@ConfigOption(name = "Clean Phone UI (Top Bar, 4-Quadrant Map & Pet Badge)", desc = "Clean mobile-tailored Top Status Bar, resizable CH 4-Quadrant Map with structure pins, Active Pet Badge & Target Distance Bar")
+	@ConfigEditorAccordion(id = 1)
+	public boolean cleanUiAccordion = true;
+
 	@Expose
-	@ConfigOption(name = "Compass Cooldown HUD", desc = "Show the 20s Wishing Compass cooldown timer inside Crystal Hollows")
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "1. Slim Top Status Bar", desc = "Compact dark translucent strip showing Purse, Bits, Zone, Ping/FPS & Lobby Day")
+	@ConfigEditorBoolean
+	public boolean topBarEnabled = true;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "2. Crystal Hollows 4-Quadrant Map", desc = "Live 4-zone map (Jungle, Mithril, Goblin, Precursor, Nucleus) with player arrow & synced structure pins")
+	@ConfigEditorBoolean
+	public boolean chMapEnabled = true;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Hide 4-Quadrant Map Outside CH", desc = "Auto-hide the map outside Crystal Hollows (always visible inside /mq hud for dragging & resizing)")
+	@ConfigEditorBoolean
+	public boolean chMapHideOutsideCh = true;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "4-Quadrant Map Size (%)", desc = "Resize the Crystal Hollows 4-Quadrant Map (also resizable directly inside /mq hud)")
+	@ConfigEditorSlider(minValue = 50, maxValue = 200, minStep = 5)
+	public int chMapScale = 100;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "3. Active Pet Badge", desc = "Clean compact badge displaying your active Pet (Lvl + Name)")
+	@ConfigEditorBoolean
+	public boolean petBadgeEnabled = true;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "4. Target Distance Bar", desc = "Clean 1-line readout showing your active waypoint or Gemstone Route pad distance (e.g. Crystal Nucleus ~400m)")
+	@ConfigEditorBoolean
+	public boolean targetDistEnabled = true;
+
+	// --- Core Individual HUD Toggles ---
+
+	@Expose
+	@ConfigOption(name = "5. Compass Cooldown Timer HUD", desc = "Show the 20s Wishing Compass cooldown timer inside Crystal Hollows")
 	@ConfigEditorBoolean
 	public boolean timerHudEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Timer HUD X", desc = "Horizontal position of Compass Cooldown HUD")
-	@ConfigEditorSlider(minValue = 2, maxValue = 1200, minStep = 2)
-	public int hudX = 10;
-
-	@Expose
-	@ConfigOption(name = "Timer HUD Y", desc = "Vertical position of Compass Cooldown HUD")
-	@ConfigEditorSlider(minValue = 2, maxValue = 700, minStep = 2)
-	public int hudY = 10;
-
-	@Expose
-	@ConfigOption(name = "Crystal & Parts Checklist HUD", desc = "Show 5 Crystals status, Precursor Automaton parts & Jungle Keys in CH")
+	@ConfigOption(name = "6. Crystal & Parts Checklist HUD", desc = "Show 5 Crystals status, Precursor Automaton parts & Jungle Keys in CH (clean shadow text)")
 	@ConfigEditorBoolean
 	public boolean checklistHudEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Lobby Day & Reset Warning HUD", desc = "Show true CH lobby day, server ID & Old / Resetting Soon / LOBBY RESETTING alerts")
+	@ConfigOption(name = "Lobby Day & Reset Warning Line", desc = "Show true CH lobby day, server ID & Old / Resetting Soon / LOBBY RESETTING alerts")
 	@ConfigEditorBoolean
 	public boolean lobbyDayEnabled = true;
 
@@ -46,27 +82,36 @@ public class McQueenHudConfig {
 	public boolean showServerTps = true;
 
 	@Expose
-	@ConfigOption(name = "Nucleus Run Counter & Avg Timer HUD", desc = "Times each Nucleus run from start to reward claim and shows Lobby Runs, Best & Avg time")
+	@ConfigOption(name = "Nucleus Run Counter & Avg Timer", desc = "Times each Nucleus run from start to reward claim and shows Lobby Runs, Best & Avg time")
 	@ConfigEditorBoolean
 	public boolean nucleusRunHudEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Mining Speed Tick Breakpoint HUD", desc = "Shows live Mining Speed tick breakpoint for Gemstones/Mithril in CH (full table via /mq ticks)")
+	@ConfigOption(name = "7. Mining Speed / Ability / Powder HUD", desc = "Clean left-side shadow text for Mining Speed tick breakpoints, Ability CD, Drill Fuel & Powder/hr")
+	@ConfigEditorBoolean
+	public boolean miningHudEnabled = true;
+
+	@Expose
+	@ConfigOption(name = "Mining Speed Tick Breakpoint Line", desc = "Shows live Mining Speed tick breakpoint for Gemstones/Mithril in CH (full table via /mq ticks)")
 	@ConfigEditorBoolean
 	public boolean miningTicksHudEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Main HUD X", desc = "Horizontal position of Lobby Day, TPS, Checklist, Nucleus Timer, Mining, Farm & Route HUDs")
-	@ConfigEditorSlider(minValue = 2, maxValue = 1200, minStep = 2)
-	public int checklistX = 10;
+	@ConfigOption(name = "Mining Ability & Drill Fuel Line", desc = "Show Mining Speed Boost / Pickobulus cooldown and held drill fuel %")
+	@ConfigEditorBoolean
+	public boolean miningAbilityHudEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Main HUD Y", desc = "Vertical position of Lobby Day, TPS, Checklist, Nucleus Timer, Mining, Farm & Route HUDs")
-	@ConfigEditorSlider(minValue = 2, maxValue = 700, minStep = 2)
-	public int checklistY = 24;
+	@ConfigOption(name = "Powder Grinding Session Line", desc = "Show Treasure Chests opened and Mithril/Gemstone powder/hr in CH")
+	@ConfigEditorBoolean
+	public boolean powderHudEnabled = true;
+
+	@ConfigOption(name = "Reset Powder Session (/mq powder reset)", desc = "Clear current Crystal Hollows Treasure Chest & Powder/hr counters")
+	@ConfigEditorButton(buttonText = "Reset")
+	public Runnable resetPowderBtn = () -> McQueenManager.getInstance().getGarden().resetPowderSession();
 
 	@Expose
-	@ConfigOption(name = "Read-Only Yaw & Pitch HUD", desc = "Display live decimal Yaw & Pitch in Garden (read-only informational display)")
+	@ConfigOption(name = "8. Read-Only Yaw & Pitch HUD (Garden)", desc = "Display live decimal Yaw & Pitch in Garden")
 	@ConfigEditorBoolean
 	public boolean angleHudEnabled = true;
 
@@ -90,41 +135,110 @@ public class McQueenHudConfig {
 	public boolean gardenAlertsEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Mining Ability & Drill Fuel HUD", desc = "Show Mining Speed Boost / Pickobulus cooldown and held drill fuel % (supports k-suffix fuel)")
+	@ConfigOption(name = "9. Gemstone Route HUD", desc = "Show active permanent Gemstone Route & current Pad distance (movable & scalable in /mq hud)")
 	@ConfigEditorBoolean
-	public boolean miningAbilityHudEnabled = true;
+	public boolean grHudEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Powder Grinding Session HUD", desc = "Show Treasure Chests opened (accurate single-count) and Mithril/Gemstone powder/hr in CH")
-	@ConfigEditorBoolean
-	public boolean powderHudEnabled = true;
-
-	@ConfigOption(name = "Reset Powder Session (/mq powder reset)", desc = "Clear current Crystal Hollows Treasure Chest & Powder/hr counters")
-	@ConfigEditorButton(buttonText = "Reset")
-	public Runnable resetPowderBtn = () -> McQueenManager.getInstance().getGarden().resetPowderSession();
-
-	@Expose
-	@ConfigOption(name = "Craft & Upgrade Goal Tracker HUD (/mq goal)", desc = "Show your pinned craft/upgrade material progress on screen (per-profile)")
+	@ConfigOption(name = "10. Craft & Upgrade Goal Tracker HUD (/mq goal)", desc = "Show your pinned craft/upgrade material progress on screen (per-profile)")
 	@ConfigEditorBoolean
 	public boolean goalHudEnabled = true;
 
-	@Expose
-	@ConfigOption(name = "Goal HUD X", desc = "Horizontal position of Craft & Upgrade Goal Tracker HUD")
-	@ConfigEditorSlider(minValue = 2, maxValue = 1200, minStep = 2)
-	public int goalHudX = 10;
+	// --- Saved Positions & Scales (50-200%) for All 11 Individual HUDs (Edited Visually in /mq hud) ---
 
-	@Expose
-	@ConfigOption(name = "Goal HUD Y", desc = "Vertical position of Craft & Upgrade Goal Tracker HUD")
-	@ConfigEditorSlider(minValue = 2, maxValue = 700, minStep = 2)
-	public int goalHudY = 120;
+	@Expose public int topBarX = 8;
+	@Expose public int topBarY = 4;
+	@Expose public int topBarScale = 90;
 
-	@Expose
-	@ConfigOption(name = "Pickup Log HUD X", desc = "Horizontal position of Item & Powder Pickup Log HUD")
-	@ConfigEditorSlider(minValue = 2, maxValue = 1200, minStep = 2)
-	public int pickupHudX = 10;
+	@Expose public int chMapX = 340;
+	@Expose public int chMapY = 20;
 
-	@Expose
-	@ConfigOption(name = "Pickup Log HUD Y", desc = "Vertical position of Item & Powder Pickup Log HUD")
-	@ConfigEditorSlider(minValue = 2, maxValue = 700, minStep = 2)
-	public int pickupHudY = 190;
+	@Expose public int petBadgeX = 340;
+	@Expose public int petBadgeY = 104;
+	@Expose public int petBadgeScale = 90;
+
+	@Expose public int targetDistX = 160;
+	@Expose public int targetDistY = 18;
+	@Expose public int targetDistScale = 95;
+
+	@Expose public int hudX = 8;
+	@Expose public int hudY = 20;
+	@Expose public int timerScale = 95;
+
+	@Expose public int checklistX = 8;
+	@Expose public int checklistY = 32;
+	@Expose public int checklistScale = 95;
+
+	@Expose public int miningHudX = 8;
+	@Expose public int miningHudY = 76;
+	@Expose public int miningHudScale = 95;
+
+	@Expose public int farmHudX = 8;
+	@Expose public int farmHudY = 114;
+	@Expose public int farmHudScale = 95;
+
+	@Expose public int grHudX = 160;
+	@Expose public int grHudY = 30;
+	@Expose public int grHudScale = 95;
+
+	@Expose public int goalHudX = 8;
+	@Expose public int goalHudY = 136;
+	@Expose public int goalHudScale = 90;
+
+	@Expose public int pickupHudX = 8;
+	@Expose public int pickupHudY = 182;
+	@Expose public int pickupHudScale = 90;
+
+	/**
+	 * Applies a clean, non-overlapping Phone Safe Layout that leaves bottom corners open for mobile touch controls.
+	 */
+	public void applyPhoneSafeLayout(int screenW, int screenH) {
+		int sw = Math.max(320, screenW);
+		int sh = Math.max(180, screenH);
+		int mapW = 78;
+
+		topBarX = Math.max(6, (sw - 250) / 2);
+		topBarY = 3;
+		topBarScale = 90;
+
+		chMapX = Math.max(10, sw - mapW - 8);
+		chMapY = 18;
+		chMapScale = 100;
+
+		petBadgeX = Math.max(10, sw - 94);
+		petBadgeY = 100;
+		petBadgeScale = 90;
+
+		targetDistX = Math.max(10, (sw - 120) / 2);
+		targetDistY = Math.max(20, sh - 54);
+		targetDistScale = 95;
+
+		hudX = 6;
+		hudY = 18;
+		timerScale = 90;
+
+		checklistX = 6;
+		checklistY = 30;
+		checklistScale = 90;
+
+		miningHudX = 6;
+		miningHudY = 70;
+		miningHudScale = 90;
+
+		farmHudX = 6;
+		farmHudY = 106;
+		farmHudScale = 90;
+
+		grHudX = Math.max(10, (sw - 130) / 2);
+		grHudY = 17;
+		grHudScale = 90;
+
+		goalHudX = 6;
+		goalHudY = 128;
+		goalHudScale = 85;
+
+		pickupHudX = Math.max(10, sw - 128);
+		pickupHudY = 118;
+		pickupHudScale = 85;
+	}
 }
