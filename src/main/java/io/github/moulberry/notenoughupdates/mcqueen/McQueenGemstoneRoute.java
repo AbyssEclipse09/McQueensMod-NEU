@@ -7,11 +7,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
 import io.github.moulberry.notenoughupdates.util.SBInfo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
@@ -21,7 +22,6 @@ import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumChatFormatting;
-import net.minecraft.util.MovingObjectPosition;
 import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
@@ -54,11 +54,12 @@ import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 
 /**
- * McQueen's Mod - Permanent Gemstone Route & Bob-omb Throw Waypoints ('B')
- * - 100% Visual & Safe (no packet modification, no movement automation).
- * - Every route, standing pad (#1, #2...), and 'B' bomb throw block is saved permanently
- *   across game quits, lobby switches, and JAR updates (with auto-backup recovery).
- * - Dedicated 'Bombs' ON/OFF toggle to show/hide 'B' bomb outlines independently of pads.
+ * McQueen's Mod V2.0 - Permanent Gemstone Route (100% Visual & Safe)
+ * - Every route and standing pad (#1, #2, #3...) persists permanently in mcqueen_gemstone_routes.json
+ *   with automatic mirror backup (mcqueen_gemstone_routes_backup.json).
+ * - Universal clipboard importer: Skytils V1 (Base64/GZip), Coleweight/Soopy/SkyHanni JSON, Base64, Plain Coords.
+ * - Clean Outlined Waypoint Pills synced with Waypoint Size (%) slider, 2-pad lookahead lines,
+ *   and fully movable/resizable HUD via /mq hud.
  */
 public class McQueenGemstoneRoute {
 
@@ -80,32 +81,26 @@ public class McQueenGemstoneRoute {
 
 	public static class RoutesStore {
 		public Map<String, List<RoutePoint>> routes = new LinkedHashMap<String, List<RoutePoint>>();
-		public Map<String, List<RoutePoint>> bombsByRoute = new LinkedHashMap<String, List<RoutePoint>>();
 		public String activeRouteName = "";
 		public boolean enabled = true;
 		public boolean showBoxes = true;
 		public boolean showLines = true;
 		public boolean showNumbers = true;
-		public boolean showBombs = true;
-		public boolean showHud = true;
 		public boolean autoAdvance = true;
 		public boolean onlyInCrystalHollows = false;
 
 		public void ensureInitialized() {
 			if (routes == null) routes = new LinkedHashMap<String, List<RoutePoint>>();
-			if (bombsByRoute == null) bombsByRoute = new LinkedHashMap<String, List<RoutePoint>>();
 			if (activeRouteName == null) activeRouteName = "";
 		}
 	}
 
 	public static class ParseResult {
 		public final List<RoutePoint> pads;
-		public final List<RoutePoint> bombs;
 		public final String formatLabel;
 
-		public ParseResult(List<RoutePoint> pads, List<RoutePoint> bombs, String formatLabel) {
+		public ParseResult(List<RoutePoint> pads, String formatLabel) {
 			this.pads = (pads != null) ? pads : new ArrayList<RoutePoint>();
-			this.bombs = (bombs != null) ? bombs : new ArrayList<RoutePoint>();
 			this.formatLabel = formatLabel;
 		}
 	}
@@ -114,7 +109,6 @@ public class McQueenGemstoneRoute {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Pattern PLAIN_XYZ_PATTERN = Pattern.compile("(-?\\d{1,5})\\s*[,\\s]\\s*(-?\\d{1,3})\\s*[,\\s]\\s*(-?\\d{1,5})");
 	private static final Pattern LABELED_XYZ_PATTERN = Pattern.compile("x\\s*[:=]?\\s*(-?\\d{1,5})\\D+y\\s*[:=]?\\s*(-?\\d{1,3})\\D+z\\s*[:=]?\\s*(-?\\d{1,5})", Pattern.CASE_INSENSITIVE);
-	private static final Pattern BOMB_LINE_PREFIX = Pattern.compile("^\\s*(?:b|bomb|bob-?omb)\\s*[:\\)\\.-]+\\s*(.+)$", Pattern.CASE_INSENSITIVE);
 	private static final Pattern INTEGER_PATTERN = Pattern.compile("^#?(\\d+)$");
 
 	private File routesFile = null;
@@ -163,19 +157,40 @@ public class McQueenGemstoneRoute {
 		}
 	}
 
-	// --- Public Getters & Toggles for GUI ---
+	private McQueenHollowsConfig hCfg() {
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows : null;
+	}
+
+	private McQueenHudConfig hudCfg() {
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenHud : null;
+	}
+
+	// --- Public Getters & Toggles ---
 
 	public synchronized boolean isEnabled() { ensureLoaded(); return store.enabled; }
 	public synchronized boolean isShowBoxes() { ensureLoaded(); return store.showBoxes; }
 	public synchronized boolean isShowLines() { ensureLoaded(); return store.showLines; }
 	public synchronized boolean isShowNumbers() { ensureLoaded(); return store.showNumbers; }
-	public synchronized boolean isShowBombs() { ensureLoaded(); return store.showBombs; }
-	public synchronized boolean isShowHud() { ensureLoaded(); return store.showHud; }
 	public synchronized boolean isAutoAdvance() { ensureLoaded(); return store.autoAdvance; }
 	public synchronized boolean isOnlyInCrystalHollows() { ensureLoaded(); return store.onlyInCrystalHollows; }
 	public synchronized String getActiveRouteName() { ensureLoaded(); return store.activeRouteName; }
 	public synchronized int getCurrentIndex() { return currentIndex; }
 	public String getLastStatusMessage() { return lastStatusMessage; }
+
+	public synchronized boolean isShowHud() {
+		McQueenHudConfig hc = hudCfg();
+		return hc == null || hc.grHudEnabled;
+	}
+
+	public synchronized void toggleHud() {
+		McQueenHudConfig hc = hudCfg();
+		if (hc != null) {
+			hc.grHudEnabled = !hc.grHudEnabled;
+			NotEnoughUpdates.INSTANCE.saveConfig();
+		}
+	}
 
 	public synchronized void setEnabled(boolean val) {
 		ensureLoaded();
@@ -193,13 +208,6 @@ public class McQueenGemstoneRoute {
 	public synchronized void toggleBoxes() { ensureLoaded(); store.showBoxes = !store.showBoxes; save(); }
 	public synchronized void toggleLines() { ensureLoaded(); store.showLines = !store.showLines; save(); }
 	public synchronized void toggleNumbers() { ensureLoaded(); store.showNumbers = !store.showNumbers; save(); }
-	public synchronized void toggleBombs() {
-		ensureLoaded();
-		store.showBombs = !store.showBombs;
-		save();
-		setStatus("Bomb Outlines ('B') " + (store.showBombs ? "ON" : "OFF"));
-	}
-	public synchronized void toggleHud() { ensureLoaded(); store.showHud = !store.showHud; save(); }
 	public synchronized void toggleAutoAdvance() { ensureLoaded(); store.autoAdvance = !store.autoAdvance; save(); }
 	public synchronized void toggleOnlyInCrystalHollows() { ensureLoaded(); store.onlyInCrystalHollows = !store.onlyInCrystalHollows; save(); }
 
@@ -216,13 +224,6 @@ public class McQueenGemstoneRoute {
 		return (pts != null) ? pts.size() : 0;
 	}
 
-	public synchronized int getRouteBombCount(String name) {
-		ensureLoaded();
-		store.ensureInitialized();
-		List<RoutePoint> bombs = store.bombsByRoute.get(name);
-		return (bombs != null) ? bombs.size() : 0;
-	}
-
 	public synchronized List<RoutePoint> getActivePoints() {
 		ensureLoaded();
 		store.ensureInitialized();
@@ -231,12 +232,20 @@ public class McQueenGemstoneRoute {
 		return (pts != null) ? pts : Collections.<RoutePoint>emptyList();
 	}
 
-	public synchronized List<RoutePoint> getActiveBombPoints() {
+	public synchronized String getActiveTargetDistanceText(Minecraft mc) {
 		ensureLoaded();
-		store.ensureInitialized();
-		if (store.activeRouteName == null || store.activeRouteName.isEmpty()) return Collections.emptyList();
-		List<RoutePoint> bombs = store.bombsByRoute.get(store.activeRouteName);
-		return (bombs != null) ? bombs : Collections.<RoutePoint>emptyList();
+		if (!store.enabled || mc == null || mc.thePlayer == null) return "";
+		if (store.onlyInCrystalHollows && !isInCrystalHollows()) return "";
+		List<RoutePoint> pts = getActivePoints();
+		if (pts.isEmpty()) return "";
+		if (currentIndex < 0 || currentIndex >= pts.size()) currentIndex = 0;
+		RoutePoint cur = pts.get(currentIndex);
+		double dx = (cur.x + 0.5) - mc.thePlayer.posX;
+		double dy = (cur.y + 1.0) - mc.thePlayer.posY;
+		double dz = (cur.z + 0.5) - mc.thePlayer.posZ;
+		int dist = (int) Math.round(Math.sqrt(dx * dx + dy * dy + dz * dz));
+		return EnumChatFormatting.LIGHT_PURPLE + store.activeRouteName + EnumChatFormatting.GRAY + " Pad #" + (currentIndex + 1)
+			+ EnumChatFormatting.WHITE + " ~" + dist + "m";
 	}
 
 	private void setStatus(String msg) {
@@ -247,7 +256,7 @@ public class McQueenGemstoneRoute {
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.LIGHT_PURPLE + "[Gemstone Route] " + EnumChatFormatting.WHITE + msg);
 	}
 
-	// --- Route & Bomb Waypoint Operations (100% Permanent Across Restarts) ---
+	// --- Route Operations ---
 
 	public synchronized String importFromClipboard(String requestedName, boolean announceChat) {
 		ensureLoaded();
@@ -262,7 +271,7 @@ public class McQueenGemstoneRoute {
 			return err;
 		}
 		ParseResult parsed = parseWaypointsFromString(clip);
-		if (parsed == null || (parsed.pads.isEmpty() && parsed.bombs.isEmpty())) {
+		if (parsed == null || parsed.pads.isEmpty()) {
 			String err = "Could not detect valid coordinates in clipboard.";
 			setStatus(err);
 			if (announceChat) chat(EnumChatFormatting.RED + err);
@@ -277,75 +286,14 @@ public class McQueenGemstoneRoute {
 			name = "route_" + idx;
 		}
 
-		// If clipboard contained ONLY bomb waypoints (e.g. all labeled 'B'), attach them to existing route if present
-		if (parsed.pads.isEmpty() && !parsed.bombs.isEmpty()) {
-			String target = store.routes.containsKey(name) ? name : store.activeRouteName;
-			if (target == null || target.isEmpty()) {
-				target = name;
-				store.routes.put(target, new ArrayList<RoutePoint>());
-			}
-			store.bombsByRoute.put(target, parsed.bombs);
-			store.activeRouteName = target;
-			store.enabled = true;
-			store.showBombs = true;
-			save();
-			String ok = "Saved " + parsed.bombs.size() + " permanent 'B' bomb spots to '" + target + "'!";
-			setStatus(ok);
-			if (announceChat) chat(EnumChatFormatting.GREEN + ok);
-			return ok;
-		}
-
 		store.routes.put(name, parsed.pads);
-		if (!parsed.bombs.isEmpty()) {
-			store.bombsByRoute.put(name, parsed.bombs);
-			store.showBombs = true;
-		} else if (!store.bombsByRoute.containsKey(name)) {
-			store.bombsByRoute.put(name, new ArrayList<RoutePoint>());
-		}
 		store.activeRouteName = name;
 		store.enabled = true;
 		currentIndex = 0;
 		snapToNearestInternal();
 		save();
 
-		String bombPart = parsed.bombs.isEmpty() ? "" : (" + " + parsed.bombs.size() + " 'B' bombs");
-		String ok = "Permanently saved '" + name + "' (" + parsed.pads.size() + " pads" + bombPart + ", " + parsed.formatLabel + ")!";
-		setStatus(ok);
-		if (announceChat) chat(EnumChatFormatting.GREEN + ok);
-		return ok;
-	}
-
-	public synchronized String pasteBombsFromClipboard(boolean announceChat) {
-		ensureLoaded();
-		String clip = "";
-		try {
-			clip = GuiScreen.getClipboardString();
-		} catch (Throwable ignored) {}
-		if (clip == null || clip.trim().isEmpty()) {
-			String err = "Clipboard is empty! Copy bomb coordinates first.";
-			setStatus(err);
-			if (announceChat) chat(EnumChatFormatting.RED + err);
-			return err;
-		}
-		ParseResult parsed = parseWaypointsFromString(clip);
-		List<RoutePoint> newBombs = new ArrayList<RoutePoint>();
-		if (parsed != null) {
-			for (RoutePoint b : parsed.bombs) newBombs.add(new RoutePoint(b.x, b.y, b.z, "B"));
-			for (RoutePoint p : parsed.pads) newBombs.add(new RoutePoint(p.x, p.y, p.z, "B"));
-		}
-		if (newBombs.isEmpty()) {
-			String err = "No valid bomb coordinates found in clipboard.";
-			setStatus(err);
-			if (announceChat) chat(EnumChatFormatting.RED + err);
-			return err;
-		}
-		String target = ensureActiveRouteExists();
-		store.bombsByRoute.put(target, newBombs);
-		store.enabled = true;
-		store.showBombs = true;
-		save();
-
-		String ok = "Permanently saved " + newBombs.size() + " 'B' bomb blocks to '" + target + "'!";
+		String ok = "Permanently saved '" + name + "' (" + parsed.pads.size() + " pads, " + parsed.formatLabel + ")!";
 		setStatus(ok);
 		if (announceChat) chat(EnumChatFormatting.GREEN + ok);
 		return ok;
@@ -372,9 +320,7 @@ public class McQueenGemstoneRoute {
 		currentIndex = 0;
 		snapToNearestInternal();
 		save();
-		int padsCnt = getRouteSize(found);
-		int bombsCnt = getRouteBombCount(found);
-		String ok = "Loaded '" + found + "' (" + padsCnt + " pads, " + bombsCnt + " 'B' bombs) -> Pad #" + (currentIndex + 1);
+		String ok = "Loaded '" + found + "' (" + getRouteSize(found) + " pads) -> Pad #" + (currentIndex + 1);
 		setStatus(ok);
 		if (announceChat) chat(EnumChatFormatting.GREEN + ok);
 		return ok;
@@ -391,7 +337,6 @@ public class McQueenGemstoneRoute {
 			return err;
 		}
 		store.routes.remove(found);
-		store.bombsByRoute.remove(found);
 		if (found.equals(store.activeRouteName)) {
 			store.activeRouteName = "";
 			currentIndex = 0;
@@ -409,9 +354,6 @@ public class McQueenGemstoneRoute {
 			store.activeRouteName = "custom";
 			if (!store.routes.containsKey("custom")) {
 				store.routes.put("custom", new ArrayList<RoutePoint>());
-			}
-			if (!store.bombsByRoute.containsKey("custom")) {
-				store.bombsByRoute.put("custom", new ArrayList<RoutePoint>());
 			}
 		}
 		return store.activeRouteName;
@@ -438,57 +380,6 @@ public class McQueenGemstoneRoute {
 		return ok;
 	}
 
-	public synchronized String addBombAtCrosshairOrFeet(boolean announceChat) {
-		ensureLoaded();
-		Minecraft mc = Minecraft.getMinecraft();
-		if (mc == null || mc.thePlayer == null) return "Player not in world.";
-		String target = ensureActiveRouteExists();
-		List<RoutePoint> bombs = store.bombsByRoute.get(target);
-		if (bombs == null) {
-			bombs = new ArrayList<RoutePoint>();
-			store.bombsByRoute.put(target, bombs);
-		}
-
-		int bx, by, bz;
-		String src;
-		MovingObjectPosition mop = null;
-		try {
-			mop = mc.thePlayer.rayTrace(32.0, 1.0f);
-		} catch (Throwable ignored) {}
-		if (mop != null && mop.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK && mop.getBlockPos() != null) {
-			BlockPos bp = mop.getBlockPos();
-			bx = bp.getX();
-			by = bp.getY();
-			bz = bp.getZ();
-			src = "target block";
-		} else {
-			bx = (int) Math.floor(mc.thePlayer.posX);
-			by = (int) Math.floor(mc.thePlayer.posY) - 1;
-			bz = (int) Math.floor(mc.thePlayer.posZ);
-			src = "feet";
-		}
-
-		// Avoid duplicate bomb marker on the exact same block
-		for (RoutePoint existing : bombs) {
-			if (existing.x == bx && existing.y == by && existing.z == bz) {
-				String dup = "Bomb 'B' already saved at (" + bx + ", " + by + ", " + bz + ").";
-				setStatus(dup);
-				if (announceChat) chat(EnumChatFormatting.YELLOW + dup);
-				return dup;
-			}
-		}
-
-		bombs.add(new RoutePoint(bx, by, bz, "B"));
-		store.enabled = true;
-		store.showBombs = true;
-		save();
-
-		String ok = "Saved permanent Bomb 'B' #" + bombs.size() + " (" + bx + ", " + by + ", " + bz + ", " + src + ") to '" + target + "'!";
-		setStatus(ok);
-		if (announceChat) chat(EnumChatFormatting.GOLD + ok);
-		return ok;
-	}
-
 	public synchronized String undoLastPad(boolean announceChat) {
 		ensureLoaded();
 		List<RoutePoint> pts = getActivePoints();
@@ -502,23 +393,6 @@ public class McQueenGemstoneRoute {
 		if (currentIndex >= pts.size()) currentIndex = Math.max(0, pts.size() - 1);
 		save();
 		String ok = "Removed last pad (" + removed.x + ", " + removed.y + ", " + removed.z + "). " + pts.size() + " left.";
-		setStatus(ok);
-		if (announceChat) chat(EnumChatFormatting.YELLOW + ok);
-		return ok;
-	}
-
-	public synchronized String undoLastBomb(boolean announceChat) {
-		ensureLoaded();
-		List<RoutePoint> bombs = getActiveBombPoints();
-		if (bombs.isEmpty()) {
-			String err = "Active route has no 'B' bomb spots to undo.";
-			setStatus(err);
-			if (announceChat) chat(EnumChatFormatting.YELLOW + err);
-			return err;
-		}
-		RoutePoint removed = bombs.remove(bombs.size() - 1);
-		save();
-		String ok = "Removed last Bomb 'B' (" + removed.x + ", " + removed.y + ", " + removed.z + "). " + bombs.size() + " left.";
 		setStatus(ok);
 		if (announceChat) chat(EnumChatFormatting.YELLOW + ok);
 		return ok;
@@ -578,8 +452,7 @@ public class McQueenGemstoneRoute {
 	public synchronized String exportActiveRouteToClipboard(boolean announceChat) {
 		ensureLoaded();
 		List<RoutePoint> pts = getActivePoints();
-		List<RoutePoint> bombs = getActiveBombPoints();
-		if (pts.isEmpty() && bombs.isEmpty()) {
+		if (pts.isEmpty()) {
 			String err = "No active route to export.";
 			setStatus(err);
 			if (announceChat) chat(EnumChatFormatting.RED + err);
@@ -600,25 +473,10 @@ public class McQueenGemstoneRoute {
 			obj.add("options", opts);
 			arr.add(obj);
 		}
-		for (int i = 0; i < bombs.size(); i++) {
-			RoutePoint b = bombs.get(i);
-			JsonObject obj = new JsonObject();
-			obj.addProperty("x", b.x);
-			obj.addProperty("y", b.y);
-			obj.addProperty("z", b.z);
-			obj.addProperty("r", 1);
-			obj.addProperty("g", 0);
-			obj.addProperty("b", 0);
-			JsonObject opts = new JsonObject();
-			opts.addProperty("name", "B");
-			obj.add("options", opts);
-			arr.add(obj);
-		}
-		String json = arr.toString();
 		try {
-			GuiScreen.setClipboardString(json);
+			GuiScreen.setClipboardString(arr.toString());
 		} catch (Throwable ignored) {}
-		String ok = "Copied '" + store.activeRouteName + "' (" + pts.size() + " pads + " + bombs.size() + " 'B' bombs) to clipboard!";
+		String ok = "Copied '" + store.activeRouteName + "' (" + pts.size() + " pads) to clipboard!";
 		setStatus(ok);
 		if (announceChat) chat(EnumChatFormatting.GREEN + ok);
 		return ok;
@@ -642,10 +500,6 @@ public class McQueenGemstoneRoute {
 			importFromClipboard(name, true);
 			return true;
 		}
-		if (sub.equals("pastebombs") || sub.equals("importbombs") || sub.equals("bombs_paste")) {
-			pasteBombsFromClipboard(true);
-			return true;
-		}
 		if (sub.equals("load") || sub.equals("use") || sub.equals("select")) {
 			String name = (args.length >= 2) ? joinArgs(args, 1) : "";
 			loadRoute(name, true);
@@ -666,19 +520,6 @@ public class McQueenGemstoneRoute {
 			chat("Gemstone Route is now " + (isEnabled() ? (EnumChatFormatting.GREEN + "ON") : (EnumChatFormatting.RED + "OFF")));
 			return true;
 		}
-		if (sub.equals("bombs") || sub.equals("bomb")) {
-			if (args.length >= 2) {
-				String v = args[1].toLowerCase(Locale.US);
-				synchronized (this) {
-					store.showBombs = v.equals("on") || v.equals("true") || v.equals("show");
-					save();
-				}
-			} else {
-				toggleBombs();
-			}
-			chat("Bomb Throw Outlines ('B') are now " + (isShowBombs() ? (EnumChatFormatting.GREEN + "ON") : (EnumChatFormatting.RED + "OFF")));
-			return true;
-		}
 		if (sub.equals("hud")) {
 			toggleHud();
 			chat("Route HUD is now " + (isShowHud() ? (EnumChatFormatting.GREEN + "ON") : (EnumChatFormatting.RED + "OFF")));
@@ -688,16 +529,8 @@ public class McQueenGemstoneRoute {
 			addPadAtFeet(true);
 			return true;
 		}
-		if (sub.equals("addbomb") || sub.equals("markbomb") || sub.equals("b")) {
-			addBombAtCrosshairOrFeet(true);
-			return true;
-		}
 		if (sub.equals("undo") || sub.equals("pop")) {
 			undoLastPad(true);
-			return true;
-		}
-		if (sub.equals("undobomb") || sub.equals("popbomb")) {
-			undoLastBomb(true);
 			return true;
 		}
 		if (sub.equals("next") || sub.equals("skip")) {
@@ -732,8 +565,7 @@ public class McQueenGemstoneRoute {
 					if (i > 0) sb.append(", ");
 					boolean act = n.equals(getActiveRouteName());
 					sb.append(act ? EnumChatFormatting.GREEN : EnumChatFormatting.AQUA).append(n)
-						.append(EnumChatFormatting.GRAY).append("(").append(getRouteSize(n)).append("p/")
-						.append(getRouteBombCount(n)).append("B)");
+						.append(EnumChatFormatting.GRAY).append("(").append(getRouteSize(n)).append(")");
 				}
 				chat(sb.toString());
 			}
@@ -742,8 +574,8 @@ public class McQueenGemstoneRoute {
 		if (sub.equals("help")) {
 			chat(EnumChatFormatting.AQUA + "/mq gr" + EnumChatFormatting.GRAY + " (GUI) | "
 				+ EnumChatFormatting.AQUA + "paste <name>" + EnumChatFormatting.GRAY + " | "
-				+ EnumChatFormatting.AQUA + "addbomb / bombs / undobomb" + EnumChatFormatting.GRAY + " | "
-				+ EnumChatFormatting.AQUA + "add / load / next / off");
+				+ EnumChatFormatting.AQUA + "load <name>" + EnumChatFormatting.GRAY + " | "
+				+ EnumChatFormatting.AQUA + "add / undo / next / prev / nearest / export / off");
 			return true;
 		}
 		if (findRouteKeyIgnoreCase(sub) != null) {
@@ -812,53 +644,50 @@ public class McQueenGemstoneRoute {
 		return false;
 	}
 
-	// --- Compact 1-Line Route HUD (Toggleable via 'HUD' chip) ---
+	// --- Movable & Resizable Gemstone Route HUD (Controlled in /mq hud!) ---
 
 	@SubscribeEvent
 	public void onRenderGameOverlayText(RenderGameOverlayEvent.Text event) {
 		ensureLoaded();
 		Minecraft mc = Minecraft.getMinecraft();
-		if (mc == null || mc.thePlayer == null || mc.theWorld == null) return;
-		if (!store.enabled || !store.showHud) return;
+		if (mc == null || mc.thePlayer == null || mc.theWorld == null || mc.gameSettings.showDebugInfo) return;
+		McQueenHudConfig hc = hudCfg();
+		if (!store.enabled || (hc != null && !hc.grHudEnabled)) return;
 		if (store.onlyInCrystalHollows && !isInCrystalHollows()) return;
 
 		String routeName;
-		int padNum, padTotal, bombTotal, distMeters;
-		boolean bombsOn;
+		int padNum, padTotal, distMeters;
 		synchronized (this) {
 			routeName = store.activeRouteName;
 			if (routeName == null || routeName.isEmpty()) return;
 			List<RoutePoint> pts = getActivePoints();
-			List<RoutePoint> bombs = getActiveBombPoints();
-			if (pts.isEmpty() && bombs.isEmpty()) return;
+			if (pts.isEmpty()) return;
 			padTotal = pts.size();
-			bombTotal = bombs.size();
-			bombsOn = store.showBombs;
-			if (padTotal > 0) {
-				if (currentIndex < 0 || currentIndex >= padTotal) currentIndex = 0;
-				padNum = currentIndex + 1;
-				RoutePoint cur = pts.get(currentIndex);
-				double dx = (cur.x + 0.5) - mc.thePlayer.posX;
-				double dy = (cur.y + 1.0) - mc.thePlayer.posY;
-				double dz = (cur.z + 0.5) - mc.thePlayer.posZ;
-				distMeters = (int) Math.round(Math.sqrt(dx * dx + dy * dy + dz * dz));
-			} else {
-				padNum = 0;
-				distMeters = 0;
-			}
+			if (currentIndex < 0 || currentIndex >= padTotal) currentIndex = 0;
+			padNum = currentIndex + 1;
+			RoutePoint cur = pts.get(currentIndex);
+			double dx = (cur.x + 0.5) - mc.thePlayer.posX;
+			double dy = (cur.y + 1.0) - mc.thePlayer.posY;
+			double dz = (cur.z + 0.5) - mc.thePlayer.posZ;
+			distMeters = (int) Math.round(Math.sqrt(dx * dx + dy * dy + dz * dz));
 		}
 
-		String hud = EnumChatFormatting.LIGHT_PURPLE + "Route: " + EnumChatFormatting.AQUA + routeName
-			+ (padTotal > 0 ? (EnumChatFormatting.GRAY + " | " + EnumChatFormatting.WHITE + "Pad #" + padNum + "/" + padTotal + " (" + distMeters + "m)") : "")
-			+ (bombTotal > 0 ? (EnumChatFormatting.GRAY + " | " + (bombsOn ? EnumChatFormatting.GOLD : EnumChatFormatting.DARK_GRAY) + "B: " + (bombsOn ? ("ON (" + bombTotal + ")") : "OFF")) : "");
+		String hudText = EnumChatFormatting.LIGHT_PURPLE + "Route: " + EnumChatFormatting.AQUA + routeName
+			+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.WHITE + "Pad #" + padNum + "/" + padTotal
+			+ EnumChatFormatting.GRAY + " (" + distMeters + "m)";
 
-		ScaledResolution sr = new ScaledResolution(mc);
-		int sw = sr.getScaledWidth();
-		int tw = mc.fontRendererObj.getStringWidth(hud);
-		mc.fontRendererObj.drawStringWithShadow(hud, (sw - tw) / 2, 4, 0xFFFFFF);
+		int hx = (hc != null) ? hc.grHudX : 160;
+		int hy = (hc != null) ? hc.grHudY : 30;
+		float sc = (hc != null) ? (Math.max(50, Math.min(200, hc.grHudScale)) / 100.0f) : 0.95f;
+
+		GlStateManager.pushMatrix();
+		GlStateManager.translate(hx, hy, 0.0f);
+		GlStateManager.scale(sc, sc, 1.0f);
+		mc.fontRendererObj.drawStringWithShadow(hudText, 0, 0, 0xFFFFFF);
+		GlStateManager.popMatrix();
 	}
 
-	// --- Lightweight GL4ES Plus-Safe 3D Waypoint, 2-Pad Lookahead & 'B' Bomb Renderer ---
+	// --- Lightweight GL4ES Plus-Safe 3D Waypoint, 2-Pad Lookahead & Clean Pill Renderer ---
 
 	@SubscribeEvent
 	public void onRenderWorldLast(RenderWorldLastEvent event) {
@@ -869,22 +698,22 @@ public class McQueenGemstoneRoute {
 		if (store.onlyInCrystalHollows && !isInCrystalHollows()) return;
 
 		List<RoutePoint> pts;
-		List<RoutePoint> bombs;
 		int curIdx;
-		boolean boxes, lines, nums, showBombs;
+		boolean boxes, lines, nums;
 		synchronized (this) {
 			List<RoutePoint> active = getActivePoints();
-			List<RoutePoint> activeBombs = getActiveBombPoints();
-			if (active.isEmpty() && (!store.showBombs || activeBombs.isEmpty())) return;
+			if (active.isEmpty()) return;
 			pts = new ArrayList<RoutePoint>(active);
-			bombs = new ArrayList<RoutePoint>(activeBombs);
 			if (currentIndex < 0 || currentIndex >= pts.size()) currentIndex = 0;
 			curIdx = currentIndex;
 			boxes = store.showBoxes;
 			lines = store.showLines;
 			nums = store.showNumbers;
-			showBombs = store.showBombs;
 		}
+
+		McQueenHollowsConfig hc = hCfg();
+		boolean cleanPill = (hc == null) || hc.cleanPillWaypoints;
+		float sizeMult = (hc != null) ? (Math.max(50, Math.min(300, hc.waypointSizePercent)) / 100.0f) : 0.60f;
 
 		Entity view = mc.getRenderViewEntity();
 		if (view == null) view = mc.thePlayer;
@@ -893,9 +722,9 @@ public class McQueenGemstoneRoute {
 		double vz = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * event.partialTicks;
 
 		int n = pts.size();
-		int nextIdx = (n > 0) ? ((curIdx + 1) % n) : 0;
-		int look2Idx = (n > 0) ? ((curIdx + 2) % n) : 0;
-		int prevIdx = (n > 0) ? ((curIdx - 1 + n) % n) : 0;
+		int nextIdx = (curIdx + 1) % n;
+		int look2Idx = (curIdx + 2) % n;
+		int prevIdx = (curIdx - 1 + n) % n;
 
 		GlStateManager.pushMatrix();
 		GlStateManager.disableTexture2D();
@@ -909,7 +738,7 @@ public class McQueenGemstoneRoute {
 		try {
 			// 1. Ordered loop lines with 2-pad lookahead (Cyan -> Lime Green -> Gold)
 			if (lines && n > 1) {
-				GL11.glLineWidth(2.0f);
+				GL11.glLineWidth(1.8f);
 				for (int i = 0; i < n; i++) {
 					RoutePoint a = pts.get(i);
 					RoutePoint b = pts.get((i + 1) % n);
@@ -918,15 +747,15 @@ public class McQueenGemstoneRoute {
 					if (i == curIdx) {
 						drawLine3D(a.x + 0.5 - vx, a.y + 0.5 - vy, a.z + 0.5 - vz,
 							b.x + 0.5 - vx, b.y + 0.5 - vy, b.z + 0.5 - vz,
-							0.25f, 1.0f, 0.35f, 0.94f);
+							0.25f, 1.0f, 0.35f, 0.92f);
 					} else if (i == nextIdx && n > 2) {
 						drawLine3D(a.x + 0.5 - vx, a.y + 0.5 - vy, a.z + 0.5 - vz,
 							b.x + 0.5 - vx, b.y + 0.5 - vy, b.z + 0.5 - vz,
-							1.0f, 0.85f, 0.20f, 0.82f);
+							1.0f, 0.85f, 0.20f, 0.80f);
 					} else {
 						drawLine3D(a.x + 0.5 - vx, a.y + 0.5 - vy, a.z + 0.5 - vz,
 							b.x + 0.5 - vx, b.y + 0.5 - vy, b.z + 0.5 - vz,
-							0.72f, 0.42f, 1.0f, 0.36f);
+							0.72f, 0.42f, 1.0f, 0.34f);
 					}
 				}
 			}
@@ -934,10 +763,10 @@ public class McQueenGemstoneRoute {
 				RoutePoint cur = pts.get(curIdx);
 				double curDistSq = distSqTo(cur, vx, vy, vz);
 				if (curDistSq > 4.0) {
-					GL11.glLineWidth(2.5f);
+					GL11.glLineWidth(2.0f);
 					drawLine3D(0.0, view.getEyeHeight() - 0.35, 0.0,
 						cur.x + 0.5 - vx, cur.y + 0.5 - vy, cur.z + 0.5 - vz,
-						0.15f, 0.95f, 1.0f, 0.92f);
+						0.15f, 0.95f, 1.0f, 0.88f);
 				}
 			}
 
@@ -956,38 +785,23 @@ public class McQueenGemstoneRoute {
 					double ry = p.y - vy;
 					double rz = p.z - vz;
 					if (isCur) {
-						drawFilledBox(rx, ry, rz, 0.10f, 0.92f, 1.0f, 0.24f);
-						GL11.glLineWidth(2.6f);
+						drawFilledBox(rx, ry, rz, 0.10f, 0.92f, 1.0f, 0.22f);
+						GL11.glLineWidth(2.4f);
 						drawOutlineBox(rx, ry, rz, 0.10f, 0.98f, 1.0f, 0.98f);
 					} else if (isNext) {
-						drawFilledBox(rx, ry, rz, 0.20f, 1.0f, 0.30f, 0.20f);
-						GL11.glLineWidth(2.2f);
-						drawOutlineBox(rx, ry, rz, 0.25f, 1.0f, 0.35f, 0.95f);
+						drawFilledBox(rx, ry, rz, 0.20f, 1.0f, 0.30f, 0.18f);
+						GL11.glLineWidth(2.0f);
+						drawOutlineBox(rx, ry, rz, 0.25f, 1.0f, 0.35f, 0.94f);
 					} else if (isLook2) {
-						GL11.glLineWidth(1.8f);
-						drawOutlineBox(rx, ry, rz, 1.0f, 0.85f, 0.20f, 0.82f);
+						GL11.glLineWidth(1.7f);
+						drawOutlineBox(rx, ry, rz, 1.0f, 0.85f, 0.20f, 0.80f);
 					} else if (isPrev) {
-						GL11.glLineWidth(1.5f);
-						drawOutlineBox(rx, ry, rz, 1.0f, 0.55f, 0.15f, 0.65f);
-					} else {
 						GL11.glLineWidth(1.4f);
-						drawOutlineBox(rx, ry, rz, 0.75f, 0.45f, 1.0f, 0.62f);
+						drawOutlineBox(rx, ry, rz, 1.0f, 0.55f, 0.15f, 0.62f);
+					} else {
+						GL11.glLineWidth(1.3f);
+						drawOutlineBox(rx, ry, rz, 0.75f, 0.45f, 1.0f, 0.60f);
 					}
-				}
-			}
-
-			// 3. Bomb Throw Block Outlines ('B') — toggled independently by 'Bombs' ON/OFF!
-			if (showBombs && !bombs.isEmpty()) {
-				for (int i = 0; i < bombs.size(); i++) {
-					RoutePoint b = bombs.get(i);
-					double d2 = distSqTo(b, vx, vy, vz);
-					if (d2 > 140.0 * 140.0) continue;
-					double rx = b.x - vx;
-					double ry = b.y - vy;
-					double rz = b.z - vz;
-					drawFilledBox(rx, ry, rz, 1.0f, 0.28f, 0.08f, 0.22f);
-					GL11.glLineWidth(2.4f);
-					drawOutlineBox(rx, ry, rz, 1.0f, 0.38f, 0.10f, 0.96f);
 				}
 			}
 		} finally {
@@ -1001,7 +815,7 @@ public class McQueenGemstoneRoute {
 			GlStateManager.popMatrix();
 		}
 
-		// 4. Floating pad numbers (#1, #2...)
+		// 3. Clean Outlined Pill Labels (#1 14m, #2 22m...) synced with Waypoint Size (%)
 		if (nums && n > 0) {
 			for (int i = 0; i < n; i++) {
 				RoutePoint p = pts.get(i);
@@ -1010,24 +824,21 @@ public class McQueenGemstoneRoute {
 				boolean isNext = (i == nextIdx && n > 1);
 				if (!isCur && !isNext && d2 > 80.0 * 80.0) continue;
 
-				int dist = (int) Math.round(Math.sqrt(d2));
-				String lbl;
-				if (isCur) lbl = EnumChatFormatting.AQUA + "" + EnumChatFormatting.BOLD + "#" + (i + 1) + EnumChatFormatting.WHITE + " (" + dist + "m)";
-				else if (isNext) lbl = EnumChatFormatting.GREEN + "#" + (i + 1) + EnumChatFormatting.GRAY + " (" + dist + "m)";
-				else lbl = EnumChatFormatting.LIGHT_PURPLE + "#" + (i + 1);
-				drawFloatingLabel(mc, lbl, p.x + 0.5 - vx, p.y + 1.45 - vy, p.z + 0.5 - vz, Math.sqrt(d2));
-			}
-		}
-
-		// 5. Floating 'B' labels above Bomb Throw blocks
-		if (showBombs && !bombs.isEmpty()) {
-			for (int i = 0; i < bombs.size(); i++) {
-				RoutePoint b = bombs.get(i);
-				double d2 = distSqTo(b, vx, vy, vz);
-				if (d2 > 90.0 * 90.0) continue;
 				double dist = Math.sqrt(d2);
-				String bLbl = EnumChatFormatting.RED + "" + EnumChatFormatting.BOLD + "B";
-				drawFloatingLabel(mc, bLbl, b.x + 0.5 - vx, b.y + 1.38 - vy, b.z + 0.5 - vz, dist);
+				int distInt = (int) Math.round(dist);
+				String lbl;
+				float br, bg, bb;
+				if (isCur) {
+					lbl = EnumChatFormatting.AQUA + "" + EnumChatFormatting.BOLD + "#" + (i + 1) + EnumChatFormatting.WHITE + " " + distInt + "m";
+					br = 0.25f; bg = 0.92f; bb = 1.0f;
+				} else if (isNext) {
+					lbl = EnumChatFormatting.GREEN + "#" + (i + 1) + EnumChatFormatting.GRAY + " " + distInt + "m";
+					br = 0.30f; bg = 0.96f; bb = 0.42f;
+				} else {
+					lbl = EnumChatFormatting.LIGHT_PURPLE + "#" + (i + 1);
+					br = 0.70f; bg = 0.76f; bb = 0.86f;
+				}
+				drawCleanPillLabel(mc, lbl, p.x + 0.5 - vx, p.y + 1.45 - vy, p.z + 0.5 - vz, dist, sizeMult, cleanPill, br, bg, bb);
 			}
 		}
 	}
@@ -1056,17 +867,14 @@ public class McQueenGemstoneRoute {
 		WorldRenderer wr = tess.getWorldRenderer();
 		GlStateManager.color(r, g, b, a);
 		wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION);
-		// Bottom face
 		wr.pos(x1, y1, z1).endVertex(); wr.pos(x2, y1, z1).endVertex();
 		wr.pos(x2, y1, z1).endVertex(); wr.pos(x2, y1, z2).endVertex();
 		wr.pos(x2, y1, z2).endVertex(); wr.pos(x1, y1, z2).endVertex();
 		wr.pos(x1, y1, z2).endVertex(); wr.pos(x1, y1, z1).endVertex();
-		// Top face
 		wr.pos(x1, y2, z1).endVertex(); wr.pos(x2, y2, z1).endVertex();
 		wr.pos(x2, y2, z1).endVertex(); wr.pos(x2, y2, z2).endVertex();
 		wr.pos(x2, y2, z2).endVertex(); wr.pos(x1, y2, z2).endVertex();
 		wr.pos(x1, y2, z2).endVertex(); wr.pos(x1, y2, z1).endVertex();
-		// Vertical edges
 		wr.pos(x1, y1, z1).endVertex(); wr.pos(x1, y2, z1).endVertex();
 		wr.pos(x2, y1, z1).endVertex(); wr.pos(x2, y2, z1).endVertex();
 		wr.pos(x2, y1, z2).endVertex(); wr.pos(x2, y2, z2).endVertex();
@@ -1081,30 +889,26 @@ public class McQueenGemstoneRoute {
 		WorldRenderer wr = tess.getWorldRenderer();
 		GlStateManager.color(r, g, b, a);
 		wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION);
-		// Bottom
 		wr.pos(x1, y1, z1).endVertex(); wr.pos(x2, y1, z1).endVertex(); wr.pos(x2, y1, z2).endVertex(); wr.pos(x1, y1, z2).endVertex();
-		// Top
 		wr.pos(x1, y2, z1).endVertex(); wr.pos(x1, y2, z2).endVertex(); wr.pos(x2, y2, z2).endVertex(); wr.pos(x2, y2, z1).endVertex();
-		// North
 		wr.pos(x1, y1, z1).endVertex(); wr.pos(x1, y2, z1).endVertex(); wr.pos(x2, y2, z1).endVertex(); wr.pos(x2, y1, z1).endVertex();
-		// South
 		wr.pos(x1, y1, z2).endVertex(); wr.pos(x2, y1, z2).endVertex(); wr.pos(x2, y2, z2).endVertex(); wr.pos(x1, y2, z2).endVertex();
-		// West
 		wr.pos(x1, y1, z1).endVertex(); wr.pos(x1, y1, z2).endVertex(); wr.pos(x1, y2, z2).endVertex(); wr.pos(x1, y2, z1).endVertex();
-		// East
 		wr.pos(x2, y1, z1).endVertex(); wr.pos(x2, y2, z1).endVertex(); wr.pos(x2, y2, z2).endVertex(); wr.pos(x2, y1, z2).endVertex();
 		tess.draw();
 	}
 
-	private static void drawFloatingLabel(Minecraft mc, String text, double x, double y, double z, double dist) {
+	private static void drawCleanPillLabel(Minecraft mc, String text, double x, double y, double z, double dist, float sizeMult, boolean outlinedPill, float br, float bg, float bb) {
 		FontRenderer fr = mc.fontRendererObj;
 		if (fr == null) return;
-		float scale = (float) Math.max(0.022, Math.min(0.085, dist * 0.0024 + 0.018));
+		float baseScale = (float) Math.max(0.022, Math.min(0.085, dist * 0.0024 + 0.018));
+		float scale = baseScale * sizeMult;
 
 		GlStateManager.pushMatrix();
 		GlStateManager.translate((float) x, (float) y, (float) z);
 		GlStateManager.rotate(-mc.getRenderManager().playerViewY, 0.0f, 1.0f, 0.0f);
-		GlStateManager.rotate(mc.getRenderManager().playerViewX, 1.0f, 0.0f, 0.0f);
+		float pitchMult = (mc.gameSettings.thirdPersonView == 2) ? -1.0f : 1.0f;
+		GlStateManager.rotate(mc.getRenderManager().playerViewX * pitchMult, 1.0f, 0.0f, 0.0f);
 		GlStateManager.scale(-scale, -scale, scale);
 
 		GlStateManager.disableLighting();
@@ -1114,16 +918,33 @@ public class McQueenGemstoneRoute {
 		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
 
 		int hw = fr.getStringWidth(text) / 2;
+		double lx = -hw - 4;
+		double rx = hw + 4;
+		double ty = -3;
+		double by = 11;
+
 		GlStateManager.disableTexture2D();
 		Tessellator tess = Tessellator.getInstance();
 		WorldRenderer wr = tess.getWorldRenderer();
-		GlStateManager.color(0.0f, 0.0f, 0.0f, 0.45f);
+		GlStateManager.color(0.05f, 0.07f, 0.11f, outlinedPill ? 0.72f : 0.45f);
 		wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION);
-		wr.pos(-hw - 2, -2, 0.0).endVertex();
-		wr.pos(-hw - 2, 10, 0.0).endVertex();
-		wr.pos(hw + 2, 10, 0.0).endVertex();
-		wr.pos(hw + 2, -2, 0.0).endVertex();
+		wr.pos(lx, ty, 0.0).endVertex();
+		wr.pos(lx, by, 0.0).endVertex();
+		wr.pos(rx, by, 0.0).endVertex();
+		wr.pos(rx, ty, 0.0).endVertex();
 		tess.draw();
+
+		if (outlinedPill) {
+			GL11.glLineWidth(1.2f);
+			GlStateManager.color(br, bg, bb, 0.85f);
+			wr.begin(GL11.GL_LINE_LOOP, DefaultVertexFormats.POSITION);
+			wr.pos(lx, ty, 0.0).endVertex();
+			wr.pos(rx, ty, 0.0).endVertex();
+			wr.pos(rx, by, 0.0).endVertex();
+			wr.pos(lx, by, 0.0).endVertex();
+			tess.draw();
+			GL11.glLineWidth(1.0f);
+		}
 		GlStateManager.enableTexture2D();
 
 		fr.drawStringWithShadow(text, -hw, 0, 0xFFFFFF);
@@ -1135,38 +956,28 @@ public class McQueenGemstoneRoute {
 		GlStateManager.popMatrix();
 	}
 
-	// --- Universal Waypoint Format Parser (Splits Standing Pads & 'B' Bomb Waypoints Automatically) ---
-
-	private static boolean isBombWaypointLabel(String rawLabel) {
-		if (rawLabel == null) return false;
-		String clean = rawLabel.replaceAll("(?i)\u00a7.", "").trim().toLowerCase(Locale.US);
-		return clean.equals("b") || clean.equals("bomb") || clean.equals("bobomb") || clean.equals("bob-omb")
-			|| clean.startsWith("b ") || clean.startsWith("b#") || clean.startsWith("bomb");
-	}
+	// --- Universal Waypoint Format Parser ---
 
 	public static ParseResult parseWaypointsFromString(String rawInput) {
 		if (rawInput == null) return null;
 		String text = rawInput.trim();
 		if (text.isEmpty()) return null;
 
-		// 1. Skytils V1 Format: <Skytils-Waypoint-Data>(V1):<base64-gzip-json>
 		int v1Idx = text.indexOf("(V1):");
 		if (v1Idx >= 0) {
 			String payload = text.substring(v1Idx + 5).trim();
 			String decoded = tryDecodeBase64MaybeGzip(payload);
 			if (decoded != null) {
 				ParseResult res = parseJsonWaypoints(decoded, "Skytils V1");
-				if (res != null && (!res.pads.isEmpty() || !res.bombs.isEmpty())) return res;
+				if (res != null && !res.pads.isEmpty()) return res;
 			}
 		}
 
-		// 2. Direct JSON (Coleweight / Soopy / SkyHanni / Skytils JSON)
 		if (text.startsWith("[") || text.startsWith("{")) {
 			ParseResult res = parseJsonWaypoints(text, "Coleweight/Soopy JSON");
-			if (res != null && (!res.pads.isEmpty() || !res.bombs.isEmpty())) return res;
+			if (res != null && !res.pads.isEmpty()) return res;
 		}
 
-		// 3. Raw Base64 (possibly GZipped) without Skytils header
 		String compact = text.replaceAll("\\s+", "");
 		if (compact.length() >= 16 && compact.matches("^[A-Za-z0-9+/=_-]+$")) {
 			String decoded = tryDecodeBase64MaybeGzip(compact);
@@ -1174,14 +985,13 @@ public class McQueenGemstoneRoute {
 				String dTrim = decoded.trim();
 				if (dTrim.startsWith("[") || dTrim.startsWith("{")) {
 					ParseResult res = parseJsonWaypoints(dTrim, "Base64 Waypoints");
-					if (res != null && (!res.pads.isEmpty() || !res.bombs.isEmpty())) return res;
+					if (res != null && !res.pads.isEmpty()) return res;
 				}
 			}
 		}
 
-		// 4. Plain coordinate text list (supports '381, 57, 367' AND 'B: 384, 58, 366')
 		ParseResult plainRes = parsePlainTextCoords(text);
-		if (plainRes != null && (!plainRes.pads.isEmpty() || !plainRes.bombs.isEmpty())) return plainRes;
+		if (plainRes != null && !plainRes.pads.isEmpty()) return plainRes;
 
 		return null;
 	}
@@ -1213,13 +1023,12 @@ public class McQueenGemstoneRoute {
 
 	private static ParseResult parseJsonWaypoints(String jsonText, String formatLabel) {
 		List<RoutePoint> pads = new ArrayList<RoutePoint>();
-		List<RoutePoint> bombs = new ArrayList<RoutePoint>();
 		try {
 			JsonElement root = new JsonParser().parse(jsonText);
 			if (root == null || root.isJsonNull()) return null;
 
 			if (root.isJsonArray()) {
-				extractPointsFromArray(root.getAsJsonArray(), pads, bombs);
+				extractPointsFromArray(root.getAsJsonArray(), pads);
 			} else if (root.isJsonObject()) {
 				JsonObject obj = root.getAsJsonObject();
 				if (obj.has("categories") && obj.get("categories").isJsonArray()) {
@@ -1229,33 +1038,33 @@ public class McQueenGemstoneRoute {
 						if (ce != null && ce.isJsonObject()) {
 							JsonObject cat = ce.getAsJsonObject();
 							if (cat.has("waypoints") && cat.get("waypoints").isJsonArray()) {
-								extractPointsFromArray(cat.getAsJsonArray("waypoints"), pads, bombs);
+								extractPointsFromArray(cat.getAsJsonArray("waypoints"), pads);
 							}
 						}
 					}
 				} else if (obj.has("waypoints") && obj.get("waypoints").isJsonArray()) {
-					extractPointsFromArray(obj.getAsJsonArray("waypoints"), pads, bombs);
+					extractPointsFromArray(obj.getAsJsonArray("waypoints"), pads);
 				} else if (obj.has("route") && obj.get("route").isJsonArray()) {
-					extractPointsFromArray(obj.getAsJsonArray("route"), pads, bombs);
+					extractPointsFromArray(obj.getAsJsonArray("route"), pads);
 				} else if (obj.has("x") && obj.has("y") && obj.has("z")) {
-					classifyAndAddJsonPoint(obj, pads, bombs);
+					addJsonPoint(obj, pads);
 				}
 			}
 		} catch (Throwable ignored) {}
 
 		sortByNumericNameIfApplicable(pads);
-		return new ParseResult(pads, bombs, formatLabel);
+		return new ParseResult(pads, formatLabel);
 	}
 
-	private static void extractPointsFromArray(JsonArray arr, List<RoutePoint> pads, List<RoutePoint> bombs) {
+	private static void extractPointsFromArray(JsonArray arr, List<RoutePoint> pads) {
 		for (int i = 0; i < arr.size(); i++) {
 			JsonElement el = arr.get(i);
 			if (el == null || !el.isJsonObject()) continue;
-			classifyAndAddJsonPoint(el.getAsJsonObject(), pads, bombs);
+			addJsonPoint(el.getAsJsonObject(), pads);
 		}
 	}
 
-	private static void classifyAndAddJsonPoint(JsonObject obj, List<RoutePoint> pads, List<RoutePoint> bombs) {
+	private static void addJsonPoint(JsonObject obj, List<RoutePoint> pads) {
 		if (obj == null || !obj.has("x") || !obj.has("y") || !obj.has("z")) return;
 		try {
 			int x = (int) Math.floor(obj.get("x").getAsDouble());
@@ -1271,12 +1080,8 @@ public class McQueenGemstoneRoute {
 			if (name.isEmpty() && obj.has("name") && !obj.get("name").isJsonNull()) {
 				name = obj.get("name").getAsString().trim();
 			}
-			if (isBombWaypointLabel(name)) {
-				bombs.add(new RoutePoint(x, y, z, "B"));
-			} else {
-				if (name.isEmpty()) name = String.valueOf(pads.size() + 1);
-				pads.add(new RoutePoint(x, y, z, name));
-			}
+			if (name.isEmpty()) name = String.valueOf(pads.size() + 1);
+			pads.add(new RoutePoint(x, y, z, name));
 		} catch (Throwable ignored) {}
 	}
 
@@ -1303,41 +1108,22 @@ public class McQueenGemstoneRoute {
 
 	private static ParseResult parsePlainTextCoords(String text) {
 		List<RoutePoint> pads = new ArrayList<RoutePoint>();
-		List<RoutePoint> bombs = new ArrayList<RoutePoint>();
-
 		String[] chunks = text.split("[\\r\\n;|]+|->|→");
 		for (String chunk : chunks) {
 			String trimmed = chunk.trim();
 			if (trimmed.isEmpty()) continue;
-
-			boolean isBomb = false;
-			String body = trimmed;
-			Matcher bm = BOMB_LINE_PREFIX.matcher(trimmed);
-			if (bm.matches()) {
-				isBomb = true;
-				body = bm.group(1).trim();
-			} else {
-				String low = trimmed.toLowerCase(Locale.US);
-				if (low.startsWith("b ") || low.startsWith("bomb ")) {
-					isBomb = true;
-					body = trimmed.replaceFirst("(?i)^(?:b|bomb)\\s+", "").trim();
-				}
-			}
-
-			String cleaned = body.replaceFirst("^\\s*(?:pad\\s*)?#?\\d+\\s*[:\\)\\.-]+\\s*", "").trim();
+			String cleaned = trimmed.replaceFirst("^\\s*(?:pad\\s*)?#?\\d+\\s*[:\\)\\.-]+\\s*", "").trim();
 			Matcher lm = LABELED_XYZ_PATTERN.matcher(cleaned);
 			if (lm.find()) {
-				if (isBomb) addIfValidBomb(bombs, lm.group(1), lm.group(2), lm.group(3));
-				else addIfValidPad(pads, lm.group(1), lm.group(2), lm.group(3));
+				addIfValidPad(pads, lm.group(1), lm.group(2), lm.group(3));
 				continue;
 			}
 			Matcher m = PLAIN_XYZ_PATTERN.matcher(cleaned);
 			while (m.find()) {
-				if (isBomb) addIfValidBomb(bombs, m.group(1), m.group(2), m.group(3));
-				else addIfValidPad(pads, m.group(1), m.group(2), m.group(3));
+				addIfValidPad(pads, m.group(1), m.group(2), m.group(3));
 			}
 		}
-		return new ParseResult(pads, bombs, "Plain Coords");
+		return new ParseResult(pads, "Plain Coords");
 	}
 
 	private static void addIfValidPad(List<RoutePoint> out, String xs, String ys, String zs) {
@@ -1347,16 +1133,6 @@ public class McQueenGemstoneRoute {
 			int z = Integer.parseInt(zs);
 			if (y < 0 || y > 256 || Math.abs(x) > 30000 || Math.abs(z) > 30000) return;
 			out.add(new RoutePoint(x, y, z, String.valueOf(out.size() + 1)));
-		} catch (NumberFormatException ignored) {}
-	}
-
-	private static void addIfValidBomb(List<RoutePoint> out, String xs, String ys, String zs) {
-		try {
-			int x = Integer.parseInt(xs);
-			int y = Integer.parseInt(ys);
-			int z = Integer.parseInt(zs);
-			if (y < 0 || y > 256 || Math.abs(x) > 30000 || Math.abs(z) > 30000) return;
-			out.add(new RoutePoint(x, y, z, "B"));
 		} catch (NumberFormatException ignored) {}
 	}
 
@@ -1459,7 +1235,7 @@ public class McQueenGemstoneRoute {
 
 		@Override
 		public String getCommandUsage(ICommandSender sender) {
-			return "/gr [paste <name> | pastebombs | load <name> | add | addbomb | bombs | undobomb | undo | next | prev | nearest | list | export | off]";
+			return "/gr [paste <name> | load <name> | add | undo | next | prev | nearest | list | export | hud | off]";
 		}
 
 		@Override
@@ -1475,13 +1251,10 @@ public class McQueenGemstoneRoute {
 		@Override
 		public List<String> addTabCompletionOptions(ICommandSender sender, String[] args, BlockPos pos) {
 			if (args.length == 1) {
-				return getListOfStringsMatchingLastWord(args, "paste", "pastebombs", "load", "off", "on", "bombs", "hud", "add", "addbomb", "undo", "undobomb", "next", "prev", "nearest", "list", "export", "delete", "help");
+				return getListOfStringsMatchingLastWord(args, "paste", "load", "off", "on", "hud", "add", "undo", "next", "prev", "nearest", "list", "export", "delete", "help");
 			}
 			if (args.length == 2 && (args[0].equalsIgnoreCase("load") || args[0].equalsIgnoreCase("delete"))) {
 				return getListOfStringsMatchingLastWord(args, McQueenGemstoneRoute.getInstance().getRouteNames());
-			}
-			if (args.length == 2 && args[0].equalsIgnoreCase("bombs")) {
-				return getListOfStringsMatchingLastWord(args, "on", "off");
 			}
 			return null;
 		}

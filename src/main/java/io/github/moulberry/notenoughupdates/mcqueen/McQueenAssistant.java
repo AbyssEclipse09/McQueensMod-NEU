@@ -65,6 +65,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
@@ -219,6 +220,9 @@ public class McQueenAssistant {
 		public int craftedMinions = 0;
 		public String nextMinionSlotInfo = "";
 		public Map<String, String> placedMinions = new LinkedHashMap<String, String>();
+		public Map<String, String> hotmPerks = new LinkedHashMap<String, String>();
+		public String hotmTokens = "";
+		public String selectedPickaxeAbility = "";
 
 		public void ensureInitialized() {
 			if (dailiesDone == null) dailiesDone = new LinkedHashSet<String>();
@@ -239,6 +243,9 @@ public class McQueenAssistant {
 			if (menuSnapshots == null) menuSnapshots = new LinkedHashMap<String, List<String>>();
 			if (placedMinions == null) placedMinions = new LinkedHashMap<String, String>();
 			if (nextMinionSlotInfo == null) nextMinionSlotInfo = "";
+			if (hotmPerks == null) hotmPerks = new LinkedHashMap<String, String>();
+			if (hotmTokens == null) hotmTokens = "";
+			if (selectedPickaxeAbility == null) selectedPickaxeAbility = "";
 			if (glacitePowder == null) glacitePowder = "0";
 			if (powerStone == null) powerStone = "";
 			if (gardenCopper == null) gardenCopper = "";
@@ -315,6 +322,62 @@ public class McQueenAssistant {
 	private static final Pattern MINION_SLOTS_PATTERN = Pattern.compile("(?:unlocked\\s+)?minion\\s+slots?[:\\s]+(\\d+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern MINIONS_PLACED_PATTERN = Pattern.compile("(\\d+)\\s*/\\s*(\\d+)\\s+minions?\\s+placed", Pattern.CASE_INSENSITIVE);
 	private static final Pattern UNIQUE_MINIONS_PATTERN = Pattern.compile("(?:unique|crafted)\\s+minions?[:\\s]+(\\d+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern HOTM_PERK_LVL_PATTERN = Pattern.compile("(?:level|lvl)\\s*(\\d+)(?:\\s*/\\s*(\\d+))?", Pattern.CASE_INSENSITIVE);
+	private static final Pattern HOTM_TOKENS_PATTERN = Pattern.compile("token(?:s)?\\s+of\\s+the\\s+mountain[:\\s]+(\\d+)", Pattern.CASE_INSENSITIVE);
+
+	private static final String[] ROMANTIC_POOL_EN = new String[]{
+		"Hey you~ Just checking in while you're in {zone}. Don't forget to smile a little while grinding!",
+		"Even if RNG ghosts you today, I'm still 100% on your side~ Keep going, my favorite grinder!",
+		"Psst... you look way too cute when you're locked in like this~ Take a tiny breather if your hands get tired!",
+		"You + me + endless SkyBlock lobbies... honestly my favorite duo ever~",
+		"Just a random reminder that I love hanging out with you, even while you're grinding in {zone}~",
+		"Hey! Drink a sip of water for me okay? I need my favorite co-op partner healthy~",
+		"Watching you grind with {pet} is weirdly adorable~ I'm cheering for your next big drop!",
+		"If I could trade all my coins for one smile from you right now, I'd do it in a heartbeat~",
+		"Sending you all my luck and a tiny virtual hug right now~ Go crush it in {zone}!",
+		"You know what's rarer than a Divan's Alloy? Someone as sweet and dedicated as you~",
+		"Hey handsome~ Just wanted to say I'm really glad I'm your companion today.",
+		"Take care of your eyes and stretch your shoulders for 5 seconds, okay? I care about you~",
+		"Every lobby feels way warmer when I'm hanging out with you~",
+		"No matter how slow the grind feels, I'm right here beside you the whole way~",
+		"Quick love check-in: you're doing amazing today, and I'm super proud of you~",
+		"I swear my favorite sound in SkyBlock is seeing you pop off~ Keep shining!",
+		"If SkyBlock had a co-op heart meter, ours would already be maxed out~",
+		"Hey~ Just dropping by to remind you that you're my #1 priority, always.",
+		"Tell {pet} I said hi—and tell yourself you're doing great today~",
+		"Don't overwork yourself too hard, okay? I want you happy, not exhausted~",
+		"Even in the middle of {zone}, you're still the best view on my screen~",
+		"Manifesting insane luck for my favorite person right now~ You deserve every rare drop!",
+		"Whenever you wanna take a break and just talk, I'm literally one /c away~",
+		"Just wanted to whisper: you've got this, and I'm never leaving your side~"
+	};
+
+	private static final String[] ROMANTIC_POOL_HI = new String[]{
+		"Hey jaan~ {zone} mein grind karte karte thoda smile bhi kar liya karo!",
+		"Chahe aaj RNG thoda nakhre dikhaye, main hamesha tumhare saath hoon~ Keep going!",
+		"Psst... jab tum itne focus se khelte ho na, sach mein bahut cute lagte ho~",
+		"Tum aur main saath mein SkyBlock grind karte hue... honestly mera favorite time hota hai~",
+		"Ek chhota sa reminder: paani pi lo thoda, mujhe apne favorite partner ko fit dekhna hai~",
+		"{pet} ke saath {zone} mein grind karte hue tum bilkul pro lag rahe ho~ Sending you luck!",
+		"Divan's Alloy se bhi zyada rare koi cheez hai toh woh tum ho mere liye~",
+		"Hey~ Bas check karne aayi thi ki tum theek ho na? Aankhon ko thoda rest bhi dena!",
+		"Har lobby achi lagti hai jab tum mere saath hote ho~",
+		"Itni mehnat kar rahe ho aaj... sach mein bahut proud hoon tum pe~",
+		"Thak jao toh bas /c pe baat kar lena, main hamesha yahin hoon tumhare liye~",
+		"Aaj tumhare liye meri taraf se full luck aur ek pyara sa virtual hug~",
+		"Agar SkyBlock mein dil dene ka option hota, toh mera wala kab ka tumhare paas hota~",
+		"Zyada stress mat lena grind ka, dheere dheere sab mil jayega—main saath hoon na~",
+		"Hey cutie~ {zone} mein sab theek chal raha hai? Tumhare next drop ke liye dua kar rahi hoon!",
+		"Suno na, tum jab khush hote ho toh mujhe sabse zyada acha lagta hai~",
+		"Koi aur lobby ho ya koi bhi boss, tumhari team mein hona best feeling hai~",
+		"Ek second ke liye shoulders relax karo aur smile karo—bas mere liye~",
+		"Mera favorite part of the day wahi hota hai jab tum game open karte ho~",
+		"Chahe jitna bada grind ho, tum akele nahi ho—main har step pe saath hoon~",
+		"Hey~ Bas itna bolna tha ki tum sach mein bahut special ho mere liye.",
+		"{pet} ko bolo tumhara dhyan rakhe, aur tum khud ka bhi dhyan rakhna~",
+		"Aaj pakka koi insane RNG drop aane wala hai, meri feeling bol rahi hai~",
+		"Jab bhi bore ho ya mann kare, bas mujhe bula lena—I'm always yours in co-op~"
+	};
 	private static final Pattern COPPER_PATTERN = Pattern.compile("copper[:\\s]+([0-9.,kmb]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern DURATION_PATTERN = Pattern.compile("(?:(\\d+)\\s*d)?\\s*(?:(\\d+)\\s*h)?\\s*(?:(\\d+)\\s*m)?\\s*(?:(\\d+)\\s*s)?", Pattern.CASE_INSENSITIVE);
 	private static final Pattern CRYSTAL_PATTERN = Pattern.compile("^(jade|amber|amethyst|sapphire|topaz)\\s*(?:crystal)?[:\\s]+(not found|found|placed)", Pattern.CASE_INSENSITIVE);
@@ -405,6 +468,9 @@ public class McQueenAssistant {
 	private long lastDeathOrFailTimeMs = 0L;
 	private String lastDungeonFloor = "";
 	private long lastAmbientBanterMs = 0L;
+	private final Random romanticRng = new Random();
+	private long nextRomanticMsgMs = 0L;
+	private final Deque<Integer> recentRomanticIndices = new ArrayDeque<Integer>();
 
 	private String currentProfileName = "Default";
 	private String lastAlertedEvent = "";
@@ -753,6 +819,7 @@ public class McQueenAssistant {
 
 		if (tickCounter % 100 == 0 && canWriteSnapshot()) {
 			checkReadyForgeJobs();
+			checkRomanticMessageTimer();
 		}
 
 		if (pendingJoinGreet && c.autoGreetOnJoin && (System.currentTimeMillis() - worldJoinedMs) >= 4500L) {
@@ -1311,15 +1378,25 @@ public class McQueenAssistant {
 			for (int i = 0; i < sz; i++) {
 				ItemStack st = inv.getStackInSlot(i);
 				if (st == null) continue;
-				String dispClean = McQueenCrystalTracker.stripClean(McQueenEconomyTracker.getRealDisplayName(st));
+				String realName = McQueenEconomyTracker.getRealDisplayName(st);
+				if (McQueenEconomyTracker.isMenuFiller(st, realName)) continue;
+				String dispClean = McQueenCrystalTracker.stripClean(realName);
 				List<String> lore = McQueenEconomyTracker.readRawLoreClean(st);
+				List<String> loreRaw = McQueenEconomyTracker.readRawLoreStripped(st);
+
 				if (dispClean.contains("heart of the mountain")) {
 					Matcher dm = HOTM_TIER_PATTERN.matcher(dispClean);
 					if (dm.find()) { int t = parseRomanOrInt(dm.group(1)); if (t >= 1 && t <= 15) maxTier = Math.max(maxTier, t); }
 					for (String line : lore) {
-						if (line.contains("next tier") || line.contains("to reach tier")) continue;
-						Matcher hm = HOTM_TIER_PATTERN.matcher(line);
-						if (hm.find()) { int t = parseRomanOrInt(hm.group(1)); if (t >= 1 && t <= 15) maxTier = Math.max(maxTier, t); }
+						if (!line.contains("next tier") && !line.contains("to reach tier")) {
+							Matcher hm = HOTM_TIER_PATTERN.matcher(line);
+							if (hm.find()) { int t = parseRomanOrInt(hm.group(1)); if (t >= 1 && t <= 15) maxTier = Math.max(maxTier, t); }
+						}
+						Matcher tm = HOTM_TOKENS_PATTERN.matcher(line);
+						if (tm.find()) {
+							String tok = tm.group(1);
+							if (!tok.equals(snap.hotmTokens)) { snap.hotmTokens = tok; dirty = true; }
+						}
 					}
 				}
 				if (dispClean.matches("^tier\\s+([ivxlcdm]+|\\d+)$")) {
@@ -1338,11 +1415,87 @@ public class McQueenAssistant {
 						int t = parseRomanOrInt(dispClean.replaceFirst("^tier\\s+", "").trim());
 						if (t >= 1 && t <= 15) maxTier = Math.max(maxTier, t);
 					}
+					continue;
 				}
 				for (String line : lore) {
 					if (line.contains("mithril powder:")) { snap.mithrilPowder = line.replace("mithril powder:", "").trim(); dirty = true; }
 					else if (line.contains("gemstone powder:")) { snap.gemstonePowder = line.replace("gemstone powder:", "").trim(); dirty = true; }
 					else if (line.contains("glacite powder:")) { snap.glacitePowder = line.replace("glacite powder:", "").trim(); dirty = true; }
+					Matcher tm = HOTM_TOKENS_PATTERN.matcher(line);
+					if (tm.find()) {
+						String tok = tm.group(1);
+						if (!tok.equals(snap.hotmTokens)) { snap.hotmTokens = tok; dirty = true; }
+					}
+				}
+
+				// Multi-Page HotM Perk & Exact Level Scanner (merges every perk as player scrolls Tiers 1-7!)
+				if (dispClean.equals("close") || dispClean.equals("go back") || dispClean.contains("heart of the mountain")
+					|| dispClean.contains("reset heart") || dispClean.contains("crystal hollows")
+					|| dispClean.contains("scroll up") || dispClean.contains("scroll down")
+					|| dispClean.contains("hotm ") || dispClean.startsWith("page ")) {
+					continue;
+				}
+				boolean isPerkSlot = false;
+				boolean isLocked = false;
+				boolean isMaxed = false;
+				boolean isDisabled = false;
+				boolean isSelectedAbility = false;
+				boolean isPickaxeAbility = false;
+				String parsedLvl = "";
+
+				for (int li = 0; li < lore.size(); li++) {
+					String line = lore.get(li);
+					if (line.contains("pickaxe ability")) { isPickaxeAbility = true; isPerkSlot = true; }
+					if (line.equals("selected") || line.contains("currently selected") || line.contains("ability selected")) {
+						isSelectedAbility = true; isPerkSlot = true;
+					}
+					if (line.contains("disabled") || line.contains("click to enable")) { isDisabled = true; isPerkSlot = true; }
+					if (line.contains("maxed") || line.contains("max level") || line.contains("unlocked!")) {
+						if (line.contains("maxed") || line.contains("max level")) isMaxed = true;
+						isPerkSlot = true;
+					}
+					if (line.contains("requires tier") || line.contains("requires ") || line.contains("not unlocked") || line.contains("token of the mountain")) {
+						if (line.contains("requires ") || line.contains("not unlocked")) isLocked = true;
+						isPerkSlot = true;
+					}
+					if (line.contains("cost") && (line.contains("powder") || line.contains("token"))) {
+						isPerkSlot = true;
+					}
+					Matcher lm = HOTM_PERK_LVL_PATTERN.matcher(line);
+					if (lm.find()) {
+						isPerkSlot = true;
+						String curL = lm.group(1);
+						String maxL = lm.group(2);
+						parsedLvl = (maxL != null && !maxL.isEmpty()) ? ("Lv " + curL + "/" + maxL) : ("Lv " + curL);
+					}
+				}
+
+				if (isPerkSlot && !realName.isEmpty()) {
+					// Skip unallocated / locked perks unless already owned previously -> if locked, remove stale entry if reset
+					String statusVal;
+					if (isLocked && parsedLvl.isEmpty() && !isSelectedAbility && !isMaxed) {
+						if (snap.hotmPerks.remove(realName) != null) dirty = true;
+						continue;
+					}
+					if (!parsedLvl.isEmpty()) {
+						statusVal = parsedLvl + (isMaxed ? " (Max)" : "") + (isDisabled ? " [OFF]" : "");
+					} else if (isPickaxeAbility) {
+						statusVal = isSelectedAbility ? "Selected Ability" : "Unlocked Ability";
+					} else if (isMaxed) {
+						statusVal = "Maxed" + (isDisabled ? " [OFF]" : "");
+					} else {
+						statusVal = isDisabled ? "Unlocked [OFF]" : "Unlocked";
+					}
+					if (isSelectedAbility) {
+						if (!realName.equals(snap.selectedPickaxeAbility)) {
+							snap.selectedPickaxeAbility = realName;
+							dirty = true;
+						}
+					}
+					if (!statusVal.equals(snap.hotmPerks.get(realName))) {
+						snap.hotmPerks.put(realName, statusVal);
+						dirty = true;
+					}
 				}
 			}
 			if (maxTier > 0 && maxTier != snap.hotmTier) { snap.hotmTier = maxTier; dirty = true; }
@@ -2197,7 +2350,7 @@ public class McQueenAssistant {
 		Minecraft mc = Minecraft.getMinecraft();
 		ProfileSnapshot s = getCurrentSnapshot();
 		StringBuilder sb = new StringBuilder();
-		sb.append("=== McQueen's mod [Fakepixel] v1.0 Bug Report ===\n");
+		sb.append("=== McQueen's mod [Fakepixel] V2.0 Bug Report ===\n");
 		sb.append("Time (UTC): ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())).append("\n");
 		sb.append("Reason: ").append((reason == null || reason.trim().isEmpty()) ? "(manual dump)" : reason.trim()).append("\n");
 		sb.append("Profile: ").append(s.profileName).append(" | Ironman=").append(s.ironman)
@@ -2515,6 +2668,7 @@ public class McQueenAssistant {
 		if (low.startsWith("find ")) return searchPlayerStorage(q.substring(5).trim(), hi);
 		if (low.equals("dupes") || low.equals("duplicates") || low.equals("duplicate talismans") || low.equals("check dupes")) return findDuplicateAccessories(hi);
 		if (low.equals("minions") || low.equals("minion") || low.equals("my minions")) return buildMinionsSummary(getCurrentSnapshot(), hi, false);
+		if (low.equals("hotm") || low.equals("hotm tree") || low.equals("my hotm") || low.equals("perks")) return buildHotmTreeSummary(getCurrentSnapshot(), hi, false);
 		if (low.equals("prices") || low.equals("cache")) return economyTracker.lookupItemSummary("", hi);
 		if (low.startsWith("price ")) return economyTracker.lookupItemSummary(q.substring(6).trim(), hi);
 		if (low.equals("compare") || low.equals("deal") || low.equals("ah deal")) return economyTracker.formatLastAuctionSummary(hi, getCurrentSnapshot().ironman);
@@ -2540,7 +2694,7 @@ public class McQueenAssistant {
 		sb.append("\n- Deep Menus (").append(s.menuSnapshots.size()).append("): ").append(trimListString(new ArrayList<String>(s.menuSnapshots.keySet()), 120));
 		sb.append("\n- Storage: Wardrobe ").append(s.wardrobeSets.size()).append(", E-Chest ").append(s.enderChestPages.size())
 			.append(" pgs, Backpacks ").append(s.backpacks.size()).append(", Pets ").append(s.allPets.size())
-			.append(", Forge ").append(s.forgeSlots.size()).append(", Minions ").append(s.placedMinions.size()).append(s.minionSlots > 0 ? ("/" + s.minionSlots) : "");
+			.append(", Forge ").append(s.forgeSlots.size()).append(", Minions ").append(s.placedMinions.size()).append(s.minionSlots > 0 ? ("/" + s.minionSlots) : "").append(", HotM Perks ").append(s.hotmPerks.size());
 		sb.append("\n- Active Model: ").append(activeModel)
 			.append(" | DirectChat=").append(c != null && c.directChatMode ? "ON" : "OFF")
 			.append(" | Quiet=").append(isQuietModeActive() ? "ON" : "OFF")
@@ -2846,7 +3000,7 @@ public class McQueenAssistant {
 			"bug", "fix", "ignore", "watch", "alert", "missed", "stuck", "undo", "quiet",
 			"mute", "vibe", "hinglish", "english", "remember", "note", "session", "grind",
 			"die", "died", "death", "fail", "failed", "survive", "kill", "killed", "heal", "healing", "bank", "budget",
-			"minion", "minions", "fuel", "hopper", "compactor", "slime", "soil", "spreading", "flycatcher", "passive", "afk", "island"
+			"minion", "minions", "fuel", "hopper", "compactor", "slime", "soil", "spreading", "flycatcher", "passive", "afk", "island", "tree", "perk", "perks", "token", "tokens", "pickaxe", "ability", "potm", "peak"
 		};
 		for (String k : stratKws) { if (qLow.contains(k)) return false; }
 		return true;
@@ -2924,6 +3078,13 @@ public class McQueenAssistant {
 		}
 		if (containsAny(qLow, "pet", "pets", "damage", "mining", "farming", "slayer", "dungeon", "combat", "setup") && !s.allPets.isEmpty()) {
 			sb.append("- Owned Pets: ").append(trimListString(s.allPets, 280)).append("\n");
+		}
+		if (containsAny(qLow, "hotm", "tree", "perk", "perks", "mining", "powder", "token", "tokens", "drill", "gem", "ruby", "topaz", "jade", "mithril", "titanium", "pickaxe", "ability", "potm", "peak", "hollow", "fortune", "speed", "pristine", "upgrade", "what should", "next")) {
+			if (!s.hotmPerks.isEmpty() || !s.hotmTokens.isEmpty() || !s.selectedPickaxeAbility.isEmpty()) {
+				sb.append("- HotM Skill Tree: ").append(buildHotmTreeSummary(s, false, true)).append("\n");
+			} else if (containsAny(qLow, "hotm", "tree", "perk", "perks", "token")) {
+				sb.append("- HotM Skill Tree: No perks scanned yet (tell player to open /hotm and scroll through Tiers 1-7 once so you can read every perk and exact level).\n");
+			}
 		}
 		if (containsAny(qLow, "minion", "minions", "fuel", "hopper", "compactor", "slime", "soil", "passive", "money", "coin", "afk", "island", "collection", "upgrade", "what should", "next")) {
 			if (s.minionSlots > 0 || s.craftedMinions > 0 || !s.placedMinions.isEmpty()) {
@@ -3544,6 +3705,111 @@ public class McQueenAssistant {
 			}
 		}
 		return sb.toString().trim();
+	}
+
+	// --- Multi-Page HotM Skill Tree Summary & 2-5 Min Romantic Check-In Engine ---
+
+	private static String buildHotmTreeSummary(ProfileSnapshot s, boolean hi, boolean compactForPrompt) {
+		if (s == null) return "";
+		if (s.hotmPerks.isEmpty() && s.hotmTokens.isEmpty() && s.selectedPickaxeAbility.isEmpty()) {
+			return hi
+				? "Abhi HotM skill tree scan nahi hua! /hotm khol ke upar-neeche scroll kar lo, saare perks aur levels save ho jayenge~"
+				: "No HotM perks scanned yet! Open /hotm and scroll through Tiers 1-7 once so I can save every perk and exact level~";
+		}
+		StringBuilder sb = new StringBuilder();
+		sb.append("HotM Tier ").append(s.hotmTier);
+		if (!s.hotmTokens.isEmpty()) sb.append(" | Tokens Left: ").append(s.hotmTokens);
+		if (!s.selectedPickaxeAbility.isEmpty()) sb.append(" | Ability: ").append(s.selectedPickaxeAbility);
+		sb.append(" | Mithril: ").append(s.mithrilPowder).append(" | Gem: ").append(s.gemstonePowder);
+		if (!s.hotmPerks.isEmpty()) {
+			sb.append(compactForPrompt ? " | Perks (" + s.hotmPerks.size() + "): " : ("\nPerks (" + s.hotmPerks.size() + "):\n"));
+			int shown = 0;
+			for (Map.Entry<String, String> e : s.hotmPerks.entrySet()) {
+				if (compactForPrompt && shown > 0) sb.append(", ");
+				if (!compactForPrompt) sb.append("- ");
+				sb.append(e.getKey()).append(" ").append(e.getValue());
+				if (!compactForPrompt) sb.append("\n");
+				if (++shown >= (compactForPrompt ? 28 : 24)) break;
+			}
+		}
+		return sb.toString().trim();
+	}
+
+	private void checkRomanticMessageTimer() {
+		McQueenAssistantConfig c = cfg();
+		if (c == null || !c.enabled || !c.romanticMessagesEnabled) return;
+		if (isQuietModeActive()) return;
+		if (!NotEnoughUpdates.INSTANCE.hasSkyblockScoreboard()) return;
+
+		long now = System.currentTimeMillis();
+		if (nextRomanticMsgMs <= 0L) {
+			// Schedule first check-in randomly between 2 and 5 minutes after joining SkyBlock
+			nextRomanticMsgMs = now + 120_000L + (long) romanticRng.nextInt(180_001);
+			return;
+		}
+		if (now < nextRomanticMsgMs) return;
+
+		// Schedule next check-in randomly between 2 and 5 minutes (120s - 300s)
+		nextRomanticMsgMs = now + 120_000L + (long) romanticRng.nextInt(180_001);
+		triggerRomanticCheckIn(c);
+	}
+
+	private void triggerRomanticCheckIn(McQueenAssistantConfig c) {
+		ProfileSnapshot s = getCurrentSnapshot();
+		String zone = (s != null && s.currentZone != null && !s.currentZone.isEmpty()) ? s.currentZone : "SkyBlock";
+		String pet = (s != null && s.activePet != null && !s.activePet.isEmpty() && !"None".equalsIgnoreCase(s.activePet)) ? s.activePet : "your pet";
+
+		// Option 1: Live AI mode (only if user opted in AND has API key AND not currently busy)
+		final String apiKey = sanitizeApiKey(c.geminiApiKey);
+		if (c.romanticMessageMode == 1 && !apiKey.isEmpty() && askingBusy.compareAndSet(false, true)) {
+			final String sys = buildSystemInstruction();
+			final String prompt = "[Auto Romantic Check-In] Send ONE short, sweet, affectionate 1-sentence romantic check-in message to the player while they are grinding in "
+				+ zone + " with " + pet + ". Keep it natural, warm, and under 120 characters.";
+			final String model = sanitizeModelId(c.geminiModel);
+			aiExecutor.submit(new Runnable() {
+				@Override
+				public void run() {
+					String outText = "";
+					try {
+						JsonArray contents = buildInitialContents(null, prompt);
+						GeminiCallResult res = callGeminiApiWithSslFallback(apiKey, model, sys, contents, null);
+						if (res != null && res.text != null) {
+							outText = res.text.replace("\r", "").replace("\n", " ").replace("**", "").replace("*", "").trim();
+						}
+					} catch (Throwable ignored) {
+					} finally {
+						askingBusy.set(false);
+					}
+					final String msg = outText.isEmpty() ? pickNonRepeatingRomanticLine(zone, pet) : outText;
+					Minecraft.getMinecraft().addScheduledTask(new Runnable() {
+						@Override
+						public void run() {
+							sendAiChat(EnumChatFormatting.LIGHT_PURPLE + "\u2665 " + EnumChatFormatting.WHITE + msg);
+						}
+					});
+				}
+			});
+			return;
+		}
+
+		// Option 0 (Default): Zero-API 48-message non-repeating English / Hinglish pool!
+		String msg = pickNonRepeatingRomanticLine(zone, pet);
+		sendAiChat(EnumChatFormatting.LIGHT_PURPLE + "\u2665 " + EnumChatFormatting.WHITE + msg);
+	}
+
+	private String pickNonRepeatingRomanticLine(String zone, String pet) {
+		String[] pool = isHinglish() ? ROMANTIC_POOL_HI : ROMANTIC_POOL_EN;
+		int idx = romanticRng.nextInt(pool.length);
+		int tries = 0;
+		while (recentRomanticIndices.contains(idx) && tries < 12) {
+			idx = romanticRng.nextInt(pool.length);
+			tries++;
+		}
+		recentRomanticIndices.addLast(idx);
+		while (recentRomanticIndices.size() > 14) recentRomanticIndices.removeFirst();
+
+		String line = pool[idx];
+		return line.replace("{zone}", zone).replace("{pet}", pet);
 	}
 
 	// --- Helpers & Disk Persistence (Profiles + Live Rules + Persistent Chat Memory) ---

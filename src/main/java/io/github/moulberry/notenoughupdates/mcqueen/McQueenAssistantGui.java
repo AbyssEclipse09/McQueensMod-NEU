@@ -132,7 +132,7 @@ public class McQueenAssistantGui extends GuiScreen {
 		int ph = panelH();
 		int right = left + pw;
 
-		drawBorderedBox(left, top, pw, ph, 0xC810131C, 0xCC7B5EA7);
+		drawBorderedBox(left, top, pw, ph, 0xD80D111A, 0xCC6B7D96);
 
 		McQueenAssistant ai = McQueenManager.getInstance().getAssistant();
 		McQueenAssistant.ProfileSnapshot s = ai.getCurrentSnapshot();
@@ -164,7 +164,7 @@ public class McQueenAssistantGui extends GuiScreen {
 			+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.LIGHT_PURPLE + "Pet: " + EnumChatFormatting.WHITE + trimChars(s.activePet, 18);
 		this.fontRendererObj.drawStringWithShadow(trimToPx(statsLine2, pw - 18), left + 9, top + 31, 0xFFFFFF);
 
-		drawRect(left + 6, top + 42, right - 6, top + 43, 0x805A4B7A);
+		drawRect(left + 6, top + 42, right - 6, top + 43, 0x666B7D96);
 
 		// Row 1: 1-Tap Mode & Companion Controls
 		int r1Y = top + 46;
@@ -196,7 +196,7 @@ public class McQueenAssistantGui extends GuiScreen {
 		// Live Scrollable Multi-Turn Chat Thread Box
 		int boxTop = chatBoxTop();
 		int boxH = chatBoxHeight();
-		drawBorderedBox(left + 8, boxTop, pw - 16, boxH, 0x90141824, 0x885A4B7A);
+		drawBorderedBox(left + 8, boxTop, pw - 16, boxH, 0x990A0E16, 0x775A6B82);
 
 		List<String> threadLines = buildThreadLines(ai, pw - 30);
 		int lineStep = 10;
@@ -229,7 +229,7 @@ public class McQueenAssistantGui extends GuiScreen {
 		int iy = inputBarY();
 		int inputW = pw - 64;
 		boolean focused = this.chatInput != null && this.chatInput.isFocused();
-		drawBorderedBox(left + 8, iy, inputW, 18, 0xCC0B0E16, focused ? 0xEEB59AE8 : 0xAA5A4B7A);
+		drawBorderedBox(left + 8, iy, inputW, 18, 0xDD080B12, focused ? 0xFF4BE8FF : 0xAA5A6B82);
 		if (this.chatInput != null) {
 			this.chatInput.xPosition = left + 12;
 			this.chatInput.yPosition = iy + 5;
@@ -414,7 +414,7 @@ public class McQueenAssistantGui extends GuiScreen {
 	private void drawSmallBtn(int x, int y, int w, int h, String label, int mx, int my, int baseBg) {
 		boolean hov = inRect(mx, my, x, y, w, h);
 		int bg = hov ? (baseBg | 0x222222) : baseBg;
-		int border = hov ? 0xEEB59AE8 : 0xAA5A4B7A;
+		int border = hov ? 0xEE5CEBFF : 0xAA6A7C94;
 		drawBorderedBox(x, y, w, h, bg, border);
 		this.drawCenteredString(this.fontRendererObj, label, x + w / 2, y + (h - 8) / 2, 0xFFFFFF);
 	}

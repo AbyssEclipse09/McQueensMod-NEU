@@ -41,7 +41,11 @@ import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -108,6 +112,10 @@ public class McQueenCrystalTracker {
 	private final File chCacheFile;
 	private final List<Waypoint> waypoints = new ArrayList<Waypoint>();
 	private Waypoint lastTargetedWaypoint = null;
+	private boolean navigationPaused = false;
+	private int restoredLobbySavedDay = -1;
+	private long restoredLobbySavedMs = 0L;
+	private static final int MAX_SAVED_LOBBIES = 12;
 
 	private boolean inCrystalHollows = false;
 	private String currentZone = "";
@@ -244,6 +252,147 @@ public class McQueenCrystalTracker {
 	public BlockPos getSolvedTreasurePos() { return solvedTreasurePos; }
 	public List<BlockPos> getHighlightedChests() { return spawnedChests; }
 	public Waypoint getLastTargetedWaypoint() { return lastTargetedWaypoint; }
+	public boolean isNavigationPaused() { return navigationPaused; }
+
+	public void toggleNavigationPaused() {
+		navigationPaused = !navigationPaused;
+		sendChat("Waypoint Navigation: " + (navigationPaused ? (EnumChatFormatting.YELLOW + "PAUSED") : (EnumChatFormatting.GREEN + "ACTIVE")));
+	}
+
+	public void stopNavigation(boolean notify) {
+		lastTargetedWaypoint = null;
+		navigationPaused = false;
+		McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
+		if (pf != null) pf.stopPath(false);
+		saveUnifiedChCache();
+		if (notify) {
+			sendChat(EnumChatFormatting.YELLOW + "Stopped active waypoint navigation.");
+		}
+	}
+
+	public void setManualTargetWaypoint(Waypoint wp, boolean announce) {
+		if (wp == null) return;
+		this.lastTargetedWaypoint = wp;
+		this.navigationPaused = false;
+		saveUnifiedChCache();
+		McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
+		if (pf != null && "Crystal Nucleus".equalsIgnoreCase(wp.name)) {
+			pf.startNucleusPath(false);
+		}
+		if (announce) {
+			sendChat(EnumChatFormatting.AQUA + "Navigating to " + EnumChatFormatting.WHITE + wp.name
+				+ EnumChatFormatting.GRAY + " (" + (int) Math.round(wp.x) + ", " + (int) Math.round(wp.y) + ", " + (int) Math.round(wp.z) + ")");
+		}
+	}
+
+	public void setCustomTargetWaypoint(String name, double x, double y, double z) {
+		String lbl = (name == null || name.trim().isEmpty()) ? ("XYZ (" + (int) Math.round(x) + "," + (int) Math.round(y) + "," + (int) Math.round(z) + ")") : name.trim();
+		addOrUpdateWaypoint(lbl, x, y, z, true, true);
+		Waypoint wp = findWaypointByName(lbl);
+		if (wp != null) {
+			this.lastTargetedWaypoint = wp;
+			this.navigationPaused = false;
+			saveUnifiedChCache();
+		}
+	}
+
+	public void dismissWaypoint(Waypoint wp) {
+		if (wp == null) return;
+		if ("Crystal Nucleus".equalsIgnoreCase(wp.name)) {
+			McQueenHollowsConfig c = cfg();
+			if (c != null) {
+				c.nucleusEnabled = false;
+				NotEnoughUpdates.INSTANCE.saveConfig();
+			}
+			if (lastTargetedWaypoint != null && "Crystal Nucleus".equalsIgnoreCase(lastTargetedWaypoint.name)) {
+				lastTargetedWaypoint = null;
+			}
+			sendChat(EnumChatFormatting.YELLOW + "Hidden Crystal Nucleus beacon (re-enable in Settings).");
+			return;
+		}
+		wp.hidden = true;
+		if (wp.manual) {
+			waypoints.remove(wp);
+		}
+		if (lastTargetedWaypoint == wp) {
+			lastTargetedWaypoint = null;
+		}
+		saveUnifiedChCache();
+		sendChat(EnumChatFormatting.YELLOW + "Dismissed waypoint: " + EnumChatFormatting.WHITE + wp.name);
+	}
+
+	public void shareWaypointToChat(Waypoint wp) {
+		if (wp == null) return;
+		Minecraft mc = Minecraft.getMinecraft();
+		int x = (int) Math.round(wp.x);
+		int y = (int) Math.round(wp.y);
+		int z = (int) Math.round(wp.z);
+		String msg = wp.name + ": " + x + ", " + y + ", " + z;
+		try {
+			net.minecraft.client.gui.GuiScreen.setClipboardString(msg);
+		} catch (Throwable ignored) {}
+		if (mc != null && mc.thePlayer != null) {
+			mc.thePlayer.sendChatMessage(msg);
+		}
+	}
+
+	public void resetCurrentLobby(boolean notify) {
+		String curId = lobbyId;
+		waypoints.clear();
+		lastTargetedWaypoint = null;
+		navigationPaused = false;
+		detectorSamples.clear();
+		solvedTreasurePos = null;
+		foundGrottos.clear();
+		announcedAlerts.clear();
+		hasFirstRay = false;
+		restoredLobbySavedDay = -1;
+		restoredLobbySavedMs = 0L;
+		McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
+		if (pf != null) pf.stopPath(false);
+		McQueenRoutes routes = McQueenManager.getInstance().getRoutes();
+		if (routes != null) routes.clearCrystalHollowsRoutes(false);
+		if (curId != null && !curId.isEmpty()) {
+			removeLobbyEntryFromCache(curId);
+		}
+		if (notify) {
+			sendChat(EnumChatFormatting.YELLOW + "Reset waypoints for current lobby"
+				+ ((curId != null && !curId.isEmpty()) ? (" [" + curId + "]") : "")
+				+ " (other saved CH lobbies kept intact).");
+		}
+	}
+
+	public Waypoint getCurrentNavigationTarget(Minecraft mc) {
+		if (navigationPaused) return null;
+		List<Waypoint> active = getActiveWaypoints();
+		if (active.isEmpty()) return null;
+		if (lastTargetedWaypoint != null) {
+			if ("Crystal Nucleus".equalsIgnoreCase(lastTargetedWaypoint.name)) {
+				McQueenHollowsConfig c = cfg();
+				if (c != null && c.nucleusEnabled && inCrystalHollows) return lastTargetedWaypoint;
+			}
+			for (int i = 0; i < active.size(); i++) {
+				Waypoint w = active.get(i);
+				if (w == lastTargetedWaypoint || (w.name != null && w.name.equalsIgnoreCase(lastTargetedWaypoint.name))) {
+					return w;
+				}
+			}
+		}
+		if (mc == null || mc.thePlayer == null) return active.get(0);
+		Waypoint best = null;
+		double bestScore = Double.MAX_VALUE;
+		for (int i = 0; i < active.size(); i++) {
+			Waypoint wp = active.get(i);
+			double d = distance3D(mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ, wp.x + 0.5, wp.y + 0.5, wp.z + 0.5);
+			if (d <= 6.0) continue;
+			double score = "Crystal Nucleus".equalsIgnoreCase(wp.name) ? (d + 10000.0) : d;
+			if (score < bestScore) {
+				bestScore = score;
+				best = wp;
+			}
+		}
+		return best;
+	}
 
 	public String getActiveAlertText() {
 		if (System.currentTimeMillis() > alertExpireMs) {
@@ -337,6 +486,7 @@ public class McQueenCrystalTracker {
 			rawServerWorldTime = absWorldTime;
 		}
 		recomputeLobbyDay(Minecraft.getMinecraft());
+		validateRestoredLobbyDay();
 	}
 
 	private void recomputeLobbyDay(Minecraft mc) {
@@ -383,7 +533,7 @@ public class McQueenCrystalTracker {
 	public void onWorldUnload() {
 		if (inCrystalHollows && lobbyId != null && !lobbyId.isEmpty()) {
 			if (lobbyResettingAlert) {
-				wipeChCacheFile();
+				removeLobbyEntryFromCache(lobbyId);
 			} else {
 				saveUnifiedChCache();
 			}
@@ -391,6 +541,9 @@ public class McQueenCrystalTracker {
 
 		waypoints.clear();
 		lastTargetedWaypoint = null;
+		navigationPaused = false;
+		restoredLobbySavedDay = -1;
+		restoredLobbySavedMs = 0L;
 		detectorSamples.clear();
 		solvedTreasurePos = null;
 		spawnedChests.clear();
@@ -433,14 +586,66 @@ public class McQueenCrystalTracker {
 		}
 	}
 
-	public void saveUnifiedChCache() {
-		if (chCacheFile == null || lobbyId == null || lobbyId.isEmpty()) return;
+	private JsonObject readCacheRoot() {
+		if (chCacheFile == null || !chCacheFile.exists() || chCacheFile.length() == 0L) return new JsonObject();
+		BufferedReader br = null;
+		try {
+			br = new BufferedReader(new InputStreamReader(new FileInputStream(chCacheFile), StandardCharsets.UTF_8));
+			JsonObject root = GSON.fromJson(br, JsonObject.class);
+			if (root == null) return new JsonObject();
+			// Seamless migration from legacy v1.0 single-lobby format to multi-lobby "lobbies" map
+			if (!root.has("lobbies") && root.has("lobbyId")) {
+				JsonObject migrated = new JsonObject();
+				JsonObject lobbies = new JsonObject();
+				String oldId = root.get("lobbyId").getAsString().toLowerCase(Locale.US).trim();
+				if (!oldId.isEmpty()) {
+					lobbies.add(oldId, root);
+				}
+				migrated.add("lobbies", lobbies);
+				return migrated;
+			}
+			return root;
+		} catch (Exception ignored) {
+			return new JsonObject();
+		} finally {
+			if (br != null) try { br.close(); } catch (IOException ignored) {}
+		}
+	}
+
+	private void writeCacheRoot(JsonObject root) {
+		if (chCacheFile == null || root == null) return;
 		BufferedWriter bw = null;
 		try {
-			JsonObject root = new JsonObject();
-			root.addProperty("lobbyId", lobbyId);
-			root.addProperty("lobbyDay", lobbyDay);
-			root.addProperty("timestampMs", System.currentTimeMillis());
+			if (chCacheFile.getParentFile() != null && !chCacheFile.getParentFile().exists()) {
+				chCacheFile.getParentFile().mkdirs();
+			}
+			bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(chCacheFile), StandardCharsets.UTF_8));
+			bw.write(GSON.toJson(root));
+			bw.flush();
+		} catch (Exception ignored) {
+		} finally {
+			if (bw != null) try { bw.close(); } catch (IOException ignored) {}
+		}
+	}
+
+	public synchronized void saveUnifiedChCache() {
+		if (chCacheFile == null || lobbyId == null || lobbyId.isEmpty()) return;
+		try {
+			String key = lobbyId.toLowerCase(Locale.US).trim();
+			if (key.isEmpty()) return;
+
+			JsonObject root = readCacheRoot();
+			JsonObject lobbies = (root.has("lobbies") && root.get("lobbies").isJsonObject())
+				? root.getAsJsonObject("lobbies")
+				: new JsonObject();
+
+			JsonObject entry = new JsonObject();
+			entry.addProperty("lobbyId", lobbyId);
+			entry.addProperty("lobbyDay", lobbyDay);
+			entry.addProperty("timestampMs", System.currentTimeMillis());
+			if (lastTargetedWaypoint != null && lastTargetedWaypoint.name != null) {
+				entry.addProperty("activeTargetName", lastTargetedWaypoint.name);
+			}
 
 			JsonArray wpArr = new JsonArray();
 			for (Waypoint wp : waypoints) {
@@ -453,32 +658,107 @@ public class McQueenCrystalTracker {
 				wo.addProperty("manual", wp.manual);
 				wpArr.add(wo);
 			}
-			root.add("waypoints", wpArr);
+			entry.add("waypoints", wpArr);
+
+			JsonArray grottoArr = new JsonArray();
+			for (BlockPos gp : foundGrottos) {
+				JsonObject go = new JsonObject();
+				go.addProperty("x", gp.getX());
+				go.addProperty("y", gp.getY());
+				go.addProperty("z", gp.getZ());
+				grottoArr.add(go);
+			}
+			entry.add("foundGrottos", grottoArr);
+
+			if (solvedTreasurePos != null) {
+				JsonObject to = new JsonObject();
+				to.addProperty("x", solvedTreasurePos.getX());
+				to.addProperty("y", solvedTreasurePos.getY());
+				to.addProperty("z", solvedTreasurePos.getZ());
+				entry.add("solvedTreasure", to);
+			}
 
 			McQueenRoutes routes = McQueenManager.getInstance().getRoutes();
 			if (routes != null) {
-				root.add("chRoutes", routes.serializeChRoutesToJson());
-				root.addProperty("activeChRouteName", routes.getActiveChRouteName());
+				entry.add("chRoutes", routes.serializeChRoutesToJson());
+				entry.addProperty("activeChRouteName", routes.getActiveChRouteName());
 			}
 
-			bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(chCacheFile), StandardCharsets.UTF_8));
-			bw.write(GSON.toJson(root));
-		} catch (Exception ignored) {
-		} finally {
-			if (bw != null) try { bw.close(); } catch (IOException ignored) {}
-		}
+			lobbies.add(key, entry);
+
+			// Prune oldest lobbies if more than MAX_SAVED_LOBBIES (12)
+			if (lobbies.entrySet().size() > MAX_SAVED_LOBBIES) {
+				List<Map.Entry<String, JsonElement>> list = new ArrayList<Map.Entry<String, JsonElement>>(lobbies.entrySet());
+				Collections.sort(list, new Comparator<Map.Entry<String, JsonElement>>() {
+					@Override
+					public int compare(Map.Entry<String, JsonElement> a, Map.Entry<String, JsonElement> b) {
+						long ta = (a.getValue().isJsonObject() && a.getValue().getAsJsonObject().has("timestampMs"))
+							? a.getValue().getAsJsonObject().get("timestampMs").getAsLong() : 0L;
+						long tb = (b.getValue().isJsonObject() && b.getValue().getAsJsonObject().has("timestampMs"))
+							? b.getValue().getAsJsonObject().get("timestampMs").getAsLong() : 0L;
+						return Long.compare(tb, ta);
+					}
+				});
+				JsonObject trimmed = new JsonObject();
+				for (int i = 0; i < Math.min(MAX_SAVED_LOBBIES, list.size()); i++) {
+					trimmed.add(list.get(i).getKey(), list.get(i).getValue());
+				}
+				lobbies = trimmed;
+			}
+
+			root.add("lobbies", lobbies);
+			writeCacheRoot(root);
+		} catch (Exception ignored) {}
+	}
+
+	private synchronized void removeLobbyEntryFromCache(String targetLobbyId) {
+		if (chCacheFile == null || targetLobbyId == null || targetLobbyId.isEmpty()) return;
+		try {
+			String key = targetLobbyId.toLowerCase(Locale.US).trim();
+			JsonObject root = readCacheRoot();
+			if (root.has("lobbies") && root.get("lobbies").isJsonObject()) {
+				JsonObject lobbies = root.getAsJsonObject("lobbies");
+				if (lobbies.has(key)) {
+					lobbies.remove(key);
+					root.add("lobbies", lobbies);
+					writeCacheRoot(root);
+				}
+			}
+		} catch (Exception ignored) {}
 	}
 
 	private void wipeChCacheFile() {
-		try {
-			if (chCacheFile != null && chCacheFile.exists()) {
-				chCacheFile.delete();
-			}
-		} catch (Exception ignored) {
+		if (lobbyId != null && !lobbyId.isEmpty()) {
+			removeLobbyEntryFromCache(lobbyId);
 		}
 	}
 
-	private void checkAndRestoreLobbyCache(String detectedLobbyId) {
+	private void validateRestoredLobbyDay() {
+		if (restoredLobbySavedDay < 0 || lobbyId == null || lobbyId.isEmpty()) return;
+		if (rawServerTotalTime < 0L && rawServerWorldTime < 0L) return;
+		boolean dayRolledBack = (restoredLobbySavedDay >= 2 && lobbyDay < restoredLobbySavedDay);
+		long elapsedDays = (restoredLobbySavedMs > 0L)
+			? ((System.currentTimeMillis() - restoredLobbySavedMs) / (20L * 60L * 1000L))
+			: 0L;
+		boolean passedMaxDay = (restoredLobbySavedDay + elapsedDays) > 21L && lobbyDay < 4;
+		if (dayRolledBack || passedMaxDay) {
+			String lid = lobbyId;
+			restoredLobbySavedDay = -1;
+			restoredLobbySavedMs = 0L;
+			waypoints.clear();
+			lastTargetedWaypoint = null;
+			foundGrottos.clear();
+			solvedTreasurePos = null;
+			removeLobbyEntryFromCache(lid);
+			McQueenRoutes routes = McQueenManager.getInstance().getRoutes();
+			if (routes != null) routes.clearCrystalHollowsRoutes(false);
+			McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
+			if (pf != null) pf.clearPath();
+			sendChat(EnumChatFormatting.YELLOW + "Lobby [" + lid + "] reset detected (Day " + lobbyDay + ") — cleared stale waypoints.");
+		}
+	}
+
+	private synchronized void checkAndRestoreLobbyCache(String detectedLobbyId) {
 		if (detectedLobbyId == null || detectedLobbyId.isEmpty()) return;
 		if (detectedLobbyId.equalsIgnoreCase(restoredLobbyId)) return;
 		restoredLobbyId = detectedLobbyId;
@@ -486,43 +766,43 @@ public class McQueenCrystalTracker {
 		McQueenRoutes routes = McQueenManager.getInstance().getRoutes();
 		McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
 
-		if (chCacheFile == null || !chCacheFile.exists()) {
+		JsonObject root = readCacheRoot();
+		JsonObject lobbies = (root.has("lobbies") && root.get("lobbies").isJsonObject())
+			? root.getAsJsonObject("lobbies") : null;
+		String key = detectedLobbyId.toLowerCase(Locale.US).trim();
+
+		if (lobbies == null || !lobbies.has(key) || !lobbies.get(key).isJsonObject()) {
 			if (routes != null) routes.clearCrystalHollowsRoutes(false);
 			if (pf != null) pf.clearPath();
 			return;
 		}
 
-		BufferedReader br = null;
 		try {
-			br = new BufferedReader(new InputStreamReader(new FileInputStream(chCacheFile), StandardCharsets.UTF_8));
-			JsonObject root = GSON.fromJson(br, JsonObject.class);
-			if (root == null || !root.has("lobbyId")) return;
-
-			String cachedId = root.get("lobbyId").getAsString();
-			int cachedDay = root.has("lobbyDay") ? root.get("lobbyDay").getAsInt() : 0;
-			long cachedTs = root.has("timestampMs") ? root.get("timestampMs").getAsLong() : 0L;
+			JsonObject entry = lobbies.getAsJsonObject(key);
+			int cachedDay = entry.has("lobbyDay") ? entry.get("lobbyDay").getAsInt() : 0;
+			long cachedTs = entry.has("timestampMs") ? entry.get("timestampMs").getAsLong() : 0L;
 			long ageMs = System.currentTimeMillis() - cachedTs;
 
-			if (!detectedLobbyId.equalsIgnoreCase(cachedId)) {
-				wipeChCacheFile();
-				if (routes != null) routes.clearCrystalHollowsRoutes(false);
-				if (pf != null) pf.clearPath();
-				return;
-			}
+			// Estimate elapsed SkyBlock days (~20 minutes per SkyBlock day)
+			long estElapsedDays = ageMs / (20L * 60L * 1000L);
+			boolean passedDay21 = (cachedDay + estElapsedDays) > 21L;
+			boolean dayRolledBack = (cachedDay >= 2 && lobbyDay < cachedDay && (rawServerTotalTime >= 0L || rawServerWorldTime >= 0L));
+			boolean tooOld = ageMs > (7L * 60L * 60L * 1000L);
 
-			boolean dayRolledBack = (cachedDay >= 2 && lobbyDay <= 1 && (rawServerTotalTime >= 0L || rawServerWorldTime >= 0L));
-			boolean tooOld = ageMs > (6L * 60L * 60L * 1000L);
-			if (dayRolledBack || tooOld) {
-				wipeChCacheFile();
+			if (dayRolledBack || passedDay21 || tooOld) {
+				removeLobbyEntryFromCache(detectedLobbyId);
 				if (routes != null) routes.clearCrystalHollowsRoutes(false);
 				if (pf != null) pf.clearPath();
 				sendChat(EnumChatFormatting.YELLOW + "Lobby [" + detectedLobbyId + "] reset detected — cleared old beacons & CH routes.");
 				return;
 			}
 
+			restoredLobbySavedDay = cachedDay;
+			restoredLobbySavedMs = cachedTs;
+
 			int restoredWps = 0;
-			if (root.has("waypoints") && root.get("waypoints").isJsonArray()) {
-				for (JsonElement el : root.getAsJsonArray("waypoints")) {
+			if (entry.has("waypoints") && entry.get("waypoints").isJsonArray()) {
+				for (JsonElement el : entry.getAsJsonArray("waypoints")) {
 					if (el == null || !el.isJsonObject()) continue;
 					JsonObject wo = el.getAsJsonObject();
 					if (!wo.has("name")) continue;
@@ -541,22 +821,46 @@ public class McQueenCrystalTracker {
 				}
 			}
 
+			if (entry.has("foundGrottos") && entry.get("foundGrottos").isJsonArray()) {
+				for (JsonElement el : entry.getAsJsonArray("foundGrottos")) {
+					if (el == null || !el.isJsonObject()) continue;
+					JsonObject go = el.getAsJsonObject();
+					if (go.has("x") && go.has("y") && go.has("z")) {
+						foundGrottos.add(new BlockPos(go.get("x").getAsInt(), go.get("y").getAsInt(), go.get("z").getAsInt()));
+					}
+				}
+			}
+
+			if (entry.has("solvedTreasure") && entry.get("solvedTreasure").isJsonObject()) {
+				JsonObject to = entry.getAsJsonObject("solvedTreasure");
+				if (to.has("x") && to.has("y") && to.has("z")) {
+					solvedTreasurePos = new BlockPos(to.get("x").getAsInt(), to.get("y").getAsInt(), to.get("z").getAsInt());
+				}
+			}
+
+			if (entry.has("activeTargetName") && !entry.get("activeTargetName").isJsonNull()) {
+				String tName = entry.get("activeTargetName").getAsString();
+				if ("Crystal Nucleus".equalsIgnoreCase(tName)) {
+					lastTargetedWaypoint = new Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false);
+				} else {
+					Waypoint foundT = findWaypointByName(tName);
+					if (foundT != null) lastTargetedWaypoint = foundT;
+				}
+			}
+
 			int restoredRoutes = 0;
-			if (routes != null && root.has("chRoutes") && root.get("chRoutes").isJsonArray()) {
-				String activeName = root.has("activeChRouteName") ? root.get("activeChRouteName").getAsString() : "";
-				restoredRoutes = routes.restoreChRoutesFromJson(root.getAsJsonArray("chRoutes"), activeName);
+			if (routes != null && entry.has("chRoutes") && entry.get("chRoutes").isJsonArray()) {
+				String activeName = entry.has("activeChRouteName") ? entry.get("activeChRouteName").getAsString() : "";
+				restoredRoutes = routes.restoreChRoutesFromJson(entry.getAsJsonArray("chRoutes"), activeName);
 			}
 
 			if (restoredWps > 0 || restoredRoutes > 0) {
-				sendChat(EnumChatFormatting.GREEN + "Rejoined lobby [" + detectedLobbyId + "] — restored "
-					+ EnumChatFormatting.AQUA + restoredWps + " beacons"
+				sendChat(EnumChatFormatting.GREEN + "Lobby [" + detectedLobbyId + "] (Day " + Math.max(lobbyDay, cachedDay) + ") — restored "
+					+ EnumChatFormatting.AQUA + restoredWps + " waypoints"
 					+ (restoredRoutes > 0 ? (EnumChatFormatting.GRAY + " & " + EnumChatFormatting.LIGHT_PURPLE + restoredRoutes + " CH routes") : "")
 					+ EnumChatFormatting.GREEN + "!");
 			}
-		} catch (Exception ignored) {
-		} finally {
-			if (br != null) try { br.close(); } catch (IOException ignored) {}
-		}
+		} catch (Exception ignored) {}
 	}
 
 	private boolean hasKingsScent() {
