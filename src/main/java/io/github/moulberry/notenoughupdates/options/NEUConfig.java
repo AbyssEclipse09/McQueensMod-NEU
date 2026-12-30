@@ -156,7 +156,7 @@ public class NEUConfig extends Config {
 
 	@Override
 	public String getTitle() {
-		return "§6McQueen's mod §b[Fakepixel] §ev1.0";
+		return "§6McQueen's mod §b[Fakepixel] §ev2.0";
 	}
 
 	@Override
