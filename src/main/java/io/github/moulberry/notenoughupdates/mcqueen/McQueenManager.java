@@ -571,7 +571,7 @@ public class McQueenManager {
 		}
 
 		private void showHelp() {
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "=== McQueen's mod [Fakepixel] V2.0 Commands ===");
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "=== McQueen's mod [Fakepixel] V1.2.0 Commands ===");
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.LIGHT_PURPLE + "[Companion] " + EnumChatFormatting.WHITE
 				+ "/c <msg>, @" + assistant.getAiName() + " <msg>, /mq ai [name|suggest|reset], /mq ask <q|hotm|minions|dupes|find|price>, /mq chat [on|off], /mq quiet [mins|off], /mq romantic, /mq bugdump");
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "[Waypoints & CH] " + EnumChatFormatting.WHITE
