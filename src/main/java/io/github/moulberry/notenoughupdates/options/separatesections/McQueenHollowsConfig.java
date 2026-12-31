@@ -68,6 +68,18 @@ public class McQueenHollowsConfig {
 	@ConfigEditorBoolean
 	public boolean pathfinderDepthTest = true;
 
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Path & Tracer Line Color", desc = "Color of the smooth 3D navigation line (default: White like Video 1)")
+	@ConfigEditorDropdown(values = {"White", "Cyan", "Gold", "Green", "Pink"})
+	public int pathfinderColorIndex = 0;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Through-Walls Shortcut Line", desc = "OFF = strict no-block mode (line NEVER renders through or clips inside any solid block); ON = allows straight through-wall shortcut tracer")
+	@ConfigEditorBoolean
+	public boolean tracerThroughWalls = false;
+
 	@ConfigAccordionId(id = 1)
 	@ConfigOption(name = "Path to Crystal Nucleus Gate", desc = "Immediately routes through open caves to the nearest Nucleus entrance gate (~Y=120)")
 	@ConfigEditorButton(buttonText = "Nucleus")
@@ -139,6 +151,11 @@ public class McQueenHollowsConfig {
 	@ConfigOption(name = "Metal Detector Solver", desc = "Pin buried Mines of Divan treasure after 3 distance readings (auto-clears when leaving Divan)")
 	@ConfigEditorBoolean
 	public boolean metalDetectorEnabled = true;
+
+	@Expose
+	@ConfigOption(name = "Magma Fields Heat Alarm (Heat >= 85)", desc = "Plays a chime and flashes a warning banner when Heat hits 85+ so you can warp up to Y=65+ safely (re-arms below Heat 60)")
+	@ConfigEditorBoolean
+	public boolean heatAlarmEnabled = true;
 
 	@Expose
 	@ConfigOption(name = "Rare Mob Radar", desc = "Alert & mark Boss Corleone, Key Guardian, and Worm/Scatha spawns")

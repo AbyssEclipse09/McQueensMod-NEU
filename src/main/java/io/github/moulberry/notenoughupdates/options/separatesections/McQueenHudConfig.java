@@ -207,17 +207,17 @@ public class McQueenHudConfig {
 		int sh = Math.max(180, screenH);
 		int mapW = 78;
 
-		topBarX = Math.max(6, (sw - 250) / 2);
+		topBarX = 6;
 		topBarY = 3;
-		topBarScale = 90;
+		topBarScale = 85;
 
-		chMapX = Math.max(10, sw - mapW - 8);
-		chMapY = 18;
-		chMapScale = 100;
+		chMapX = Math.max(10, sw - 70);
+		chMapY = 6;
+		chMapScale = 85;
 
 		petBadgeX = Math.max(10, sw - 94);
-		petBadgeY = 100;
-		petBadgeScale = 90;
+		petBadgeY = 74;
+		petBadgeScale = 85;
 
 		targetDistX = Math.max(10, (sw - 120) / 2);
 		targetDistY = Math.max(20, sh - 54);
