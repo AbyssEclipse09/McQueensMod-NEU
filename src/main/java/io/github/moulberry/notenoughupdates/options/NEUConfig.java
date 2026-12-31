@@ -42,6 +42,7 @@ import io.github.moulberry.notenoughupdates.options.separatesections.AHGraph;
 import io.github.moulberry.notenoughupdates.options.separatesections.AHTweaks;
 import io.github.moulberry.notenoughupdates.options.separatesections.About;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAssistantConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCommandsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCustomizerConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
@@ -257,6 +258,13 @@ public class NEUConfig extends Config {
 		desc = ""
 	)
 	public About about = new About();
+
+	@Expose
+	@Category(
+		name = "Commands",
+		desc = "All McQueen's Mod v1.2.0 commands with usage & 1-tap Copy / Run buttons"
+	)
+	public McQueenCommandsConfig mcqueenCommands = new McQueenCommandsConfig();
 
 	@Expose
 	@Category(
