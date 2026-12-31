@@ -96,9 +96,15 @@ public class McQueenAssistantConfig {
 
 	@Expose
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(name = "Gemini Model ID", desc = "Editable model name with automatic free-tier failover (default: gemini-3.8-flash)")
+	@ConfigOption(name = "Gemini Model ID", desc = "Exact model name to use (always tried first, e.g. gemini-3.8-flash, gemini-3.5-flash-lite, gemini-2.5-flash)")
 	@ConfigEditorText
 	public String geminiModel = "gemini-3.8-flash";
+
+	@Expose
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "Auto Model Failover", desc = "OFF = strictly use ONLY the Model ID typed above; ON = temporarily switch to backup models if it limits/errors, and auto-return to your model once it works again")
+	@ConfigEditorBoolean
+	public boolean autoModelFailover = true;
 
 	@ConfigAccordionId(id = 2)
 	@ConfigOption(name = "Reset Current Profile Snapshot", desc = "Clear cached Skills/Bank/Menus for this profile so she re-learns fresh")

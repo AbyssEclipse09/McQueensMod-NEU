@@ -87,6 +87,16 @@ public class McQueenHudConfig {
 	public boolean nucleusRunHudEnabled = true;
 
 	@Expose
+	@ConfigOption(name = "Auto-Hide NEU Duplicate CH Overlay", desc = "Automatically hides NEU's built-in Automaton/CH overlay while McQueen's Checklist is ON so it never clashes with the Top Bar")
+	@ConfigEditorBoolean
+	public boolean hideNeuDuplicateChOverlay = true;
+
+	@Expose
+	@ConfigOption(name = "Auto-Push Mining HUD Below Checklist", desc = "Automatically shifts Mining HUD down whenever Need (0/6) or Jungle Keys expands the Checklist so they never overlap")
+	@ConfigEditorBoolean
+	public boolean autoPushMiningBelowChecklist = true;
+
+	@Expose
 	@ConfigOption(name = "7. Mining Speed / Ability / Powder HUD", desc = "Clean left-side shadow text for Mining Speed tick breakpoints, Ability CD, Drill Fuel & Powder/hr")
 	@ConfigEditorBoolean
 	public boolean miningHudEnabled = true;
@@ -170,7 +180,7 @@ public class McQueenHudConfig {
 	@Expose public int checklistScale = 95;
 
 	@Expose public int miningHudX = 8;
-	@Expose public int miningHudY = 76;
+	@Expose public int miningHudY = 82;
 	@Expose public int miningHudScale = 95;
 
 	@Expose public int farmHudX = 8;
@@ -222,11 +232,11 @@ public class McQueenHudConfig {
 		checklistScale = 90;
 
 		miningHudX = 6;
-		miningHudY = 70;
+		miningHudY = 82;
 		miningHudScale = 90;
 
 		farmHudX = 6;
-		farmHudY = 106;
+		farmHudY = 118;
 		farmHudScale = 90;
 
 		grHudX = Math.max(10, (sw - 130) / 2);
@@ -234,7 +244,7 @@ public class McQueenHudConfig {
 		grHudScale = 90;
 
 		goalHudX = 6;
-		goalHudY = 128;
+		goalHudY = 144;
 		goalHudScale = 85;
 
 		pickupHudX = Math.max(10, sw - 128);
