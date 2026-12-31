@@ -358,7 +358,7 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 		// Center Nucleus & XYZ...
 		if (inRect(mouseX, mouseY, cx - 28, cy - 16, 56, 14)) {
 			if (tracker != null) {
-				tracker.setManualTargetWaypoint(new McQueenCrystalTracker.Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false), true);
+				tracker.toggleManualTargetWaypoint(new McQueenCrystalTracker.Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false), true);
 			}
 			this.mc.displayGuiScreen(null);
 			return;
@@ -391,7 +391,7 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 			WheelEntry e = entries.get(i);
 			if (inRect(mouseX, mouseY, e.bx, e.by, e.pw, e.ph)) {
 				if (e.waypoint != null && tracker != null) {
-					tracker.setManualTargetWaypoint(e.waypoint, true);
+					tracker.toggleManualTargetWaypoint(e.waypoint, true);
 				} else if (e.gemstoneRouteName != null) {
 					McQueenGemstoneRoute.getInstance().loadRoute(e.gemstoneRouteName, true);
 				}

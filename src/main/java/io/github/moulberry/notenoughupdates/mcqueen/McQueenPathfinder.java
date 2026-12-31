@@ -25,7 +25,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * McQueen V2.0 Crystal Hollows Smooth 3D Visual Pathfinder:
+ * McQueen v1.2.0 Crystal Hollows Smooth 3D Visual Pathfinder:
  * - 100% visual-only, async background thread, zero packets/automation.
  * - Directly syncs with /mq wp Radial Wheel and /mq wp list waypoint selection.
  * - 3D Line-of-Sight String-Pulling + Catmull-Rom Spline Curves for a smooth Video 1 flowing ribbon.
@@ -472,12 +472,12 @@ public class McQueenPathfinder {
 		}
 		Collections.reverse(steps);
 
-		// 1. 3D Line-of-Sight String-Pulling (removes blocky stair/corner zig-zags!)
+		// 1. Strict Clearance-Checked 3D String-Pulling (never clips corners of blocks!)
 		List<PathStep> pulled = stringPull3D(world, steps);
-		// 2. Center slightly away from adjacent walls & lift gently off floor
+		// 2. Center slightly away from adjacent walls & lift gently off floor (verified open air)
 		List<PathStep> centered = centerControlPoints(world, pulled);
-		// 3. Smooth Catmull-Rom Spline interpolation (Video 1 flowing ribbon!)
-		List<PathStep> smooth = buildCatmullRomSpline(centered);
+		// 3. Block-Validated Catmull-Rom Spline (smooth ribbon that NEVER bends into solid blocks!)
+		List<PathStep> smooth = buildCatmullRomSpline(world, centered);
 
 		if (myGen == generationId) {
 			currentPath = smooth;
@@ -492,7 +492,7 @@ public class McQueenPathfinder {
 		int n = raw.size();
 		while (i < n - 1) {
 			int best = i + 1;
-			int maxLook = Math.min(n - 1, i + 18);
+			int maxLook = Math.min(n - 1, i + 16);
 			for (int j = maxLook; j > i + 1; j--) {
 				if (hasClearLineOfSight(world, raw.get(i), raw.get(j))) {
 					best = j;
@@ -505,20 +505,33 @@ public class McQueenPathfinder {
 		return out;
 	}
 
+	private static boolean isPointClearlyOpen(World world, double px, double py, double pz) {
+		double m = 0.28;
+		int by = MathHelper.floor_double(py);
+		int byHead = MathHelper.floor_double(py + 0.55);
+		double[][] offsets = {{0, 0}, {m, 0}, {-m, 0}, {0, m}, {0, -m}};
+		for (int i = 0; i < offsets.length; i++) {
+			int bx = MathHelper.floor_double(px + offsets[i][0]);
+			int bz = MathHelper.floor_double(pz + offsets[i][1]);
+			if (!isLoadedSafe(world, bx, by, bz)) return false;
+			if (!isOpenPassable(world, bx, by, bz)) return false;
+			if (byHead != by && !isOpenPassable(world, bx, byHead, bz)) return false;
+		}
+		return true;
+	}
+
 	private static boolean hasClearLineOfSight(World world, PathStep a, PathStep b) {
 		double dx = b.dx - a.dx;
 		double dy = b.dy - a.dy;
 		double dz = b.dz - a.dz;
 		double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-		if (dist < 0.8) return true;
-		int samples = Math.max(2, (int) Math.ceil(dist * 2.2));
+		if (dist < 0.7) return true;
+		int samples = Math.max(3, (int) Math.ceil(dist * 3.0));
 		for (int s = 1; s < samples; s++) {
 			double t = s / (double) samples;
-			int bx = MathHelper.floor_double(a.dx + dx * t);
-			int by = MathHelper.floor_double(a.dy + dy * t);
-			int bz = MathHelper.floor_double(a.dz + dz * t);
-			if (!isLoadedSafe(world, bx, by, bz)) return false;
-			if (!isOpenPassable(world, bx, by, bz) || !isOpenPassable(world, bx, by + 1, bz)) return false;
+			if (!isPointClearlyOpen(world, a.dx + dx * t, a.dy + dy * t, a.dz + dz * t)) {
+				return false;
+			}
 		}
 		return true;
 	}
@@ -537,16 +550,21 @@ public class McQueenPathfinder {
 			boolean nxOpen = isOpenPassable(world, p.x - 1, p.y, p.z);
 			boolean pzOpen = isOpenPassable(world, p.x, p.y, p.z + 1);
 			boolean nzOpen = isOpenPassable(world, p.x, p.y, p.z - 1);
-			if (pxOpen && !nxOpen) ox += 0.22;
-			else if (!pxOpen && nxOpen) ox -= 0.22;
-			if (pzOpen && !nzOpen) oz += 0.22;
-			else if (!pzOpen && nzOpen) oz -= 0.22;
-			out.add(new PathStep(p.dx + ox, p.dy + 0.20, p.dz + oz));
+			if (pxOpen && !nxOpen) ox += 0.20;
+			else if (!pxOpen && nxOpen) ox -= 0.20;
+			if (pzOpen && !nzOpen) oz += 0.20;
+			else if (!pzOpen && nzOpen) oz -= 0.20;
+			double cx = p.dx + ox, cy = p.dy + 0.18, cz = p.dz + oz;
+			if (isPointClearlyOpen(world, cx, cy, cz)) {
+				out.add(new PathStep(cx, cy, cz));
+			} else {
+				out.add(new PathStep(p.dx, p.dy + 0.15, p.dz));
+			}
 		}
 		return out;
 	}
 
-	private static List<PathStep> buildCatmullRomSpline(List<PathStep> ctrl) {
+	private static List<PathStep> buildCatmullRomSpline(World world, List<PathStep> ctrl) {
 		int n = ctrl.size();
 		if (n <= 2) return ctrl;
 		List<PathStep> smooth = new ArrayList<PathStep>(n * 5);
@@ -563,6 +581,12 @@ public class McQueenPathfinder {
 				double x = catmullRom(p0.dx, p1.dx, p2.dx, p3.dx, t);
 				double y = catmullRom(p0.dy, p1.dy, p2.dy, p3.dy, t);
 				double z = catmullRom(p0.dz, p1.dz, p2.dz, p3.dz, t);
+				// Never allow spline overshoot to touch a solid block: fall back to straight open-air chord!
+				if (!isPointClearlyOpen(world, x, y, z)) {
+					x = p1.dx + (p2.dx - p1.dx) * t;
+					y = p1.dy + (p2.dy - p1.dy) * t;
+					z = p1.dz + (p2.dz - p1.dz) * t;
+				}
 				smooth.add(new PathStep(x, y, z));
 				if (smooth.size() >= 180) {
 					smooth.add(ctrl.get(n - 1));

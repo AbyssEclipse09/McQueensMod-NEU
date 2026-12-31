@@ -123,8 +123,8 @@ public class McQueenWaypointListGui extends GuiScreen {
 		int listH = Math.max(60, areaH - 26);
 		drawFlatBox(left + 8, listTop, pw - 16, listH, 0x990A0E16, 0x775A6B82);
 
-		List<McQueenCrystalTracker.Waypoint> wps = (tracker != null) ? tracker.getActiveWaypoints() : java.util.Collections.<McQueenCrystalTracker.Waypoint>emptyList();
-		McQueenCrystalTracker.Waypoint curTarget = (tracker != null) ? tracker.getLastTargetedWaypoint() : null;
+		List<McQueenCrystalTracker.Waypoint> wps = (tracker != null) ? tracker.getAllLobbyWaypointsForList() : java.util.Collections.<McQueenCrystalTracker.Waypoint>emptyList();
+		McQueenCrystalTracker.Waypoint curTarget = (tracker != null && !tracker.isNavigationPaused()) ? tracker.getLastTargetedWaypoint() : null;
 
 		int rowH = 19;
 		int maxVis = Math.max(3, (listH - 6) / rowH);
@@ -138,21 +138,24 @@ public class McQueenWaypointListGui extends GuiScreen {
 			int ry = listTop + 4;
 			for (int i = scroll; i < Math.min(wps.size(), scroll + maxVis); i++) {
 				McQueenCrystalTracker.Waypoint wp = wps.get(i);
-				boolean isTarget = (curTarget != null && wp.name != null && wp.name.equalsIgnoreCase(curTarget.name));
+				boolean isTarget = (!wp.hidden && curTarget != null && wp.name != null && wp.name.equalsIgnoreCase(curTarget.name));
 				int dist = (mc != null && mc.thePlayer != null)
 					? (int) Math.round(McQueenCrystalTracker.distance3D(mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ, wp.x + 0.5, wp.y + 0.5, wp.z + 0.5))
 					: 0;
 
-				drawFlatBox(left + 11, ry, pw - 22, rowH - 2, isTarget ? 0x88153348 : 0x66141A24, isTarget ? 0xCC48D8FF : 0x66506078);
-				String rowText = EnumChatFormatting.GRAY + "[" + (i + 1) + "] "
-					+ (isTarget ? EnumChatFormatting.AQUA : EnumChatFormatting.WHITE) + wp.name
-					+ EnumChatFormatting.GRAY + " " + dist + "m";
-				this.fontRendererObj.drawStringWithShadow(trimToPx(rowText, pw - 186), left + 16, ry + 5, 0xFFFFFF);
+				int rowBg = wp.hidden ? 0x55101218 : (isTarget ? 0x88153348 : 0x66141A24);
+				int rowBd = wp.hidden ? 0x55444A58 : (isTarget ? 0xCC48D8FF : 0x66506078);
+				drawFlatBox(left + 11, ry, pw - 22, rowH - 2, rowBg, rowBd);
+				String nameCol = wp.hidden ? (EnumChatFormatting.DARK_GRAY + "") : (isTarget ? (EnumChatFormatting.AQUA + "") : (EnumChatFormatting.WHITE + ""));
+				String rowText = EnumChatFormatting.GRAY + "[" + (i + 1) + "] " + nameCol + wp.name
+					+ (wp.hidden ? (EnumChatFormatting.DARK_GRAY + " [Hid]") : (EnumChatFormatting.GRAY + " " + dist + "m"));
+				this.fontRendererObj.drawStringWithShadow(trimToPx(rowText, pw - 190), left + 15, ry + 5, 0xFFFFFF);
 
-				drawFlatBtn(right - 160, ry + 2, 44, 13, isTarget ? (EnumChatFormatting.GREEN + "Active") : (EnumChatFormatting.AQUA + "Nav"), mx, my, isTarget ? 0xAA174428 : 0xAA14344A);
-				drawFlatBtn(right - 113, ry + 2, 30, 13, EnumChatFormatting.GOLD + "Copy", mx, my, 0xAA423012);
-				drawFlatBtn(right - 80, ry + 2, 30, 13, EnumChatFormatting.YELLOW + "Chat", mx, my, 0xAA3A2E14);
-				drawFlatBtn(right - 47, ry + 2, 34, 13, EnumChatFormatting.RED + "Hide", mx, my, 0xAA421818);
+				drawFlatBtn(right - 166, ry + 2, 36, 13, isTarget ? (EnumChatFormatting.GREEN + "On") : (EnumChatFormatting.AQUA + "Nav"), mx, my, isTarget ? 0xAA174428 : 0xAA14344A);
+				drawFlatBtn(right - 128, ry + 2, 28, 13, EnumChatFormatting.GOLD + "Copy", mx, my, 0xAA423012);
+				drawFlatBtn(right - 98, ry + 2, 28, 13, EnumChatFormatting.YELLOW + "Chat", mx, my, 0xAA3A2E14);
+				drawFlatBtn(right - 68, ry + 2, 34, 13, wp.hidden ? (EnumChatFormatting.GREEN + "Show") : (EnumChatFormatting.GRAY + "Hide"), mx, my, wp.hidden ? 0xAA163E28 : 0xAA242C3A);
+				drawFlatBtn(right - 32, ry + 2, 20, 13, EnumChatFormatting.RED + "Del", mx, my, 0xAA4A1616);
 				ry += rowH;
 			}
 		}
@@ -163,15 +166,18 @@ public class McQueenWaypointListGui extends GuiScreen {
 		int y = top + 6;
 		int colW = (pw - 24) / 2;
 
-		drawToggleRow(left + 8, y, colW, 18, "Waypoints", hc.enabled, mx, my);
-		drawToggleRow(left + 14 + colW, y, colW, 18, "Clean Pill Style", hc.cleanPillWaypoints, mx, my);
+		drawToggleRow(left + 8, y, colW, 16, "Waypoints", hc.enabled, mx, my);
+		drawToggleRow(left + 14 + colW, y, colW, 16, "Clean Pill Style", hc.cleanPillWaypoints, mx, my);
+		y += 19;
+		drawToggleRow(left + 8, y, colW, 16, "Nucleus Beacon", hc.nucleusEnabled, mx, my);
+		drawToggleRow(left + 14 + colW, y, colW, 16, "Show Coords", hc.showCoords, mx, my);
+		y += 19;
+		drawToggleRow(left + 8, y, colW, 16, "Through-Walls Line", hc.tracerThroughWalls, mx, my);
+		drawChoiceRow(left + 14 + colW, y, colW, 16, "Path Color", pathColorLabel(hc.pathfinderColorIndex), mx, my);
+		y += 19;
+		drawToggleRow(left + 8, y, colW, 16, "Auto-Hide Finished", hc.autoHideFinished, mx, my);
+		drawToggleRow(left + 14 + colW, y, colW, 16, "Heat >= 85 Alarm", hc.heatAlarmEnabled, mx, my);
 		y += 22;
-		drawToggleRow(left + 8, y, colW, 18, "Nucleus Beacon", hc.nucleusEnabled, mx, my);
-		drawToggleRow(left + 14 + colW, y, colW, 18, "Show Coords", hc.showCoords, mx, my);
-		y += 22;
-		drawToggleRow(left + 8, y, colW, 18, "Target Tracer Line", hc.tracerEnabled, mx, my);
-		drawToggleRow(left + 14 + colW, y, colW, 18, "Auto-Hide Finished", hc.autoHideFinished, mx, my);
-		y += 28;
 
 		// Waypoint Size Slider (50% - 300%, default 60%)
 		int pct = clampPct(hc.waypointSizePercent);
@@ -270,29 +276,33 @@ public class McQueenWaypointListGui extends GuiScreen {
 
 			int listTop = bodyTop + 22;
 			int listH = Math.max(60, areaH - 26);
-			List<McQueenCrystalTracker.Waypoint> wps = (tracker != null) ? tracker.getActiveWaypoints() : java.util.Collections.<McQueenCrystalTracker.Waypoint>emptyList();
+			List<McQueenCrystalTracker.Waypoint> wps = (tracker != null) ? tracker.getAllLobbyWaypointsForList() : java.util.Collections.<McQueenCrystalTracker.Waypoint>emptyList();
 			int rowH = 19;
 			int maxVis = Math.max(3, (listH - 6) / rowH);
 			int ry = listTop + 4;
 			for (int i = scroll; i < Math.min(wps.size(), scroll + maxVis); i++) {
 				McQueenCrystalTracker.Waypoint wp = wps.get(i);
-				if (inRect(mouseX, mouseY, right - 160, ry + 2, 44, 13)) {
-					if (tracker != null) tracker.setManualTargetWaypoint(wp, true);
+				if (inRect(mouseX, mouseY, right - 166, ry + 2, 36, 13)) {
+					if (tracker != null) tracker.toggleManualTargetWaypoint(wp, true);
 					return;
 				}
-				if (inRect(mouseX, mouseY, right - 113, ry + 2, 30, 13)) {
+				if (inRect(mouseX, mouseY, right - 128, ry + 2, 28, 13)) {
 					if (tracker != null) tracker.copyWaypointToClipboard(wp);
 					return;
 				}
-				if (inRect(mouseX, mouseY, right - 80, ry + 2, 30, 13)) {
+				if (inRect(mouseX, mouseY, right - 98, ry + 2, 28, 13)) {
 					if (tracker != null) {
 						String txt = tracker.formatWaypointCoordsText(wp);
 						if (!txt.isEmpty()) this.mc.displayGuiScreen(new GuiChat(txt));
 					}
 					return;
 				}
-				if (inRect(mouseX, mouseY, right - 47, ry + 2, 34, 13)) {
-					if (tracker != null) tracker.dismissWaypoint(wp);
+				if (inRect(mouseX, mouseY, right - 68, ry + 2, 34, 13)) {
+					if (tracker != null) tracker.toggleHideWaypoint(wp);
+					return;
+				}
+				if (inRect(mouseX, mouseY, right - 32, ry + 2, 20, 13)) {
+					if (tracker != null) tracker.deleteWaypointPermanently(wp);
 					return;
 				}
 				ry += rowH;
@@ -300,15 +310,18 @@ public class McQueenWaypointListGui extends GuiScreen {
 		} else if (hc != null) {
 			int y = bodyTop + 6;
 			int colW = (pw - 24) / 2;
-			if (inRect(mouseX, mouseY, left + 8, y, colW, 18)) { hc.enabled = !hc.enabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
-			if (inRect(mouseX, mouseY, left + 14 + colW, y, colW, 18)) { hc.cleanPillWaypoints = !hc.cleanPillWaypoints; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
-			y += 22;
-			if (inRect(mouseX, mouseY, left + 8, y, colW, 18)) { hc.nucleusEnabled = !hc.nucleusEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
-			if (inRect(mouseX, mouseY, left + 14 + colW, y, colW, 18)) { hc.showCoords = !hc.showCoords; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
-			y += 22;
-			if (inRect(mouseX, mouseY, left + 8, y, colW, 18)) { hc.tracerEnabled = !hc.tracerEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
-			if (inRect(mouseX, mouseY, left + 14 + colW, y, colW, 18)) { hc.autoHideFinished = !hc.autoHideFinished; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
-			y += 41;
+			if (inRect(mouseX, mouseY, left + 8, y, colW, 16)) { hc.enabled = !hc.enabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+			if (inRect(mouseX, mouseY, left + 14 + colW, y, colW, 16)) { hc.cleanPillWaypoints = !hc.cleanPillWaypoints; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+			y += 19;
+			if (inRect(mouseX, mouseY, left + 8, y, colW, 16)) { hc.nucleusEnabled = !hc.nucleusEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+			if (inRect(mouseX, mouseY, left + 14 + colW, y, colW, 16)) { hc.showCoords = !hc.showCoords; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+			y += 19;
+			if (inRect(mouseX, mouseY, left + 8, y, colW, 16)) { hc.tracerThroughWalls = !hc.tracerThroughWalls; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+			if (inRect(mouseX, mouseY, left + 14 + colW, y, colW, 16)) { hc.pathfinderColorIndex = (hc.pathfinderColorIndex + 1) % 5; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+			y += 19;
+			if (inRect(mouseX, mouseY, left + 8, y, colW, 16)) { hc.autoHideFinished = !hc.autoHideFinished; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+			if (inRect(mouseX, mouseY, left + 14 + colW, y, colW, 16)) { hc.heatAlarmEnabled = !hc.heatAlarmEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+			y += 35;
 
 			int barX = left + 30;
 			int barW = pw - 60;
@@ -334,13 +347,33 @@ public class McQueenWaypointListGui extends GuiScreen {
 		return Math.max(50, Math.min(300, v));
 	}
 
+	private static String pathColorLabel(int idx) {
+		switch (idx) {
+			case 1: return EnumChatFormatting.AQUA + "Cyan";
+			case 2: return EnumChatFormatting.GOLD + "Gold";
+			case 3: return EnumChatFormatting.GREEN + "Green";
+			case 4: return EnumChatFormatting.LIGHT_PURPLE + "Pink";
+			default: return EnumChatFormatting.WHITE + "White";
+		}
+	}
+
 	private void drawToggleRow(int x, int y, int w, int h, String label, boolean on, int mx, int my) {
 		boolean hov = inRect(mx, my, x, y, w, h);
 		drawFlatBox(x, y, w, h, hov ? 0xBB1A2434 : 0x99121824, on ? 0xCC48E28A : 0x885C6C80);
-		this.fontRendererObj.drawStringWithShadow(EnumChatFormatting.WHITE + label, x + 6, y + 5, 0xFFFFFF);
+		int ty = y + (h - 8) / 2;
+		this.fontRendererObj.drawStringWithShadow(EnumChatFormatting.WHITE + label, x + 6, ty, 0xFFFFFF);
 		String state = on ? (EnumChatFormatting.GREEN + "ON") : (EnumChatFormatting.RED + "OFF");
 		int sw = this.fontRendererObj.getStringWidth(state);
-		this.fontRendererObj.drawStringWithShadow(state, x + w - sw - 6, y + 5, 0xFFFFFF);
+		this.fontRendererObj.drawStringWithShadow(state, x + w - sw - 6, ty, 0xFFFFFF);
+	}
+
+	private void drawChoiceRow(int x, int y, int w, int h, String label, String val, int mx, int my) {
+		boolean hov = inRect(mx, my, x, y, w, h);
+		drawFlatBox(x, y, w, h, hov ? 0xBB1A2434 : 0x99121824, hov ? 0xEE5CEBFF : 0xAA6A7C94);
+		int ty = y + (h - 8) / 2;
+		this.fontRendererObj.drawStringWithShadow(EnumChatFormatting.WHITE + label, x + 6, ty, 0xFFFFFF);
+		int sw = this.fontRendererObj.getStringWidth(val);
+		this.fontRendererObj.drawStringWithShadow(val, x + w - sw - 6, ty, 0xFFFFFF);
 	}
 
 	private void drawFlatBtn(int x, int y, int w, int h, String label, int mx, int my, int baseBg) {

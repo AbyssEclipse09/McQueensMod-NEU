@@ -47,7 +47,9 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.List;
+import java.text.Normalizer;
 import java.util.Locale;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
@@ -69,6 +71,9 @@ public class McQueenCrystalTracker {
 		public double z;
 		public boolean hidden;
 		public boolean manual;
+		public int shareX = Integer.MIN_VALUE;
+		public int shareY = Integer.MIN_VALUE;
+		public int shareZ = Integer.MIN_VALUE;
 
 		public Waypoint(String name, double x, double y, double z) {
 			this(name, x, y, z, false);
@@ -108,6 +113,7 @@ public class McQueenCrystalTracker {
 		Pattern.CASE_INSENSITIVE
 	);
 	private static final Pattern TAB_SERVER_PATTERN = Pattern.compile("server:\\s*([a-z0-9_\\-]+)", Pattern.CASE_INSENSITIVE);
+	private static final Pattern HEAT_PATTERN = Pattern.compile("heat:\\s*(\\d+)", Pattern.CASE_INSENSITIVE);
 
 	private final File chCacheFile;
 	private final List<Waypoint> waypoints = new ArrayList<Waypoint>();
@@ -160,6 +166,9 @@ public class McQueenCrystalTracker {
 	private long lastWormAlertMs = 0L;
 	private String activeAlertText = "";
 	private long alertExpireMs = 0L;
+	private int currentHeat = 0;
+	private boolean heatAlarmArmed = true;
+	private final Random shareRng = new Random();
 
 	private int tickCounter = 0;
 
@@ -271,8 +280,28 @@ public class McQueenCrystalTracker {
 		}
 	}
 
+	public boolean isTargetedWaypoint(Waypoint wp) {
+		if (wp == null || lastTargetedWaypoint == null || wp.name == null || lastTargetedWaypoint.name == null) return false;
+		return wp == lastTargetedWaypoint || wp.name.equalsIgnoreCase(lastTargetedWaypoint.name);
+	}
+
+	/**
+	 * Toggles navigation ON for a waypoint—or cleanly turns navigation OFF if you click the already-active waypoint!
+	 */
+	public void toggleManualTargetWaypoint(Waypoint wp, boolean announce) {
+		if (wp == null) return;
+		if (isTargetedWaypoint(wp) && !navigationPaused) {
+			stopNavigation(announce);
+			return;
+		}
+		setManualTargetWaypoint(wp, announce);
+	}
+
 	public void setManualTargetWaypoint(Waypoint wp, boolean announce) {
 		if (wp == null) return;
+		if (wp.hidden && !"Crystal Nucleus".equalsIgnoreCase(wp.name)) {
+			wp.hidden = false;
+		}
 		this.lastTargetedWaypoint = wp;
 		this.navigationPaused = false;
 		saveUnifiedChCache();
@@ -291,15 +320,41 @@ public class McQueenCrystalTracker {
 		addOrUpdateWaypoint(lbl, x, y, z, true, true);
 		Waypoint wp = findWaypointByName(lbl);
 		if (wp != null) {
-			this.lastTargetedWaypoint = wp;
-			this.navigationPaused = false;
-			saveUnifiedChCache();
-			McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
-			if (pf != null) pf.startWaypointPath(wp, false);
+			setManualTargetWaypoint(wp, false);
 		}
 	}
 
-	public void dismissWaypoint(Waypoint wp) {
+	/**
+	 * Real Hide <-> Unhide toggle (keeps waypoint saved in /mq wp list so you can Unhide anytime!).
+	 */
+	public void toggleHideWaypoint(Waypoint wp) {
+		if (wp == null) return;
+		if ("Crystal Nucleus".equalsIgnoreCase(wp.name)) {
+			McQueenHollowsConfig c = cfg();
+			if (c != null) {
+				c.nucleusEnabled = !c.nucleusEnabled;
+				NotEnoughUpdates.INSTANCE.saveConfig();
+				if (!c.nucleusEnabled && isTargetedWaypoint(wp)) {
+					stopNavigation(false);
+				}
+				sendChat((c.nucleusEnabled ? EnumChatFormatting.GREEN + "Unhidden: " : EnumChatFormatting.YELLOW + "Hidden: ")
+					+ EnumChatFormatting.WHITE + "Crystal Nucleus");
+			}
+			return;
+		}
+		wp.hidden = !wp.hidden;
+		if (wp.hidden && isTargetedWaypoint(wp)) {
+			stopNavigation(false);
+		}
+		saveUnifiedChCache();
+		sendChat((wp.hidden ? EnumChatFormatting.YELLOW + "Hidden waypoint: " : EnumChatFormatting.GREEN + "Unhidden waypoint: ")
+			+ EnumChatFormatting.WHITE + wp.name);
+	}
+
+	/**
+	 * Permanently deletes a waypoint from the current lobby.
+	 */
+	public void deleteWaypointPermanently(Waypoint wp) {
 		if (wp == null) return;
 		if ("Crystal Nucleus".equalsIgnoreCase(wp.name)) {
 			McQueenHollowsConfig c = cfg();
@@ -307,29 +362,97 @@ public class McQueenCrystalTracker {
 				c.nucleusEnabled = false;
 				NotEnoughUpdates.INSTANCE.saveConfig();
 			}
-			if (lastTargetedWaypoint != null && "Crystal Nucleus".equalsIgnoreCase(lastTargetedWaypoint.name)) {
-				lastTargetedWaypoint = null;
-			}
-			sendChat(EnumChatFormatting.YELLOW + "Hidden Crystal Nucleus beacon (re-enable in Settings).");
+			if (isTargetedWaypoint(wp)) stopNavigation(false);
+			sendChat(EnumChatFormatting.YELLOW + "Crystal Nucleus is fixed (hidden instead; tap Show anytime).");
 			return;
 		}
-		wp.hidden = true;
-		if (wp.manual) {
-			waypoints.remove(wp);
+		if (isTargetedWaypoint(wp)) {
+			stopNavigation(false);
 		}
-		if (lastTargetedWaypoint == wp) {
-			lastTargetedWaypoint = null;
-		}
+		waypoints.remove(wp);
 		saveUnifiedChCache();
-		sendChat(EnumChatFormatting.YELLOW + "Dismissed waypoint: " + EnumChatFormatting.WHITE + wp.name);
+		sendChat(EnumChatFormatting.RED + "Deleted waypoint: " + EnumChatFormatting.WHITE + wp.name);
 	}
 
+	public void dismissWaypoint(Waypoint wp) {
+		toggleHideWaypoint(wp);
+	}
+
+	private int clampShareCoord(int val, int minV, int maxV, boolean applyClamp) {
+		if (!applyClamp) return val;
+		return Math.max(minV, Math.min(maxV, val));
+	}
+
+	private int snapNearCompact(int raw, int minV, int maxV, boolean isY, boolean inChBounds) {
+		int floor5 = (int) (Math.floor(raw / 5.0) * 5);
+		int[] cands = isY
+			? new int[]{floor5, floor5 + 5, floor5 - 5}
+			: new int[]{floor5, floor5 + 5, floor5 - 5, floor5 + 10};
+		List<Integer> valid = new ArrayList<Integer>();
+		for (int v : cands) {
+			int cv = clampShareCoord(v, minV, maxV, inChBounds);
+			if (cv != raw && Math.abs(cv - raw) <= (isY ? 7 : 9) && !valid.contains(cv)) {
+				valid.add(cv);
+			}
+		}
+		if (valid.isEmpty()) return clampShareCoord(floor5 + 5, minV, maxV, inChBounds);
+		return valid.get(shareRng.nextInt(valid.size()));
+	}
+
+	private int randomNonExactOffset(int raw, int minStep, int maxStep, int minV, int maxV, boolean inChBounds) {
+		List<Integer> valid = new ArrayList<Integer>();
+		for (int d = minStep; d <= maxStep; d++) {
+			int p = clampShareCoord(raw + d, minV, maxV, inChBounds);
+			int m = clampShareCoord(raw - d, minV, maxV, inChBounds);
+			if (p != raw && !valid.contains(p)) valid.add(p);
+			if (m != raw && !valid.contains(m)) valid.add(m);
+		}
+		if (valid.isEmpty()) return raw;
+		return valid.get(shareRng.nextInt(valid.size()));
+	}
+
+	private void ensureSafeShareCoords(Waypoint wp) {
+		if (wp == null) return;
+		if (wp.shareX != Integer.MIN_VALUE && wp.shareY != Integer.MIN_VALUE && wp.shareZ != Integer.MIN_VALUE) {
+			return;
+		}
+		int rx = (int) Math.round(wp.x);
+		int ry = (int) Math.round(wp.y);
+		int rz = (int) Math.round(wp.z);
+		boolean inChBounds = (rx >= 200 && rx <= 825 && rz >= 200 && rz <= 825);
+		boolean alreadyCompact = (rx % 5 == 0) && (ry % 5 == 0) && (rz % 5 == 0);
+
+		int sx, sy, sz;
+		if (alreadyCompact) {
+			// Already multiple of 5 (e.g. 300, 65, 400): pick natural random nearby coords (X/Z +-3..10, Y +-2..5)
+			sx = randomNonExactOffset(rx, 3, 10, 205, 820, inChBounds);
+			sy = randomNonExactOffset(ry, 2, 5, 32, 180, inChBounds);
+			sz = randomNonExactOffset(rz, 3, 10, 205, 820, inChBounds);
+		} else {
+			// Exact non-compact compass coords (e.g. 347, 64, 389): snap cleanly to nearby compact multiples of 5
+			sx = snapNearCompact(rx, 205, 820, false, inChBounds);
+			sy = snapNearCompact(ry, 32, 180, true, inChBounds);
+			sz = snapNearCompact(rz, 205, 820, false, inChBounds);
+		}
+		if (sx == rx && sy == ry && sz == rz) {
+			sx = clampShareCoord(rx + 5, 205, 820, inChBounds);
+		}
+		wp.shareX = sx;
+		wp.shareY = sy;
+		wp.shareZ = sz;
+		saveUnifiedChCache();
+	}
+
+	/**
+	 * Returns safe approximate coordinates for Copy / Chat sharing (consistent per lobby, never raw compass coords!).
+	 */
 	public String formatWaypointCoordsText(Waypoint wp) {
 		if (wp == null) return "";
-		int x = (int) Math.round(wp.x);
-		int y = (int) Math.round(wp.y);
-		int z = (int) Math.round(wp.z);
-		return wp.name + ": " + x + ", " + y + ", " + z;
+		if ("Crystal Nucleus".equalsIgnoreCase(wp.name)) {
+			return "Crystal Nucleus: 513, 106, 513";
+		}
+		ensureSafeShareCoords(wp);
+		return wp.name + ": " + wp.shareX + ", " + wp.shareY + ", " + wp.shareZ;
 	}
 
 	public void copyWaypointToClipboard(Waypoint wp) {
@@ -380,36 +503,42 @@ public class McQueenCrystalTracker {
 		}
 	}
 
+	/**
+	 * Strictly manual navigation target: NEVER auto-switches to another structure when you disable navigation!
+	 */
 	public Waypoint getCurrentNavigationTarget(Minecraft mc) {
-		if (navigationPaused) return null;
+		if (navigationPaused || lastTargetedWaypoint == null) return null;
+		if ("Crystal Nucleus".equalsIgnoreCase(lastTargetedWaypoint.name)) {
+			McQueenHollowsConfig c = cfg();
+			if (c != null && c.nucleusEnabled && inCrystalHollows) return lastTargetedWaypoint;
+			return null;
+		}
 		List<Waypoint> active = getActiveWaypoints();
-		if (active.isEmpty()) return null;
-		if (lastTargetedWaypoint != null) {
-			if ("Crystal Nucleus".equalsIgnoreCase(lastTargetedWaypoint.name)) {
-				McQueenHollowsConfig c = cfg();
-				if (c != null && c.nucleusEnabled && inCrystalHollows) return lastTargetedWaypoint;
-			}
-			for (int i = 0; i < active.size(); i++) {
-				Waypoint w = active.get(i);
-				if (w == lastTargetedWaypoint || (w.name != null && w.name.equalsIgnoreCase(lastTargetedWaypoint.name))) {
-					return w;
-				}
-			}
-		}
-		if (mc == null || mc.thePlayer == null) return active.get(0);
-		Waypoint best = null;
-		double bestScore = Double.MAX_VALUE;
 		for (int i = 0; i < active.size(); i++) {
-			Waypoint wp = active.get(i);
-			double d = distance3D(mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ, wp.x + 0.5, wp.y + 0.5, wp.z + 0.5);
-			if (d <= 6.0) continue;
-			double score = "Crystal Nucleus".equalsIgnoreCase(wp.name) ? (d + 10000.0) : d;
-			if (score < bestScore) {
-				bestScore = score;
-				best = wp;
+			Waypoint w = active.get(i);
+			if (w == lastTargetedWaypoint || (w.name != null && w.name.equalsIgnoreCase(lastTargetedWaypoint.name))) {
+				return w;
 			}
 		}
-		return best;
+		return null;
+	}
+
+	/**
+	 * Returns ALL lobby waypoints (visible AND hidden) for /mq wp list so you can Unhide or permanently Delete them!
+	 */
+	public List<Waypoint> getAllLobbyWaypointsForList() {
+		List<Waypoint> out = new ArrayList<Waypoint>();
+		McQueenHollowsConfig c = cfg();
+		if (c == null || !c.enabled) return out;
+		if (inCrystalHollows) {
+			Waypoint nuc = new Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false);
+			nuc.hidden = !c.nucleusEnabled;
+			out.add(nuc);
+		}
+		for (int i = 0; i < waypoints.size(); i++) {
+			out.add(waypoints.get(i));
+		}
+		return out;
 	}
 
 	public String getActiveAlertText() {
@@ -580,6 +709,8 @@ public class McQueenCrystalTracker {
 		rawServerWorldTime = -1L;
 		lobbyDay = 0;
 		lobbyResettingAlert = false;
+		currentHeat = 0;
+		heatAlarmArmed = true;
 		tpsSampleCount = 0;
 		tpsSampleCursor = 0;
 		lastTimePacketMs = 0L;
@@ -679,6 +810,11 @@ public class McQueenCrystalTracker {
 				wo.addProperty("z", wp.z);
 				wo.addProperty("hidden", wp.hidden);
 				wo.addProperty("manual", wp.manual);
+				if (wp.shareX != Integer.MIN_VALUE) {
+					wo.addProperty("shareX", wp.shareX);
+					wo.addProperty("shareY", wp.shareY);
+					wo.addProperty("shareZ", wp.shareZ);
+				}
 				wpArr.add(wo);
 			}
 			entry.add("waypoints", wpArr);
@@ -857,6 +993,11 @@ public class McQueenCrystalTracker {
 					if (findWaypointByName(name) == null) {
 						Waypoint wp = new Waypoint(name, x, y, z, manual);
 						wp.hidden = hidden;
+						if (wo.has("shareX") && wo.has("shareY") && wo.has("shareZ")) {
+							wp.shareX = wo.get("shareX").getAsInt();
+							wp.shareY = wo.get("shareY").getAsInt();
+							wp.shareZ = wo.get("shareZ").getAsInt();
+						}
 						waypoints.add(wp);
 						restoredWps++;
 					}
@@ -958,8 +1099,8 @@ public class McQueenCrystalTracker {
 				wp.y = y;
 				wp.z = z;
 				wp.hidden = false;
+				wp.shareX = Integer.MIN_VALUE;
 				if (manual) wp.manual = true;
-				lastTargetedWaypoint = wp;
 				saveUnifiedChCache();
 				if (announce) {
 					sendChat(EnumChatFormatting.AQUA + "Updated beacon: " + EnumChatFormatting.GREEN + name
@@ -971,7 +1112,6 @@ public class McQueenCrystalTracker {
 
 		Waypoint added = new Waypoint(name, x, y, z, manual);
 		waypoints.add(added);
-		lastTargetedWaypoint = added;
 		saveUnifiedChCache();
 		if (announce) {
 			sendChat(EnumChatFormatting.GREEN + "Added beacon: " + EnumChatFormatting.AQUA + name
@@ -1517,7 +1657,24 @@ public class McQueenCrystalTracker {
 						|| clean.contains("khazad") || clean.contains("fairy grotto")
 						|| clean.contains("goblin queen") || clean.contains("lost precursor")) {
 						inCrystalHollows = true;
-						currentZone = line.replaceAll("(?i)§.", "").replaceAll("[^\\x20-\\x7E]", "").trim();
+						currentZone = normalizeAsciiLabel(line);
+					}
+					Matcher hm = HEAT_PATTERN.matcher(clean);
+					if (hm.find()) {
+						try {
+							currentHeat = Integer.parseInt(hm.group(1));
+							McQueenHollowsConfig hc2 = cfg();
+							if (hc2 != null && hc2.heatAlarmEnabled && inCrystalHollows) {
+								if (currentHeat >= 85 && heatAlarmArmed) {
+									heatAlarmArmed = false;
+									triggerAlert(mc, EnumChatFormatting.RED + "" + EnumChatFormatting.BOLD + "HEAT " + currentHeat + "! Go Y=65+");
+									sendChat(EnumChatFormatting.RED + "" + EnumChatFormatting.BOLD + "Heat reached " + currentHeat + "! "
+										+ EnumChatFormatting.YELLOW + "Teleport up to Y=65+ to cool off safely.");
+								} else if (currentHeat <= 60) {
+									heatAlarmArmed = true;
+								}
+							}
+						} catch (NumberFormatException ignored) {}
 					}
 					Matcher lm = LOBBY_ID_PATTERN.matcher(clean);
 					if (lm.find()) {
@@ -1701,9 +1858,16 @@ public class McQueenCrystalTracker {
 		}
 	}
 
+	public static String normalizeAsciiLabel(String s) {
+		if (s == null) return "";
+		String noColor = s.replaceAll("(?i)§.", "");
+		String norm = Normalizer.normalize(noColor, Normalizer.Form.NFD).replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+		return norm.replaceAll("[^\\x20-\\x7E]", "").trim();
+	}
+
 	public static String stripClean(String s) {
 		if (s == null) return "";
-		return s.replaceAll("(?i)§.", "").replaceAll("[^\\x20-\\x7E]", "").trim().toLowerCase(Locale.US);
+		return normalizeAsciiLabel(s).toLowerCase(Locale.US);
 	}
 
 	public static double distance3D(double x1, double y1, double z1, double x2, double y2, double z2) {

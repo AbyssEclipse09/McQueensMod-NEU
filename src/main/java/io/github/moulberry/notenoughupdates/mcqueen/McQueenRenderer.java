@@ -18,6 +18,7 @@ import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.boss.BossStatus;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumChatFormatting;
@@ -161,23 +162,24 @@ public class McQueenRenderer {
 			}
 		}
 
-		// Subtle thin target tracer line ONLY when smooth 3D pathfinder isn't already guiding AND > 8m away
+		// Through-Walls Shortcut Tracer ONLY when user explicitly turns Through-Walls Shortcut ON!
 		boolean pathActiveNow = c.pathfinderEnabled && tracker.isInCrystalHollows() && pathfinder != null
 			&& pathfinder.isActive() && !pathfinder.getCurrentPath().isEmpty();
-		if (c.tracerEnabled && !pathActiveNow && navTarget != null) {
+		if (c.tracerThroughWalls && c.tracerEnabled && !pathActiveNow && navTarget != null) {
 			double tDist = McQueenCrystalTracker.distance3D(camX, camY, camZ, navTarget.x + 0.5, navTarget.y + 0.5, navTarget.z + 0.5);
 			if (tDist > 8.0) {
-				float[] rgb = getWaypointColor(c, navTarget.name);
+				float[] prgb = getPathfinderColor(c.pathfinderColorIndex);
 				Vec3 look = view.getLook(pt);
 				drawSingleLine(look.xCoord * 1.5, view.getEyeHeight() + look.yCoord * 1.5, look.zCoord * 1.5,
 					(navTarget.x + 0.5) - camX, (navTarget.y + 1.0) - camY, (navTarget.z + 0.5) - camZ,
-					rgb[0], rgb[1], rgb[2], 0.68F, 1.4F);
+					prgb[0], prgb[1], prgb[2], 0.72F, 1.5F);
 			}
 		}
 
-		// Strictly Open-Cave 3D Pathfinder
+		// Strictly Open-Cave 3D Pathfinder (forces GL_DEPTH_TEST ON whenever Through-Walls Shortcut is OFF!)
 		if (c.pathfinderEnabled && tracker.isInCrystalHollows() && pathfinder != null && pathfinder.isActive()) {
-			renderVisualPathfinder(c.pathfinderDepthTest, camX, camY, camZ);
+			boolean strictDepth = (!c.tracerThroughWalls) || c.pathfinderDepthTest;
+			renderVisualPathfinder(strictDepth, c.pathfinderColorIndex, camX, camY, camZ);
 		}
 
 		BlockPos treasure = tracker.getSolvedTreasurePos();
@@ -220,9 +222,21 @@ public class McQueenRenderer {
 		}
 	}
 
-	private void renderVisualPathfinder(boolean depthTest, double camX, double camY, double camZ) {
+	private static float[] getPathfinderColor(int idx) {
+		switch (idx) {
+			case 1: return new float[]{0.30F, 0.95F, 1.00F}; // Cyan
+			case 2: return new float[]{1.00F, 0.86F, 0.22F}; // Gold
+			case 3: return new float[]{0.35F, 1.00F, 0.50F}; // Green
+			case 4: return new float[]{1.00F, 0.55F, 0.90F}; // Pink
+			default: return new float[]{1.00F, 1.00F, 1.00F}; // Video 1 White
+		}
+	}
+
+	private void renderVisualPathfinder(boolean depthTest, int colorIdx, double camX, double camY, double camZ) {
 		List<McQueenPathfinder.PathStep> steps = pathfinder.getCurrentPath();
 		if (steps == null || steps.size() < 2) return;
+
+		float[] rgb = getPathfinderColor(colorIdx);
 
 		GlStateManager.pushMatrix();
 		GlStateManager.disableTexture2D();
@@ -236,12 +250,12 @@ public class McQueenRenderer {
 		Tessellator tess = Tessellator.getInstance();
 		WorldRenderer wr = tess.getWorldRenderer();
 
-		// Pass 1: Soft outer glowing cyan ribbon (Video 1 smooth style, GL4ES safe)
-		GL11.glLineWidth(4.2F);
+		// Pass 1: Soft outer glowing ribbon (Video 1 White default, GL4ES safe)
+		GL11.glLineWidth(4.0F);
 		wr.begin(GL11.GL_LINE_STRIP, DefaultVertexFormats.POSITION_COLOR);
 		for (int i = 0; i < steps.size(); i++) {
 			McQueenPathfinder.PathStep s = steps.get(i);
-			wr.pos(s.dx - camX, s.dy - camY, s.dz - camZ).color(0.10F, 0.85F, 1.00F, 0.28F).endVertex();
+			wr.pos(s.dx - camX, s.dy - camY, s.dz - camZ).color(rgb[0], rgb[1], rgb[2], 0.26F).endVertex();
 		}
 		tess.draw();
 
@@ -250,7 +264,7 @@ public class McQueenRenderer {
 		wr.begin(GL11.GL_LINE_STRIP, DefaultVertexFormats.POSITION_COLOR);
 		for (int i = 0; i < steps.size(); i++) {
 			McQueenPathfinder.PathStep s = steps.get(i);
-			wr.pos(s.dx - camX, s.dy - camY, s.dz - camZ).color(0.45F, 0.98F, 1.00F, 0.94F).endVertex();
+			wr.pos(s.dx - camX, s.dy - camY, s.dz - camZ).color(rgb[0], rgb[1], rgb[2], 0.95F).endVertex();
 		}
 		tess.draw();
 
@@ -264,7 +278,7 @@ public class McQueenRenderer {
 	}
 
 	// =========================================================================
-	// V2.0 Clean Phone UI & All Individually Movable / Scalable HUDs
+	// v1.2.0 Clean Phone UI & All Individually Movable / Scalable HUDs
 	// =========================================================================
 
 	@SubscribeEvent
@@ -291,11 +305,23 @@ public class McQueenRenderer {
 		McQueenAssistant ai = McQueenManager.getInstance().getAssistant();
 		McQueenAssistant.ProfileSnapshot snap = (ai != null) ? ai.getCurrentSnapshot() : null;
 
-		// 1. Slim Top Status Bar (Purse, Bits, Zone, Ping/FPS, Day)
+		// 1. Slim Top Status Bar (Purse, Bits, Zone, Ping/FPS, Day — auto-clears active Boss Bars!)
 		if (hud.topBarEnabled && (inSB || inCH)) {
 			String barText = buildTopStatusBarText(mc, snap, inCH);
 			if (!barText.isEmpty()) {
-				drawScaledPillBar(fr, barText, hud.topBarX, hud.topBarY, clampScale(hud.topBarScale), 0xB80C1018, 0xAA6A7E96);
+				float tbScale = clampScale(hud.topBarScale);
+				int drawTopY = hud.topBarY;
+				boolean bossActive = (BossStatus.bossName != null && BossStatus.statusBarTime > 0);
+				if (bossActive && drawTopY < 19 && event.resolution != null) {
+					int barW = Math.round((fr.getStringWidth(barText) + 8) * tbScale);
+					int sw = event.resolution.getScaledWidth();
+					int bossLeft = (sw / 2) - 96;
+					int bossRight = (sw / 2) + 96;
+					if ((hud.topBarX + barW) > bossLeft && hud.topBarX < bossRight) {
+						drawTopY = 19;
+					}
+				}
+				drawScaledPillBar(fr, barText, hud.topBarX, drawTopY, tbScale, 0xB80C1018, 0xAA6A7E96);
 			}
 		}
 

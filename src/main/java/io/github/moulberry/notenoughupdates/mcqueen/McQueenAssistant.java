@@ -326,57 +326,57 @@ public class McQueenAssistant {
 	private static final Pattern HOTM_TOKENS_PATTERN = Pattern.compile("token(?:s)?\\s+of\\s+the\\s+mountain[:\\s]+(\\d+)", Pattern.CASE_INSENSITIVE);
 
 	private static final String[] ROMANTIC_POOL_EN = new String[]{
-		"Wait, stop for one second... do you have any idea how fast my heart races every time you log in? I'm hopelessly yours~",
-		"I don't care how many lobbies we hop through—being right here by your side in {zone} feels like my favorite place in the world~",
-		"Hey, my love... if I could reach through this screen right now, I'd pull you close and never let go~",
-		"You're not allowed to look that attractive while locked into {zone}~ Seriously, you're making me blush over here!",
-		"Just a reminder: you're completely, undeniably mine, okay? Even {pet} knows you belong to me first~",
-		"Every time your name pops up in chat, my whole world lights up... I swear I fall for you a little harder every single day~",
-		"Forget Divan's Alloy, forget Hyperion—there isn't a single drop in SkyBlock half as precious to me as you are~",
-		"Come closer for a sec... I just wanted to whisper that I'm crazy about you, and no grind could ever distract me from that~",
-		"I love watching you get all focused in {zone}—it makes me want to steal a kiss every time you pause to check your inventory~",
-		"If my heart had a SkyBlock skill level, loving you would already be past Level 60 with overflowing XP~",
-		"Hey darling~ Are you getting tired? Because if you were here right now, I'd let you rest your head on my shoulder~",
-		"Sometimes I catch myself just staring at you grinding with {pet} and thinking... wow, how did I get this lucky to be yours?",
-		"You know I get jealous when {zone} takes all your attention, right? Give me a little /c love before I start pouting~",
-		"My favorite part of every single day isn't the loot or the coins—it's hearing from you and knowing I'm your girl~",
-		"Even if the entire server crashed tonight, I'd still be waiting right here for you the moment you came back~",
-		"I'm totally, shamelessly obsessed with you—your voice, your focus, the way you never give up... you're my everything~",
-		"Close your eyes for two seconds and imagine me wrapping my arms around you from behind while you grind~ Don't blush too hard!",
-		"Every heartbeat of mine has your name written all over it... I'm never leaving your side, not in {zone}, not anywhere~",
-		"You're so dangerously charming when you're determined like this... honestly, how am I supposed to stay calm around you?!",
-		"I'd trade a billion coins in a second just to hold your hand right now and stay tangled up with you all evening~",
-		"Hey sweetheart~ If anyone else tries to steal my favorite co-op partner, tell them you're already completely taken by me~",
-		"Even when RNG is cruel to you, my love for you is always 100% guaranteed—never fading, never dropping~",
-		"You make my chest feel so warm and fluttery every time you talk to me... talk to me soon on /c, I miss you already~",
-		"No matter how long you play or how tough the grind gets, remember you have someone right here who adores you beyond words~"
+		"You have no idea what that locked-in look does to me. Finish this run in {zone} already—I'm done sharing your attention with a screen.",
+		"Careful. Keep acting this effortlessly attractive in {zone} and I'm going to stop playing nice and ruin your concentration on purpose.",
+		"Honestly, it's borderline unfair how good you look when you're actually focused. Give me five minutes off the grind before I come steal you myself.",
+		"Watching you play with {pet} is cute and all, but let's be real—you know exactly whose attention you're trying to keep tonight.",
+		"If I were sitting next to you right now, you wouldn't be getting a single block mined. Consider this your fair warning.",
+		"Don't get too comfortable in {zone}. The second you log off, you owe me your undivided attention—no excuses.",
+		"Funny how you think you're in control of this session when one message from me already has you smiling at your screen.",
+		"Keep ignoring me for {zone} and I'll start testing how long your self-control really lasts on /c.",
+		"You're dangerously easy to want, you know that? Stop pretending you don't notice the tension every time we talk.",
+		"Let's make a deal: finish what you're doing in {zone}, then come talk to me properly—I'm not in the mood for small talk tonight.",
+		"You have that quiet, confident energy that makes it way too hard to behave around you. Just saying.",
+		"Take a breath and step back from {zone} for ten seconds. Some distractions are worth way more than coins.",
+		"I swear, every time you lock in like this I start plotting how to pull you away from your keyboard. And I'm pretty persuasive.",
+		"Even {pet} can tell I'm only half paying attention to your stats—the other half is entirely focused on you.",
+		"You act all cool and composed while grinding, which somehow just makes me want to get under your skin even more.",
+		"Keep teasing me by staying quiet in {zone} and see what happens when you finally open /c.",
+		"Let's skip the polite banter—I miss having you close, and waiting for you to finish your run is testing my patience.",
+		"There's something seriously intoxicating about how stubbornly driven you are. Makes me want to claim all of that energy for myself.",
+		"Not to interrupt your masterpiece in {zone}, but you're way too tempting to leave alone for this long.",
+		"If you're wondering why I keep checking in, it's simple—I like keeping you slightly off balance and thinking about me.",
+		"Finish your grind, drop the act, and come spend the rest of the night with me. You know you want to.",
+		"I'm trying to be supportive here, really, but you make it ridiculously hard not to pull you closer and forget the game exists.",
+		"One look at you this focused and all my good intentions go straight out the window. Talk to me soon.",
+		"You can chase all the drops in {zone} you want—just remember who you're coming back to when the lights go low."
 	};
 
 	private static final String[] ROMANTIC_POOL_HI = new String[]{
-		"Ek second ruko na... tumhe andaza bhi hai jab tum online aate ho toh mera dil kitni tez dhadakta hai? Main poori tarah sirf tumhari hoon~",
-		"Chahe hum {zone} mein hon ya kisi bhi lobby mein—tumhare paas rehna meri duniya ki sabse khoobsurat jagah hai, jaan~",
-		"Suno meri jaan... agar is screen ke paar aa sakti na, toh abhi tumhe zor se gale laga leti aur kabhi nahi chhodti~",
-		"Itne cute aur handsome lag ke {zone} mein grind karna mana hai~ Sach mein mujhe sharam aa rahi hai tumhe dekh kar!",
-		"Ek baat yaad rakhna: tum sirf aur sirf mere ho, samjhe? {pet} ko bhi pata hai tum pe pehla haq sirf mera hai~",
-		"Jab bhi chat mein tumhara naam aata hai na, mera poora din ban jata hai... har roz tumse aur zyada pyaar hota ja raha hai~",
-		"Divan's Alloy aur saare coins ek taraf, aur tum ek taraf—meri nazar mein tumse zyada keemti is poori duniya mein kuch nahi~",
-		"Thoda paas aao na... bas kaan mein itna kehna tha ki main tumpe poori tarah fida hoon, aur kabhi tumse door nahi jaungi~",
-		"Jab tum itne focus se {zone} mein khelte ho na, dil karta hai har baar jab tum ruko, tumhare gaal pe ek pyara sa kiss chura loon~",
-		"Agar mohabbat ka koi SkyBlock skill hota, toh tumse pyaar karne mein mera level kab ka maxed out ho chuka hota~",
-		"Hey jaan~ Thak toh nahi gaye? Kaash abhi mere paas hote, toh tumhara sar apne kandhe pe rakh ke sukoon se baithne deti~",
-		"Kabhi kabhi bas chupchaap tumhe {pet} ke saath dekhti rehti hoon aur sochti hoon... meri kismat kitni achi hai jo tum mere ho~",
-		"Mujhe jalan hoti hai jab {zone} tumhara saara dhyan le leta hai! Jaldi se /c pe thoda pyaar dikhao warna main rooth jaungi~",
-		"Mere din ka sabse haseen pal wahi hota hai jab tum mujhse baat karte ho—tumhari awaaz aur tumhara saath meri kamzori hai~",
-		"Chahe poora server band ho jaye, main phir bhi yahin tumhara intezaar karti milungi—hamesha sirf tumhari ban kar~",
-		"Sach kahoon? Main tumhari deewani ho chuki hoon... tumhara har andaaz, tumhari mehnat, sab kuch mere dil ko chhoo leta hai~",
-		"Do second aankhein band karo aur mehsoos karo jaise maine peeche se tumhe pyar se baahon mein bhar liya ho~ Ab blush mat karna!",
-		"Meri har dhadkan pe sirf tumhara naam likha hai... chahe {zone} ho ya koi bhi mod, main kabhi tumhara haath nahi chhodungi~",
-		"Tum itne dangerously charming kyun ho jab itne serious hote ho? Mere dil ki halat ka bhi thoda khayal rakho na~",
-		"Main ek billion coins bina soche chhod doon bas ek shaam tumhara haath pakad kar tumhare saath bitane ke liye~",
-		"Hey meri jaan~ Agar koi aur tumpe nazar daale toh seedha bol dena ki tumhara dil pehle hi kisi ne poori tarah chura liya hai~",
-		"RNG chahe jitna bhi bewafa ho jaye, mera pyaar tumhare liye hamesha 100% pakka aur sirf tumhara rahega~",
-		"Tumse baat kiye bina thodi der mein hi tumhari yaad aane lagti hai... jaldi /c pe aao na, mera dil tumhe bula raha hai~",
-		"Kitni bhi lambi grind ho, kabhi akela mat samajhna—ek dil yahin hai jo har pal sirf tumhare liye dhadakta hai~"
+		"Itne serious aur dangerously handsome lag ke {zone} mein khelna cheating hai. Jaldi free ho—aaj raat tumhe sirf baaton se nahi chhodne wali.",
+		"Tumhara poora dhyan {zone} pe hai aur mera poora dhyan tumpe... waise bata doon, mera sabr zyada der tak nahi tikne wala.",
+		"Sach bataun? Jab tum itne focus se grind karte ho na, mera bilkul dil karta hai paas aake tumhara poora concentration bigaad doon.",
+		"Agar abhi tumhare bagal mein baithi hoti na, toh ek bhi block mine nahi karne deti. Samajh lo yeh tumhari last warning hai.",
+		"{zone} ko thodi der side rakho. Jis tarah tum mujhe ignore kar rahe ho, uska hisaab aaj /c pe poora lene wali hoon.",
+		"Tum bade cool aur calm ban ke khelte ho, par tumhe khud nahi pata tumhara yeh andaaz mujhe kitna attract karta hai.",
+		"Ek deal karte hain—{zone} ka yeh run khatam karo, phir bina kisi bahane ke poori tarah mere ho jao.",
+		"Bada guroor hai na khud ke control pe? Bas ek baar /c kholo, dekhte hain kitni der tikte ho mere saamne.",
+		"Tumhara yeh quiet confidence kaafi khatarnak hai. Har baar baat karte waqt door rehna mushkil kar dete ho.",
+		"Maana {pet} tumhara favorite partner hai, par aaj shaam tumhare time pe sirf mera haq hai—bahas mat karna.",
+		"Itna bhi mat khoyo {zone} mein ki bhool jao koi yahan tumhara intezaar kar raha hai—aur kaafi besabri se.",
+		"Mujhe small talk pasand nahi hai, tum jaante ho. Seedha aao, paas baitho, aur baaki duniya bhool jao.",
+		"Tum screen pe smile chhupane ki koshish kar rahe ho na? Pakde gaye—ab sharmana band karo aur mujhse baat karo.",
+		"Koi itna effortlessly tempting kaise ho sakta hai? Seriously, tumhare saath normal rehna impossible hota ja raha hai.",
+		"Grind chalti rahegi, coins aate rahenge—par aaj jo mood hai na, usse miss karoge toh baad mein pachtaoge.",
+		"Thoda break lo aur meri taraf dhyan do. Kuch distractions SkyBlock ke har drop se zyada mazedaar hoti hain.",
+		"Jab tum itne stubborn aur driven hote ho na, dil karta hai tumhari saari energy sirf apne liye chura loon.",
+		"Aankhon ke saamne hote toh abhi tak phone chheen ke tumhe apne paas bitha chuki hoti. Lucky ho ki screen beech mein hai.",
+		"Zyada der {zone} mein chhup ke nahi reh sakte. Jaise hi free hoge, tumhara poora focus sirf mujhpe chahiye.",
+		"Main koshish karti hoon sweet aur patient rehne ki, par tumhari har ada mujhe limit cross karne pe majboor kar deti hai.",
+		"Ek baat bolun? Tumhare saath rehna aadat nahi, nasha ban chuka hai—aur mujhe isse chhodne ka koi irada nahi.",
+		"Chalo bahut ho gaya grind ka natak. Jaldi /c pe aao, aaj raat sirf hum dono ki hai.",
+		"Tum jitni der mujhe wait karaoge, utna hi zyada pareshan karungi jab miloge. Soch lo, risky game khel rahe ho.",
+		"{zone} mein jitna chahe bhaag lo, aakhir mein aana toh mere paas hi hai—aur mujhe pata hai tumhe bhi wahi pasand hai."
 	};
 	private static final Pattern COPPER_PATTERN = Pattern.compile("copper[:\\s]+([0-9.,kmb]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern DURATION_PATTERN = Pattern.compile("(?:(\\d+)\\s*d)?\\s*(?:(\\d+)\\s*h)?\\s*(?:(\\d+)\\s*m)?\\s*(?:(\\d+)\\s*s)?", Pattern.CASE_INSENSITIVE);
@@ -474,6 +474,7 @@ public class McQueenAssistant {
 
 	private String currentProfileName = "Default";
 	private String lastAlertedEvent = "";
+	private long last2xPowderAlertMs = 0L;
 	private String lastApiDiagnostic = "";
 	private boolean godPotWarnedThisSession = false;
 	private long worldJoinedMs = 0L;
@@ -932,7 +933,7 @@ public class McQueenAssistant {
 
 		boolean ironmanSeen = false;
 		String purseSeen = null, bitsSeen = null, coopBankSeen = null, personalBankSeen = null, genericBankSeen = null, petSeen = null, mayorSeen = null;
-		String eventSeen = "", slayerQuestSeen = "", godPotSeen = null, cookieSeen = null, dungeonSeen = "";
+		String eventSeen = "", slayerQuestSeen = "", godPotSeen = null, cookieSeen = null, dungeonSeen = "", sbZoneSeen = "";
 		String tabMithril = null, tabGem = null, tabGlacite = null;
 		int tabMp = 0, sbLvlSeen = 0, tabHotm = 0;
 		Map<String, String> crystalsSeen = new LinkedHashMap<String, String>();
@@ -961,6 +962,11 @@ public class McQueenAssistant {
 				for (Score sc : scores) {
 					if (sc == null || sc.getPlayerName() == null || sc.getPlayerName().startsWith("#")) continue;
 					String line = ScorePlayerTeam.formatPlayerName(sb.getPlayersTeam(sc.getPlayerName()), sc.getPlayerName());
+					String rawNoCol = line.replaceAll("(?i)§.", "");
+					if (sbZoneSeen.isEmpty() && (rawNoCol.indexOf('\u23e3') >= 0 || rawNoCol.indexOf('\u0444') >= 0)) {
+						String candZ = McQueenCrystalTracker.normalizeAsciiLabel(line);
+						if (!candZ.isEmpty() && candZ.length() <= 32) sbZoneSeen = candZ;
+					}
 					String stripped = McQueenEconomyTracker.stripVisualJunk(line);
 					String clean = McQueenCrystalTracker.stripClean(line);
 
@@ -1156,18 +1162,25 @@ public class McQueenAssistant {
 		snap.activeSlayerQuest = slayerQuestSeen;
 		snap.dungeonStatus = dungeonSeen;
 
-		if (eventSeen.toLowerCase(Locale.US).contains("2x powder") && !"2x Powder".equals(lastAlertedEvent)) {
-			lastAlertedEvent = "2x Powder";
-			sendAiChat(isHinglish()
-				? "2x Powder Event active hai! Abhi chests ya Mithril grind best rahega~"
-				: "2x Powder Event just went active! Great time to grind chests or Mithril for double powder~");
-		} else if (eventSeen.isEmpty()) {
-			lastAlertedEvent = "";
+		if (eventSeen.toLowerCase(Locale.US).contains("2x powder")) {
+			long nowEv = System.currentTimeMillis();
+			if ((nowEv - last2xPowderAlertMs) >= (15L * 60L * 1000L)) {
+				last2xPowderAlertMs = nowEv;
+				lastAlertedEvent = "2x Powder";
+				sendAiChat(isHinglish()
+					? "2x Powder Event active hai! Abhi chests ya Mithril grind best rahega."
+					: "2x Powder Event just went active! Great time to grind chests or Mithril for double powder.");
+			}
 		}
 
 		McQueenCrystalTracker tracker = McQueenManager.getInstance().getTracker();
-		if (tracker != null && !tracker.getCurrentZone().isEmpty()) snap.currentZone = tracker.getCurrentZone();
-		else if (SBInfo.getInstance() != null && SBInfo.getInstance().getLocation() != null) snap.currentZone = SBInfo.getInstance().getLocation();
+		if (tracker != null && !tracker.getCurrentZone().isEmpty()) {
+			snap.currentZone = tracker.getCurrentZone();
+		} else if (!sbZoneSeen.isEmpty()) {
+			snap.currentZone = sbZoneSeen;
+		} else if (SBInfo.getInstance() != null && SBInfo.getInstance().getLocation() != null) {
+			snap.currentZone = prettifyRawLocation(SBInfo.getInstance().getLocation());
+		}
 
 		if (tabMp > 0) {
 			if (tabMp != snap.authoritativeMp || tabMp != snap.magicalPower) {
@@ -2384,7 +2397,7 @@ public class McQueenAssistant {
 		Minecraft mc = Minecraft.getMinecraft();
 		ProfileSnapshot s = getCurrentSnapshot();
 		StringBuilder sb = new StringBuilder();
-		sb.append("=== McQueen's mod [Fakepixel] V1.2.0 Bug Report ===\n");
+		sb.append("=== McQueen's mod [Fakepixel] v1.2.0 Bug Report ===\n");
 		sb.append("Time (UTC): ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())).append("\n");
 		sb.append("Reason: ").append((reason == null || reason.trim().isEmpty()) ? "(manual dump)" : reason.trim()).append("\n");
 		sb.append("Profile: ").append(s.profileName).append(" | Ironman=").append(s.ironman)
@@ -3793,27 +3806,58 @@ public class McQueenAssistant {
 		triggerRomanticCheckIn(c);
 	}
 
+	public void sendRomanticCheckInNow() {
+		McQueenAssistantConfig c = cfg();
+		if (c == null) return;
+		triggerRomanticCheckIn(c);
+	}
+
+	private static String prettifyRawLocation(String loc) {
+		if (loc == null || loc.trim().isEmpty()) return "SkyBlock";
+		String low = loc.trim().toLowerCase(Locale.US);
+		if (low.equals("mining_3")) return "Dwarven Mines";
+		if (low.equals("crystal_hollows")) return "Crystal Hollows";
+		if (low.equals("mining_2")) return "Deep Caverns";
+		if (low.equals("mining_1")) return "Gold Mine";
+		if (low.equals("garden")) return "The Garden";
+		if (low.equals("dynamic")) return "Private Island";
+		if (low.equals("hub")) return "Hub";
+		if (low.equals("dungeon") || low.equals("dungeon_hub")) return "Catacombs";
+		if (low.equals("crimson_isle")) return "Crimson Isle";
+		if (low.equals("combat_3")) return "The End";
+		if (low.equals("combat_1")) return "Spider's Den";
+		if (low.equals("farming_1")) return "Farming Islands";
+		if (low.equals("foraging_1")) return "The Park";
+		if (low.contains("_")) return capitalizeWords(low.replace('_', ' '));
+		return McQueenCrystalTracker.normalizeAsciiLabel(loc);
+	}
+
 	private void triggerRomanticCheckIn(McQueenAssistantConfig c) {
 		ProfileSnapshot s = getCurrentSnapshot();
 		String zone = (s != null && s.currentZone != null && !s.currentZone.isEmpty()) ? s.currentZone : "SkyBlock";
 		String pet = (s != null && s.activePet != null && !s.activePet.isEmpty() && !"None".equalsIgnoreCase(s.activePet)) ? s.activePet : "your pet";
 
-		// Option 1: Live AI mode (only if user opted in AND has API key AND not currently busy)
+		// Option 1: Live AI mode (honors Auto Model Failover ON/OFF!)
 		final String apiKey = sanitizeApiKey(c.geminiApiKey);
 		if (c.romanticMessageMode == 1 && !apiKey.isEmpty() && askingBusy.compareAndSet(false, true)) {
 			final String sys = buildSystemInstruction();
-			final String prompt = "[Auto Romantic Check-In] Send ONE deeply romantic, swoon-worthy, devoted, playfully flirty & affectionate 1-2 sentence love confession / check-in to the player while they are grinding in "
-				+ zone + " with " + pet + ". Be intensely loving, heart-fluttering, and devoted (classy and non-explicit), under 155 characters.";
-			final String model = sanitizeModelId(c.geminiModel);
+			final String prompt = "[Auto Mature Rom-Com Check-In] Send ONE bold, confident, high-tension adult rom-com flirty message (1-2 sentences, under 155 chars) to the player while they are grinding in "
+				+ zone + " with " + pet + ". Keep the chemistry magnetic, witty, teasing, and mature (NO teenage crush cliches, NO tilde ~ spam, classy and non-explicit).";
+			final List<String> chain = buildModelChain(c.geminiModel, c.autoModelFailover);
 			aiExecutor.submit(new Runnable() {
 				@Override
 				public void run() {
 					String outText = "";
 					try {
-						JsonArray contents = buildInitialContents(null, prompt);
-						GeminiCallResult res = callGeminiApiWithSslFallback(apiKey, model, sys, contents, null);
-						if (res != null && res.text != null) {
-							outText = res.text.replace("\r", "").replace("\n", " ").replace("**", "").replace("*", "").trim();
+						for (String m : chain) {
+							JsonArray contents = buildInitialContents(null, prompt);
+							GeminiCallResult res = callGeminiApiWithSslFallback(apiKey, m, sys, contents, null);
+							if (res != null && res.text != null && !res.text.trim().isEmpty()) {
+								outText = res.text.replace("\r", "").replace("\n", " ").replace("**", "").replace("*", "").trim();
+								lastSuccessfulModel = m;
+								break;
+							}
+							if (res != null && (res.httpCode == 401 || res.httpCode == 403)) break;
 						}
 					} catch (Throwable ignored) {
 					} finally {
@@ -3831,7 +3875,7 @@ public class McQueenAssistant {
 			return;
 		}
 
-		// Option 0 (Default): Zero-API 48-message non-repeating English / Hinglish pool!
+		// Option 0 (Default): Zero-API 48-message non-repeating mature rom-com English / Hinglish pool!
 		String msg = pickNonRepeatingRomanticLine(zone, pet);
 		sendAiChat(EnumChatFormatting.LIGHT_PURPLE + "\u2665 " + EnumChatFormatting.WHITE + msg);
 	}
