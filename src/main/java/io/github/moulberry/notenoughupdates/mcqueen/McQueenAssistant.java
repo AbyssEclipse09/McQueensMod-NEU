@@ -2384,7 +2384,7 @@ public class McQueenAssistant {
 		Minecraft mc = Minecraft.getMinecraft();
 		ProfileSnapshot s = getCurrentSnapshot();
 		StringBuilder sb = new StringBuilder();
-		sb.append("=== McQueen's mod [Fakepixel] V2.0 Bug Report ===\n");
+		sb.append("=== McQueen's mod [Fakepixel] V1.2.0 Bug Report ===\n");
 		sb.append("Time (UTC): ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())).append("\n");
 		sb.append("Reason: ").append((reason == null || reason.trim().isEmpty()) ? "(manual dump)" : reason.trim()).append("\n");
 		sb.append("Profile: ").append(s.profileName).append(" | Ironman=").append(s.ironman)
