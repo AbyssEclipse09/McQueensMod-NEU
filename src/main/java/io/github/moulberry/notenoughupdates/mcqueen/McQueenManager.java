@@ -333,12 +333,14 @@ public class McQueenManager {
 			} else if (sub.equals("romantic") || sub.equals("love")) {
 				if (args.length >= 2 && (args[1].equalsIgnoreCase("test") || args[1].equalsIgnoreCase("now") || args[1].equalsIgnoreCase("preview"))) {
 					if (assistant != null) assistant.sendRomanticCheckInNow();
+				} else if (args.length >= 2 && (args[1].equalsIgnoreCase("mode") || args[1].equalsIgnoreCase("source") || args[1].equalsIgnoreCase("ai") || args[1].equalsIgnoreCase("pool"))) {
+					if (assistant != null) assistant.toggleRomanticMode();
 				} else if (neu.config != null && neu.config.mcqueenAssistant != null) {
 					neu.config.mcqueenAssistant.romanticMessagesEnabled = !neu.config.mcqueenAssistant.romanticMessagesEnabled;
 					neu.saveConfig();
 					McQueenCrystalTracker.sendChat("Romantic Check-In Messages (2-5m): "
 						+ (neu.config.mcqueenAssistant.romanticMessagesEnabled ? EnumChatFormatting.LIGHT_PURPLE + "ON" : EnumChatFormatting.RED + "OFF")
-						+ EnumChatFormatting.GRAY + " (run /mq romantic test to preview)");
+						+ EnumChatFormatting.GRAY + " (/mq romantic test | mode)");
 				}
 			} else if (sub.equals("hud") || sub.equals("huds") || sub.equals("move")) {
 				neu.openGui = new McQueenHudEditorGui();
@@ -576,7 +578,7 @@ public class McQueenManager {
 		private void showHelp() {
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "=== McQueen's mod [Fakepixel] v1.2.0 Commands ===");
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.LIGHT_PURPLE + "[Companion] " + EnumChatFormatting.WHITE
-				+ "/c <msg>, @" + assistant.getAiName() + " <msg>, /mq ai [name|suggest|reset], /mq ask <q|hotm|minions|dupes|find|price>, /mq chat [on|off], /mq quiet [mins|off], /mq romantic [test], /mq bugdump");
+				+ "/c <msg>, @" + assistant.getAiName() + " <msg>, /mq ai [name|suggest|reset], /mq ask <q|hotm|minions|dupes|find|price>, /mq chat [on|off], /mq quiet [mins|off], /mq romantic [test|mode], /mq bugdump");
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "[Waypoints & CH] " + EnumChatFormatting.WHITE
 				+ "/mq wp [list|reset|pause|stop|cn] (or V key), /mq path [cn|other|next|<name>|off], /mq a <name>, /mq s [label], /mq c (reset lobby), /mq n, /mq coords, /mq autohide, /mq t, /mq d");
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "[Gemstone & Routes] " + EnumChatFormatting.WHITE

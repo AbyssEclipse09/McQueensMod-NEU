@@ -554,11 +554,20 @@ public class McQueenPathfinder {
 			else if (!pxOpen && nxOpen) ox -= 0.20;
 			if (pzOpen && !nzOpen) oz += 0.20;
 			else if (!pzOpen && nzOpen) oz -= 0.20;
-			double cx = p.dx + ox, cy = p.dy + 0.18, cz = p.dz + oz;
-			if (isPointClearlyOpen(world, cx, cy, cz)) {
-				out.add(new PathStep(cx, cy, cz));
+			PathStep shifted = new PathStep(p.dx + ox, p.dy + 0.18, p.dz + oz);
+			PathStep fallback = new PathStep(p.dx, p.dy + 0.15, p.dz);
+			PathStep prevPt = out.get(out.size() - 1);
+			PathStep nextPt = pts.get(i + 1);
+			// Re-verify BOTH the shifted point AND both connecting chords so corners never clip!
+			if (isPointClearlyOpen(world, shifted.dx, shifted.dy, shifted.dz)
+				&& hasClearLineOfSight(world, prevPt, shifted)
+				&& hasClearLineOfSight(world, shifted, nextPt)) {
+				out.add(shifted);
+			} else if (isPointClearlyOpen(world, fallback.dx, fallback.dy, fallback.dz)
+				&& hasClearLineOfSight(world, prevPt, fallback)) {
+				out.add(fallback);
 			} else {
-				out.add(new PathStep(p.dx, p.dy + 0.15, p.dz));
+				out.add(p);
 			}
 		}
 		return out;
@@ -581,8 +590,15 @@ public class McQueenPathfinder {
 				double x = catmullRom(p0.dx, p1.dx, p2.dx, p3.dx, t);
 				double y = catmullRom(p0.dy, p1.dy, p2.dy, p3.dy, t);
 				double z = catmullRom(p0.dz, p1.dz, p2.dz, p3.dz, t);
-				// Never allow spline overshoot to touch a solid block: fall back to straight open-air chord!
-				if (!isPointClearlyOpen(world, x, y, z)) {
+				// Never allow spline overshoot or segment midpoint to touch a solid block!
+				boolean ok = isPointClearlyOpen(world, x, y, z);
+				if (ok && !smooth.isEmpty()) {
+					PathStep last = smooth.get(smooth.size() - 1);
+					if (!isPointClearlyOpen(world, (last.dx + x) * 0.5, (last.dy + y) * 0.5, (last.dz + z) * 0.5)) {
+						ok = false;
+					}
+				}
+				if (!ok) {
 					x = p1.dx + (p2.dx - p1.dx) * t;
 					y = p1.dy + (p2.dy - p1.dy) * t;
 					z = p1.dz + (p2.dz - p1.dz) * t;

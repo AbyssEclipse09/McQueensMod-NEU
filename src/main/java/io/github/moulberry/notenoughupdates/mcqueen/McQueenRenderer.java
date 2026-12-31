@@ -176,9 +176,9 @@ public class McQueenRenderer {
 			}
 		}
 
-		// Strictly Open-Cave 3D Pathfinder (forces GL_DEPTH_TEST ON whenever Through-Walls Shortcut is OFF!)
+		// Strictly Open-Cave 3D Pathfinder (Through-Walls OFF = strict hardware GL_DEPTH_TEST!)
 		if (c.pathfinderEnabled && tracker.isInCrystalHollows() && pathfinder != null && pathfinder.isActive()) {
-			boolean strictDepth = (!c.tracerThroughWalls) || c.pathfinderDepthTest;
+			boolean strictDepth = !c.tracerThroughWalls;
 			renderVisualPathfinder(strictDepth, c.pathfinderColorIndex, camX, camY, camZ);
 		}
 
@@ -241,8 +241,14 @@ public class McQueenRenderer {
 		GlStateManager.pushMatrix();
 		GlStateManager.disableTexture2D();
 		GlStateManager.disableLighting();
-		if (depthTest) GlStateManager.enableDepth();
-		else GlStateManager.disableDepth();
+		if (depthTest) {
+			GlStateManager.enableDepth();
+			GL11.glEnable(GL11.GL_DEPTH_TEST);
+			GL11.glDepthFunc(GL11.GL_LEQUAL);
+		} else {
+			GlStateManager.disableDepth();
+			GL11.glDisable(GL11.GL_DEPTH_TEST);
+		}
 		GlStateManager.depthMask(false);
 		GlStateManager.enableBlend();
 		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
@@ -271,6 +277,8 @@ public class McQueenRenderer {
 		GL11.glLineWidth(1.0F);
 		GlStateManager.depthMask(true);
 		GlStateManager.enableDepth();
+		GL11.glEnable(GL11.GL_DEPTH_TEST);
+		GL11.glDepthFunc(GL11.GL_LEQUAL);
 		GlStateManager.enableTexture2D();
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
@@ -834,10 +842,19 @@ public class McQueenRenderer {
 		float r, float g, float b, float a, float width,
 		boolean linkToPlayer, double px, double py, double pz
 	) {
+		McQueenHollowsConfig hcLine = hCfg();
+		boolean depthTestLine = (hcLine == null) || !hcLine.tracerThroughWalls;
 		GlStateManager.pushMatrix();
 		GlStateManager.disableTexture2D();
 		GlStateManager.disableLighting();
-		GlStateManager.disableDepth();
+		if (depthTestLine) {
+			GlStateManager.enableDepth();
+			GL11.glEnable(GL11.GL_DEPTH_TEST);
+			GL11.glDepthFunc(GL11.GL_LEQUAL);
+		} else {
+			GlStateManager.disableDepth();
+			GL11.glDisable(GL11.GL_DEPTH_TEST);
+		}
 		GlStateManager.depthMask(false);
 		GlStateManager.enableBlend();
 		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
@@ -863,6 +880,8 @@ public class McQueenRenderer {
 		GL11.glLineWidth(1.0F);
 		GlStateManager.depthMask(true);
 		GlStateManager.enableDepth();
+		GL11.glEnable(GL11.GL_DEPTH_TEST);
+		GL11.glDepthFunc(GL11.GL_LEQUAL);
 		GlStateManager.enableTexture2D();
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);

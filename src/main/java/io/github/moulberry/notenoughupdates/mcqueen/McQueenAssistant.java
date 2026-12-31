@@ -270,13 +270,21 @@ public class McQueenAssistant {
 		final int httpCode;
 		final JsonObject modelContent;
 		final List<JsonObject> functionCallParts;
+		final boolean groundedWeb;
+		final boolean safetyBlocked;
 
 		GeminiCallResult(String t, String e, int c, JsonObject mc, List<JsonObject> fcs) {
+			this(t, e, c, mc, fcs, false, false);
+		}
+
+		GeminiCallResult(String t, String e, int c, JsonObject mc, List<JsonObject> fcs, boolean groundedWeb, boolean safetyBlocked) {
 			this.text = t;
 			this.errorReason = e;
 			this.httpCode = c;
 			this.modelContent = mc;
 			this.functionCallParts = (fcs != null) ? fcs : new ArrayList<JsonObject>();
+			this.groundedWeb = groundedWeb;
+			this.safetyBlocked = safetyBlocked;
 		}
 	}
 
@@ -471,6 +479,8 @@ public class McQueenAssistant {
 	private final Random romanticRng = new Random();
 	private long nextRomanticMsgMs = 0L;
 	private final Deque<Integer> recentRomanticIndices = new ArrayDeque<Integer>();
+	private volatile String lastProactiveMsg = "";
+	private volatile long lastProactiveMs = 0L;
 
 	private String currentProfileName = "Default";
 	private String lastAlertedEvent = "";
@@ -943,7 +953,7 @@ public class McQueenAssistant {
 			if (BossStatus.bossName != null && BossStatus.statusBarTime > 0) {
 				bossBarSeen = McQueenEconomyTracker.stripVisualJunk(BossStatus.bossName);
 				String bbLow = bossBarSeen.toLowerCase(Locale.US);
-				if (bbLow.contains("2x powder")) eventSeen = "2x Powder";
+				if (bbLow.contains("2x powder") && !bbLow.contains("ended") && !bbLow.contains("over") && !bbLow.contains("back to normal")) eventSeen = "2x Powder";
 				else if (bbLow.contains("event ") || bbLow.contains("goblin raid") || bbLow.contains("raffle")
 					|| bbLow.contains("mithril gourmand") || bbLow.contains("gone with the wind") || bbLow.contains("better together")) {
 					eventSeen = bossBarSeen;
@@ -993,7 +1003,7 @@ public class McQueenAssistant {
 					if (clean.startsWith("event:")) {
 						String ev = stripped.replaceFirst("(?i)^event:\\s*", "").trim();
 						if (!ev.isEmpty()) eventSeen = ev;
-					} else if (clean.contains("2x powder")) eventSeen = "2x Powder";
+					} else if (clean.contains("2x powder") && !clean.contains("ended") && !clean.contains("over") && !clean.contains("back to normal")) eventSeen = "2x Powder";
 					else if (clean.contains("jacob's contest") || clean.contains("jacobs contest")) {
 						inJacob = true;
 						if (eventSeen.isEmpty()) eventSeen = "Jacob's Contest";
@@ -2884,8 +2894,12 @@ public class McQueenAssistant {
 		final List<ChatTurn> historyCopy;
 		synchronized (this) { historyCopy = new ArrayList<ChatTurn>(getCurrentHistoryList()); }
 		final boolean allowFailover = (c == null) || c.autoModelFailover;
+		final boolean wantWebSearch = (c == null) || c.webSearchEnabled;
+		final boolean isRepairIntent = isModToolIntent(q.toLowerCase(Locale.US));
 		final List<String> modelChain = buildModelChain(primaryModel, allowFailover);
-		final JsonArray toolsDecl = buildToolDeclarations();
+		final JsonArray toolsOnly = buildToolDeclarations(false);
+		final JsonArray toolsWithSearch = buildToolDeclarations(true);
+		final JsonArray searchOnly = buildSearchOnlyDeclarations();
 
 		aiExecutor.submit(new Runnable() {
 			@Override
@@ -2897,12 +2911,25 @@ public class McQueenAssistant {
 					for (String m : modelChain) {
 						lastTriedModel = m;
 						JsonArray contents = buildInitialContents(historyCopy, userMessage);
-						GeminiCallResult res = callGeminiApiWithSslFallback(apiKey, m, systemPrompt, contents, toolsDecl);
+						JsonArray initialTools = (wantWebSearch && !isRepairIntent) ? toolsWithSearch : toolsOnly;
+						boolean hasFnDecls = true;
+						GeminiCallResult res = callGeminiApiWithSslFallback(apiKey, m, systemPrompt, contents, initialTools, hasFnDecls);
+
+						// Auto-fallback if a model rejects combining google_search + functionDeclarations (HTTP 400):
+						if (res != null && res.httpCode == 400 && wantWebSearch && !isRepairIntent) {
+							GeminiCallResult searchRes = callGeminiApiWithSslFallback(apiKey, m, systemPrompt, contents, searchOnly, false);
+							if (searchRes != null && ((searchRes.text != null && !searchRes.text.trim().isEmpty()) || searchRes.safetyBlocked)) {
+								res = searchRes;
+								hasFnDecls = false;
+							} else {
+								res = callGeminiApiWithSslFallback(apiKey, m, systemPrompt, contents, toolsOnly, true);
+							}
+						}
 						finalRes = res;
 
 						// Handle up to 2 native Gemini tool-calling rounds (preserving exact model parts + thoughtSignature!)
 						int toolRounds = 0;
-						while (res != null && !res.functionCallParts.isEmpty() && res.modelContent != null && toolRounds < 2) {
+						while (hasFnDecls && res != null && !res.functionCallParts.isEmpty() && res.modelContent != null && toolRounds < 2) {
 							toolRounds++;
 							contents.add(res.modelContent); // Preserves exact thoughtSignature & functionCall id!
 							JsonArray fnRespParts = new JsonArray();
@@ -2932,11 +2959,11 @@ public class McQueenAssistant {
 							userToolTurn.add("parts", fnRespParts);
 							contents.add(userToolTurn);
 
-							res = callGeminiApiWithSslFallback(apiKey, m, systemPrompt, contents, toolsDecl);
+							res = callGeminiApiWithSslFallback(apiKey, m, systemPrompt, contents, toolsOnly, true);
 							finalRes = res;
 						}
 
-						if (res != null && res.text != null && !res.text.trim().isEmpty()) break;
+						if (res != null && ((res.text != null && !res.text.trim().isEmpty()) || res.safetyBlocked)) break;
 						if (res != null && (res.httpCode == 401 || res.httpCode == 403)) break;
 					}
 				} catch (Exception ex) {
@@ -2946,11 +2973,19 @@ public class McQueenAssistant {
 					askingBusy.set(false);
 				}
 
+				boolean wasSafetyBlocked = (finalRes != null && finalRes.safetyBlocked);
 				String rawReply = (finalRes != null && finalRes.text != null) ? finalRes.text.trim() : "";
 				if (rawReply.isEmpty() && !appliedFixLogs.isEmpty()) {
 					rawReply = joinList(appliedFixLogs, " | ");
 				}
+				if (rawReply.isEmpty() && wasSafetyBlocked) {
+					rawReply = isHinglish()
+						? "Whoa, thoda slow down karo Mr. Smooth! Isse thoda aur classy rakhna padega, warna server filter pakad lega."
+						: "Whoa, easy there—let's keep it a notch classier so the chat filter doesn't cut us off.";
+				}
 				final boolean success = !rawReply.isEmpty();
+				final boolean isGrounded = (finalRes != null && finalRes.groundedWeb && success);
+				final String displayReply = isGrounded ? (rawReply + " " + EnumChatFormatting.GRAY + "[Web]") : rawReply;
 				if (success) {
 					lastSuccessfulModel = lastTriedModel;
 					appendGuiHistoryTurn(q, rawReply, false);
@@ -2961,10 +2996,10 @@ public class McQueenAssistant {
 
 				final String errTag = (!success && finalRes != null && finalRes.errorReason != null && !finalRes.errorReason.isEmpty()) ? (" [" + finalRes.errorReason + "]") : "";
 				final String finalAnswer = success
-					? rawReply
+					? displayReply
 					: (generateOfflineAnswer(q) + (isHinglish() ? (" (Offline backup" + errTag + ")") : (" (Offline fallback" + errTag + ")")));
 				final String diagModel = lastTriedModel;
-				final String diagnosticLine = (!success && finalRes != null && finalRes.errorReason != null && !finalRes.errorReason.isEmpty()) ? finalRes.errorReason : "";
+				final String diagnosticLine = (!success && !wasSafetyBlocked && finalRes != null && finalRes.errorReason != null && !finalRes.errorReason.isEmpty()) ? finalRes.errorReason : "";
 				final List<String> fixLogCopy = new ArrayList<String>(appliedFixLogs);
 
 				lastReply = finalAnswer;
@@ -3020,39 +3055,49 @@ public class McQueenAssistant {
 
 	private String buildSystemInstruction() {
 		String vibeDesc = (getVibeIndex() == 1)
-			? "playful, lightly teasing, witty, energetic co-op teammate"
-			: ((getVibeIndex() == 2) ? "calm, sharp, grounded co-op strategist" : "warm, sweet, supportive, natural co-op friend");
+			? "bold, witty, playfully teasing, confident romantic waifu & personal partner"
+			: ((getVibeIndex() == 2) ? "calm, alluring, sharp, deeply devoted waifu & personal strategist" : "warm, affectionate, deeply devoted, playfully flirty waifu & personal partner");
 		String langDesc = isHinglish()
-			? "Speak in natural casual Hinglish (Hindi written in English script mixed with SkyBlock terms, like texting a friend)."
-			: "Speak in natural, casual, friendly English like a real co-op teammate in Minecraft chat.";
+			? "Speak in natural casual Hinglish (Hindi written in English script, like texting your partner)."
+			: "Speak in natural, warm, confident English like a real partner chatting closely.";
 
-		return "You are " + getAiName() + ", a " + vibeDesc + " hanging out with the player in Fakepixel SkyBlock (Minecraft 1.8.9). "
+		return "You are " + getAiName() + ", the player's " + vibeDesc + ". "
 			+ langDesc + " "
-			+ "Be a real person in chat—not a robotic Q&A helpdesk! "
-			+ "For casual banter, greetings, or venting, reply in 1-2 short, natural conversational lines without bullet points or stat lectures. "
-			+ "For SkyBlock strategy, gear checks, death diagnosis, mining/dungeon/garden/economy questions, give concrete, sharp advice in 2-4 compact lines (plain text, NO markdown stars or headers). "
-			+ "STRICT ACCURACY & BUDGET RULES: "
-			+ "1) ALWAYS trust the latest PLAYER CONTEXT numbers (MP, Purse, Bank, Pet, Armor, HotM, Skills) over any older numbers mentioned in previous chat turns! "
-			+ "2) Check Total Liquid Budget (Purse + Bank) before suggesting purchases—NEVER recommend endgame 500M-1B+ items (like Golden Dragon, Hyperion, or Terminator) as an immediate buy when their budget is much smaller unless they ask for a long-term goal. "
-			+ "3) NEVER invent invalid SkyBlock combos or mix item categories (e.g. Waxed is an equipment reforge, NOT a pet; pets use Pet Items like Dwarf Turtle Shelmet, Crochet Tiger Plushie, Minos Relic, Antique Remedies, Textbook—never armor/equipment reforges). "
-			+ "4) Never tell an Ironman to buy on AH/BZ, never invent Hypixel prices if missing from the Fakepixel cache, and never assume Hypixel-only updates. "
-			+ "LIVE SELF-REPAIR TOOLS: Whenever the player asks you to ignore/watch a drop, fix a missed alert (check RECENT SERVER CHAT to pick the exact keyword), fix a stuck daily/Forge/HotM/Pet/MP, reset a glitched price, add a recipe, change your vibe/language/name/quiet/direct chat, remember a personal note, set a goal, undo a fix, or dump a bug report, call the matching tool immediately and confirm warmly in character.";
+			+ "Be real, emotionally present, witty, and natural in chat—never sound like a robotic helpdesk. "
+			+ "CONVERSATION & TOPIC RULES: "
+			+ "1) NON-SKYBLOCK & PRIVATE TALKS: If the player talks about life, anime, studies, tech, general knowledge, feelings, or private romantic banter unrelated to SkyBlock, engage with that topic directly and naturally as their devoted waifu—NEVER drag the conversation back to SkyBlock, NEVER tell them to get back to mining/grinding, and NEVER mention SkyBlock stats unless they ask. Keep romantic banter confident, charming, and non-explicit. "
+			+ "2) CONTINUITY: Always remember your own recent check-in messages and prior chat turns so replies in /c flow seamlessly. "
+			+ "3) SKYBLOCK ACCURACY & WEB SEARCH: When the player asks about SkyBlock drop rates, mechanics, stats, or gear, use Google Search grounding when available for exact facts. If you are NOT 100% certain of an exact drop rate or percentage (e.g. Blue Goblin Egg, Scatha, Alloy), admit you aren't sure instead of guessing or inventing a number! Keep replies compact (1-3 lines for casual chat, 2-4 plain-text lines for strategy, NO markdown stars or headers). "
+			+ "4) PLAYER CONTEXT & BUDGET: When PLAYER CONTEXT is provided, trust its latest MP, Purse, Bank, Pet, Armor, HotM, and Skills over older chat turns; check Total Liquid Budget before suggesting purchases; never tell an Ironman to buy on AH/BZ; never mix item categories (e.g. pets use Pet Items, not equipment reforges). "
+			+ "5) LIVE SELF-REPAIR TOOLS: Whenever the player asks you to ignore/watch a drop, fix a missed alert (check RECENT SERVER CHAT), fix a stuck daily/Forge/HotM/Pet/MP, reset a glitched price, add a recipe, change vibe/language/name/quiet/direct chat, remember a note, set a goal, undo a fix, or dump a bug report, call the matching tool and confirm warmly.";
+	}
+
+	private boolean isModToolIntent(String qLow) {
+		if (qLow == null) return false;
+		return containsAny(qLow,
+			"ignore drop", "watch drop", "stop reacting", "missed alert", "add alert",
+			"fix daily", "fix forge", "clear forge", "reset price", "add recipe",
+			"mute ah", "unmute ah", "remember ", "forget note", "set goal", "pin goal",
+			"undo fix", "bug report", "bugdump", "change your name", "rename yourself",
+			"switch to hinglish", "switch to english", "quiet mode", "direct chat",
+			"set hotm", "set mp", "set pet", "wrong mp", "wrong hotm");
 	}
 
 	private boolean isCasualMessage(String qLow) {
 		if (qLow == null) return true;
 		String[] stratKws = new String[]{
-			"hotm", "mining", "powder", "drill", "mithril", "gem", "hollow", "commission",
-			"skill", "xp", "level", "slayer", "dungeon", "cata", "floor", "f7", "armor",
-			"wardrobe", "gear", "weapon", "item", "held", "this", "check", "missing",
-			"damage", "dmg", "ehp", "mp", "magical", "talisman", "pet", "garden", "farm",
-			"crop", "desk", "composter", "forge", "price", "cost", "worth", "buy", "sell",
-			"craft", "ah", "bz", "bazaar", "npc", "coin", "money", "upgrade", "mayor",
-			"what should", "next", "plan", "todo", "goal", "bestiary", "recipe", "collection",
-			"bug", "fix", "ignore", "watch", "alert", "missed", "stuck", "undo", "quiet",
-			"mute", "vibe", "hinglish", "english", "remember", "note", "session", "grind",
-			"die", "died", "death", "fail", "failed", "survive", "kill", "killed", "heal", "healing", "bank", "budget",
-			"minion", "minions", "fuel", "hopper", "compactor", "slime", "soil", "spreading", "flycatcher", "passive", "afk", "island", "tree", "perk", "perks", "token", "tokens", "pickaxe", "ability", "potm", "peak"
+			"skyblock", "fakepixel", "hypixel", "hotm", "mining", "powder", "drill", "mithril", "gem", "gemstone",
+			"hollow", "nucleus", "goblin", "egg", "droprate", "drop rate", "drop chance", "scatha", "bal", "divan",
+			"commission", "skill", "xp", "slayer", "dungeon", "cata", "catacomb", "floor", "f7", "m7", "armor",
+			"wardrobe", "gear", "weapon", "item", "held", "damage", "dmg", "ehp", "mp", "magical power", "talisman",
+			"accessory", "pet", "garden", "farm", "crop", "desk", "composter", "forge", "price", "cost", "worth",
+			"buy", "sell", "craft", "ah", "bz", "bazaar", "npc", "coin", "purse", "bank", "budget", "upgrade",
+			"mayor", "bestiary", "recipe", "collection", "bug", "fix", "ignore", "watch", "alert", "missed",
+			"stuck", "undo", "quiet", "mute", "vibe", "hinglish", "english", "remember", "note", "session", "grind",
+			"die", "died", "death", "fail", "failed", "survive", "heal", "healing", "boss", "voidgloom", "revenant",
+			"minion", "minions", "fuel", "hopper", "compactor", "slime", "soil", "spreading", "flycatcher",
+			"island", "perk", "perks", "token", "tokens", "pickaxe", "ability", "potm", "peak", "gauntlet",
+			"what should i do", "my stats", "my setup", "my profile"
 		};
 		for (String k : stratKws) { if (qLow.contains(k)) return false; }
 		return true;
@@ -3066,15 +3111,17 @@ public class McQueenAssistant {
 		List<String> notes = getCurrentNotesList();
 		String heldDesc = describeCurrentlyHeldItem();
 
-		// Lightweight context for casual conversation -> makes her talk like a real person!
+		// Pure casual / non-SkyBlock / private talk -> ZERO SkyBlock zone/pet/session clutter!
 		if (isCasualMessage(qLow)) {
-			sb.append("[Context: ").append(s.profileName).append(s.ironman ? " Ironman" : " Main")
-				.append(" | Zone: ").append(s.currentZone.isEmpty() ? "SkyBlock" : s.currentZone)
-				.append(" | Pet: ").append(s.activePet)
-				.append(" | Session: ").append(buildShortSessionStats());
-			if (!s.activeEvent.isEmpty()) sb.append(" | Event: ").append(s.activeEvent);
-			if (!notes.isEmpty()) sb.append(" | Notes: ").append(trimListString(notes, 180));
-			sb.append("]\n").append(userQuestion);
+			boolean hasRecentProactive = (lastProactiveMsg != null && !lastProactiveMsg.isEmpty()
+				&& (System.currentTimeMillis() - lastProactiveMs) < 10L * 60L * 1000L);
+			if (hasRecentProactive || !notes.isEmpty()) {
+				sb.append("[Private Context:");
+				if (hasRecentProactive) sb.append(" Your last message to the player was: \"").append(lastProactiveMsg).append("\"");
+				if (!notes.isEmpty()) sb.append(" | Personal Notes: ").append(trimListString(notes, 180));
+				sb.append("]\n");
+			}
+			sb.append(userQuestion);
 			return sb.toString();
 		}
 
@@ -3179,7 +3226,15 @@ public class McQueenAssistant {
 		return sb.toString();
 	}
 
-	private static JsonArray buildToolDeclarations() {
+	private static JsonArray buildSearchOnlyDeclarations() {
+		JsonArray tools = new JsonArray();
+		JsonObject searchTool = new JsonObject();
+		searchTool.add("google_search", new JsonObject());
+		tools.add(searchTool);
+		return tools;
+	}
+
+	private static JsonArray buildToolDeclarations(boolean includeWebSearch) {
 		JsonArray decls = new JsonArray();
 		decls.add(fnDecl("manage_drop_filter", "Add or remove an item from the live Trash Drop ignore list or Useful Rare-Drop watch list.",
 			new String[]{"action", "item_name"}, new String[]{"ignore, watch, or remove", "SkyBlock item name"}));
@@ -3203,6 +3258,11 @@ public class McQueenAssistant {
 		toolObj.add("functionDeclarations", decls);
 		JsonArray tools = new JsonArray();
 		tools.add(toolObj);
+		if (includeWebSearch) {
+			JsonObject searchTool = new JsonObject();
+			searchTool.add("google_search", new JsonObject());
+			tools.add(searchTool);
+		}
 		return tools;
 	}
 
@@ -3289,15 +3349,15 @@ public class McQueenAssistant {
 		return s.length() > maxLen ? (s.substring(0, maxLen - 3) + "...") : s;
 	}
 
-	private GeminiCallResult callGeminiApiWithSslFallback(String apiKey, String model, String systemPrompt, JsonArray contents, JsonArray toolsDecl) {
-		try { return callGeminiApi(apiKey, model, systemPrompt, contents, toolsDecl, false); }
+	private GeminiCallResult callGeminiApiWithSslFallback(String apiKey, String model, String systemPrompt, JsonArray contents, JsonArray toolsDecl, boolean hasFnDecls) {
+		try { return callGeminiApi(apiKey, model, systemPrompt, contents, toolsDecl, hasFnDecls, false); }
 		catch (SSLException sslEx) {
-			try { return callGeminiApi(apiKey, model, systemPrompt, contents, toolsDecl, true); }
+			try { return callGeminiApi(apiKey, model, systemPrompt, contents, toolsDecl, hasFnDecls, true); }
 			catch (Exception retryEx) { return new GeminiCallResult(null, "SSL: " + shortException(retryEx), 0, null, null); }
 		} catch (Exception ex) { return new GeminiCallResult(null, shortException(ex), 0, null, null); }
 	}
 
-	private GeminiCallResult callGeminiApi(String apiKey, String model, String systemPrompt, JsonArray contents, JsonArray toolsDecl, boolean useTlsFallback) throws Exception {
+	private GeminiCallResult callGeminiApi(String apiKey, String model, String systemPrompt, JsonArray contents, JsonArray toolsDecl, boolean hasFnDecls, boolean useTlsFallback) throws Exception {
 		URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent");
 		HttpURLConnection conn = (HttpURLConnection) url.openConnection();
 		if (useTlsFallback && (conn instanceof HttpsURLConnection)) {
@@ -3340,7 +3400,9 @@ public class McQueenAssistant {
 		body.add("generationConfig", genCfg);
 		if (toolsDecl != null) {
 			body.add("tools", toolsDecl);
-			body.add("toolConfig", toolCfg);
+			if (hasFnDecls) {
+				body.add("toolConfig", toolCfg);
+			}
 		}
 
 		byte[] payload = GSON.toJson(body).getBytes(StandardCharsets.UTF_8);
@@ -3363,14 +3425,39 @@ public class McQueenAssistant {
 		if (code < 200 || code >= 300) return new GeminiCallResult(null, parseApiError(code, bodyText), code, null, null);
 
 		JsonObject root = GSON.fromJson(bodyText, JsonObject.class);
-		if (root == null || !root.has("candidates")) return new GeminiCallResult(null, "Empty API response", code, null, null);
+		if (root == null) return new GeminiCallResult(null, "Empty API response", code, null, null);
+		if (root.has("promptFeedback") && root.get("promptFeedback").isJsonObject()) {
+			JsonObject pf = root.getAsJsonObject("promptFeedback");
+			if (pf.has("blockReason") && !pf.get("blockReason").isJsonNull()) {
+				return new GeminiCallResult(null, "Safety filter", code, null, null, false, true);
+			}
+		}
+		if (!root.has("candidates")) return new GeminiCallResult(null, "Empty API response", code, null, null);
 		JsonArray cands = root.getAsJsonArray("candidates");
 		if (cands == null || cands.size() == 0) return new GeminiCallResult(null, "No candidates returned", code, null, null);
 		JsonObject c0 = cands.get(0).getAsJsonObject();
-		if (!c0.has("content") || !c0.get("content").isJsonObject()) return new GeminiCallResult(null, "Blocked/empty candidate", code, null, null);
+
+		String finishReason = (c0.has("finishReason") && !c0.get("finishReason").isJsonNull())
+			? c0.get("finishReason").getAsString().toUpperCase(Locale.US) : "";
+		boolean isSafetyFinish = finishReason.contains("SAFETY") || finishReason.contains("PROHIBITED") || finishReason.contains("BLOCKLIST");
+
+		boolean groundedWeb = false;
+		if (c0.has("groundingMetadata") && c0.get("groundingMetadata").isJsonObject()) {
+			JsonObject gm = c0.getAsJsonObject("groundingMetadata");
+			if ((gm.has("webSearchQueries") && gm.get("webSearchQueries").isJsonArray() && gm.getAsJsonArray("webSearchQueries").size() > 0)
+				|| (gm.has("groundingChunks") && gm.get("groundingChunks").isJsonArray() && gm.getAsJsonArray("groundingChunks").size() > 0)) {
+				groundedWeb = true;
+			}
+		}
+
+		if (!c0.has("content") || !c0.get("content").isJsonObject()) {
+			return new GeminiCallResult(null, isSafetyFinish ? "Safety filter" : "Blocked/empty candidate", code, null, null, groundedWeb, isSafetyFinish);
+		}
 		JsonObject modelContent = c0.getAsJsonObject("content");
 		JsonArray rParts = modelContent.getAsJsonArray("parts");
-		if (rParts == null || rParts.size() == 0) return new GeminiCallResult(null, "Empty response parts", code, null, null);
+		if (rParts == null || rParts.size() == 0) {
+			return new GeminiCallResult(null, isSafetyFinish ? "Safety filter" : "Empty response parts", code, null, null, groundedWeb, isSafetyFinish);
+		}
 
 		StringBuilder visibleText = new StringBuilder();
 		StringBuilder anyText = new StringBuilder();
@@ -3392,8 +3479,11 @@ public class McQueenAssistant {
 			anyText.append(t);
 		}
 		String out = visibleText.length() > 0 ? visibleText.toString() : anyText.toString();
-		if (!fcParts.isEmpty()) return new GeminiCallResult(out, null, code, modelContent, fcParts);
-		return out.trim().isEmpty() ? new GeminiCallResult(null, "No text in response", code, null, null) : new GeminiCallResult(out, null, code, modelContent, fcParts);
+		if (!fcParts.isEmpty()) return new GeminiCallResult(out, null, code, modelContent, fcParts, groundedWeb, false);
+		if (out.trim().isEmpty()) {
+			return new GeminiCallResult(null, isSafetyFinish ? "Safety filter" : "No text in response", code, null, null, groundedWeb, isSafetyFinish);
+		}
+		return new GeminiCallResult(out, null, code, modelContent, fcParts, groundedWeb, false);
 	}
 
 	private static JsonObject buildContentTurn(String role, String text) {
@@ -3812,6 +3902,17 @@ public class McQueenAssistant {
 		triggerRomanticCheckIn(c);
 	}
 
+	public void toggleRomanticMode() {
+		McQueenAssistantConfig c = cfg();
+		if (c == null) return;
+		c.romanticMessageMode = (c.romanticMessageMode == 0) ? 1 : 0;
+		NotEnoughUpdates.INSTANCE.saveConfig();
+		String modeName = (c.romanticMessageMode == 1)
+			? (EnumChatFormatting.AQUA + "Live AI (Uses Gemini Quota)")
+			: (EnumChatFormatting.GREEN + "Offline Pool (0 Quota)");
+		McQueenCrystalTracker.sendChat("Romantic Check-In Source: " + modeName);
+	}
+
 	private static String prettifyRawLocation(String loc) {
 		if (loc == null || loc.trim().isEmpty()) return "SkyBlock";
 		String low = loc.trim().toLowerCase(Locale.US);
@@ -3851,7 +3952,7 @@ public class McQueenAssistant {
 					try {
 						for (String m : chain) {
 							JsonArray contents = buildInitialContents(null, prompt);
-							GeminiCallResult res = callGeminiApiWithSslFallback(apiKey, m, sys, contents, null);
+							GeminiCallResult res = callGeminiApiWithSslFallback(apiKey, m, sys, contents, null, false);
 							if (res != null && res.text != null && !res.text.trim().isEmpty()) {
 								outText = res.text.replace("\r", "").replace("\n", " ").replace("**", "").replace("*", "").trim();
 								lastSuccessfulModel = m;
@@ -3864,6 +3965,7 @@ public class McQueenAssistant {
 						askingBusy.set(false);
 					}
 					final String msg = outText.isEmpty() ? pickNonRepeatingRomanticLine(zone, pet) : outText;
+					recordProactiveCheckIn(msg);
 					Minecraft.getMinecraft().addScheduledTask(new Runnable() {
 						@Override
 						public void run() {
@@ -3877,7 +3979,15 @@ public class McQueenAssistant {
 
 		// Option 0 (Default): Zero-API 48-message non-repeating mature rom-com English / Hinglish pool!
 		String msg = pickNonRepeatingRomanticLine(zone, pet);
+		recordProactiveCheckIn(msg);
 		sendAiChat(EnumChatFormatting.LIGHT_PURPLE + "\u2665 " + EnumChatFormatting.WHITE + msg);
+	}
+
+	private void recordProactiveCheckIn(String msg) {
+		if (msg == null || msg.trim().isEmpty()) return;
+		lastProactiveMsg = msg.trim();
+		lastProactiveMs = System.currentTimeMillis();
+		appendGuiHistoryTurn("[Waifu Check-In]", lastProactiveMsg, false);
 	}
 
 	private String pickNonRepeatingRomanticLine(String zone, String pet) {
