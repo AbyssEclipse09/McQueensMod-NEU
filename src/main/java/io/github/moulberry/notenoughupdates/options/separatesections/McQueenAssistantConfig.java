@@ -106,6 +106,12 @@ public class McQueenAssistantConfig {
 	@ConfigEditorBoolean
 	public boolean autoModelFailover = true;
 
+	@Expose
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "Live Web Search (Google Grounding)", desc = "ON = lets Gemini search Google live for accurate drop rates, wikis & non-SkyBlock facts (auto-retries without search if a model doesn't support it)")
+	@ConfigEditorBoolean
+	public boolean webSearchEnabled = true;
+
 	@ConfigAccordionId(id = 2)
 	@ConfigOption(name = "Reset Current Profile Snapshot", desc = "Clear cached Skills/Bank/Menus for this profile so she re-learns fresh")
 	@ConfigEditorButton(buttonText = "Reset Profile")

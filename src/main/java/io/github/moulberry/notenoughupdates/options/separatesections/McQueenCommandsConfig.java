@@ -91,11 +91,19 @@ public class McQueenCommandsConfig {
 
 	@ConfigAccordionId(id = 1)
 	@ConfigOption(
-		name = "/mq romantic [test]",
-		desc = "Toggle 2-5 min mature rom-com check-ins ON/OFF, or run '/mq romantic test' to preview one line right now."
+		name = "/mq romantic [test | mode]",
+		desc = "Toggle 2-5 min waifu check-ins ON/OFF, run 'test' to preview one line now, or run 'mode' to switch Offline Pool <-> Live AI."
 	)
 	@ConfigEditorButton(buttonText = "Test")
 	public Runnable cmdRomanticTest = () -> runClientCmd("/mq romantic test");
+
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(
+		name = "/mq romantic mode",
+		desc = "1-tap switch for romantic check-in source between Offline Pool (0 API quota) and Live AI (Gemini)."
+	)
+	@ConfigEditorButton(buttonText = "Switch")
+	public Runnable cmdRomanticMode = () -> runClientCmd("/mq romantic mode");
 
 	@ConfigAccordionId(id = 1)
 	@ConfigOption(

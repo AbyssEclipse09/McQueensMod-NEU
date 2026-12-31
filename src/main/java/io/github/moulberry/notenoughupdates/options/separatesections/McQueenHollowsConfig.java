@@ -64,12 +64,6 @@ public class McQueenHollowsConfig {
 
 	@Expose
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "Depth-Tested Cave Line (Hide Behind Walls)", desc = "ON = path stays visually inside open caves and never bleeds through rock walls")
-	@ConfigEditorBoolean
-	public boolean pathfinderDepthTest = true;
-
-	@Expose
-	@ConfigAccordionId(id = 1)
 	@ConfigOption(name = "Path & Tracer Line Color", desc = "Color of the smooth 3D navigation line (default: White like Video 1)")
 	@ConfigEditorDropdown(values = {"White", "Cyan", "Gold", "Green", "Pink"})
 	public int pathfinderColorIndex = 0;
