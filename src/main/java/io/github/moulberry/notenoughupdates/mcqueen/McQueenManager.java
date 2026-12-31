@@ -92,7 +92,7 @@ public class McQueenManager {
 		ClientCommandHandler.instance.registerCommand(new MqNeuCommand());
 		ClientCommandHandler.instance.registerCommand(new McQueenChatCommand());
 		try {
-			this.keyWaypointWheel = new KeyBinding("Waypoint Quick-Nav Wheel", Keyboard.KEY_V, "McQueen's Mod V2.0");
+			this.keyWaypointWheel = new KeyBinding("Waypoint Quick-Nav Wheel", Keyboard.KEY_V, "McQueen's Mod V1.2.0");
 			ClientRegistry.registerKeyBinding(this.keyWaypointWheel);
 		} catch (Throwable ignored) {}
 	}
