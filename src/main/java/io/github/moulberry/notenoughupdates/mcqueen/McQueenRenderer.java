@@ -161,10 +161,12 @@ public class McQueenRenderer {
 			}
 		}
 
-		// Subtle thin target tracer line to active navigation target
-		if (c.tracerEnabled && navTarget != null) {
+		// Subtle thin target tracer line ONLY when smooth 3D pathfinder isn't already guiding AND > 8m away
+		boolean pathActiveNow = c.pathfinderEnabled && tracker.isInCrystalHollows() && pathfinder != null
+			&& pathfinder.isActive() && !pathfinder.getCurrentPath().isEmpty();
+		if (c.tracerEnabled && !pathActiveNow && navTarget != null) {
 			double tDist = McQueenCrystalTracker.distance3D(camX, camY, camZ, navTarget.x + 0.5, navTarget.y + 0.5, navTarget.z + 0.5);
-			if (tDist > 6.0) {
+			if (tDist > 8.0) {
 				float[] rgb = getWaypointColor(c, navTarget.name);
 				Vec3 look = view.getLook(pt);
 				drawSingleLine(look.xCoord * 1.5, view.getEyeHeight() + look.yCoord * 1.5, look.zCoord * 1.5,
@@ -230,18 +232,25 @@ public class McQueenRenderer {
 		GlStateManager.depthMask(false);
 		GlStateManager.enableBlend();
 		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-		GL11.glLineWidth(2.4F);
 
 		Tessellator tess = Tessellator.getInstance();
 		WorldRenderer wr = tess.getWorldRenderer();
-		wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
-		for (int i = 0; i < steps.size() - 1; i++) {
-			McQueenPathfinder.PathStep a = steps.get(i);
-			McQueenPathfinder.PathStep b = steps.get(i + 1);
-			addLine(wr,
-				(a.x + 0.5) - camX, (a.y + 0.45) - camY, (a.z + 0.5) - camZ,
-				(b.x + 0.5) - camX, (b.y + 0.45) - camY, (b.z + 0.5) - camZ,
-				0.12F, 0.94F, 1.00F, 0.90F);
+
+		// Pass 1: Soft outer glowing cyan ribbon (Video 1 smooth style, GL4ES safe)
+		GL11.glLineWidth(4.2F);
+		wr.begin(GL11.GL_LINE_STRIP, DefaultVertexFormats.POSITION_COLOR);
+		for (int i = 0; i < steps.size(); i++) {
+			McQueenPathfinder.PathStep s = steps.get(i);
+			wr.pos(s.dx - camX, s.dy - camY, s.dz - camZ).color(0.10F, 0.85F, 1.00F, 0.28F).endVertex();
+		}
+		tess.draw();
+
+		// Pass 2: Crisp bright inner spline core
+		GL11.glLineWidth(1.9F);
+		wr.begin(GL11.GL_LINE_STRIP, DefaultVertexFormats.POSITION_COLOR);
+		for (int i = 0; i < steps.size(); i++) {
+			McQueenPathfinder.PathStep s = steps.get(i);
+			wr.pos(s.dx - camX, s.dy - camY, s.dz - camZ).color(0.45F, 0.98F, 1.00F, 0.94F).endVertex();
 		}
 		tess.draw();
 
@@ -272,6 +281,12 @@ public class McQueenRenderer {
 
 		boolean inCH = tracker.isInCrystalHollows();
 		boolean inGarden = garden != null && garden.isInGarden();
+		if (hud.hideNeuDuplicateChOverlay && hud.checklistHudEnabled
+			&& NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null
+			&& NotEnoughUpdates.INSTANCE.config.mining != null
+			&& NotEnoughUpdates.INSTANCE.config.mining.crystalHollowOverlay) {
+			NotEnoughUpdates.INSTANCE.config.mining.crystalHollowOverlay = false;
+		}
 		boolean inSB = NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.hasSkyblockScoreboard();
 		McQueenAssistant ai = McQueenManager.getInstance().getAssistant();
 		McQueenAssistant.ProfileSnapshot snap = (ai != null) ? ai.getCurrentSnapshot() : null;
@@ -361,15 +376,16 @@ public class McQueenRenderer {
 					checkLines.add(EnumChatFormatting.DARK_GREEN + "Jungle Keys: " + (k > 0 ? EnumChatFormatting.GREEN : EnumChatFormatting.RED) + k);
 				}
 			}
-			if (pathfinder != null && pathfinder.isActive() && !pathfinder.getActiveTargetLabel().isEmpty()) {
-				checkLines.add(EnumChatFormatting.AQUA + "Path: " + EnumChatFormatting.WHITE + pathfinder.getActiveTargetLabel());
-			}
+
 		} else if (hud.showServerTps && inSB) {
 			String tps = tracker.getTpsFormattedTag();
 			if (!tps.isEmpty()) checkLines.add(EnumChatFormatting.GRAY + "Server" + tps);
 		}
+		int checklistBottomY = hud.checklistY;
 		if (!checkLines.isEmpty()) {
-			drawScaledShadowLines(fr, checkLines, hud.checklistX, hud.checklistY, clampScale(hud.checklistScale));
+			float cScale = clampScale(hud.checklistScale);
+			drawScaledShadowLines(fr, checkLines, hud.checklistX, hud.checklistY, cScale);
+			checklistBottomY = hud.checklistY + Math.round(checkLines.size() * 10.0F * cScale);
 		}
 
 		// 7. Mining Speed / Ability / Powder / Manual Route HUD (Independent movable & scalable clean shadow text)
@@ -408,7 +424,11 @@ public class McQueenRenderer {
 				}
 			}
 			if (!mineLines.isEmpty()) {
-				drawScaledShadowLines(fr, mineLines, hud.miningHudX, hud.miningHudY, clampScale(hud.miningHudScale));
+				int drawMineY = hud.miningHudY;
+				if (hud.autoPushMiningBelowChecklist && !checkLines.isEmpty() && Math.abs(hud.miningHudX - hud.checklistX) < 110) {
+					drawMineY = Math.max(drawMineY, checklistBottomY + 4);
+				}
+				drawScaledShadowLines(fr, mineLines, hud.miningHudX, drawMineY, clampScale(hud.miningHudScale));
 			}
 		}
 

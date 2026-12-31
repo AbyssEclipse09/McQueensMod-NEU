@@ -340,6 +340,10 @@ public class McQueenHudEditorGui extends GuiScreen {
 			drawFlatBtn(left + 99, r2Y, 82, 15,
 				(h.chMapHideOutsideCh ? EnumChatFormatting.GREEN : EnumChatFormatting.GRAY) + "CH-Only Map",
 				mx, my, h.chMapHideOutsideCh ? 0xAA163E28 : 0x881E2430);
+		} else if (selectedBox == BOX_CHECKLIST || selectedBox == BOX_MINING) {
+			drawFlatBtn(left + 99, r2Y, 82, 15,
+				(h.autoPushMiningBelowChecklist ? EnumChatFormatting.GREEN : EnumChatFormatting.GRAY) + "Auto-Stack",
+				mx, my, h.autoPushMiningBelowChecklist ? 0xAA163E28 : 0x881E2430);
 		} else {
 			this.fontRendererObj.drawStringWithShadow(EnumChatFormatting.DARK_GRAY + "2px Nudge / Drag", left + 99, r2Y + 4, 0x777777);
 		}
@@ -392,6 +396,11 @@ public class McQueenHudEditorGui extends GuiScreen {
 
 			if (selectedBox == BOX_CHMAP && inRect(mouseX, mouseY, left + 99, r2Y, 82, 15)) {
 				h.chMapHideOutsideCh = !h.chMapHideOutsideCh;
+				NotEnoughUpdates.INSTANCE.saveConfig();
+				return;
+			}
+			if ((selectedBox == BOX_CHECKLIST || selectedBox == BOX_MINING) && inRect(mouseX, mouseY, left + 99, r2Y, 82, 15)) {
+				h.autoPushMiningBelowChecklist = !h.autoPushMiningBelowChecklist;
 				NotEnoughUpdates.INSTANCE.saveConfig();
 				return;
 			}

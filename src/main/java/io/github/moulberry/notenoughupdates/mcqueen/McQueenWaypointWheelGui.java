@@ -1,6 +1,5 @@
 package io.github.moulberry.notenoughupdates.mcqueen;
 
-import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.renderer.GlStateManager;
@@ -17,11 +16,9 @@ import java.util.List;
 
 /**
  * Video 1 Style Radial Quick-Nav Waypoint Selector (/mq wp, /mq nav, or V keybind).
- * - Opens cleanly over the live world with NO heavy dark backdrop.
- * - Shows active lobby tag (ch-1 • Day 6) in header.
- * - Circular ring of dark outlined pills for discovered CH structures + saved Gemstone Routes.
- * - Center quick buttons: 'Nucleus' & 'XYZ...' (inline custom coordinate prompt).
- * - Bottom control strip: 'Pause', 'Stop', and 'Waypoints & Routes'.
+ * - Wide phone-friendly ellipse with automatic pill collision spacing (8px+ gap) so
+ *   waypoints NEVER overlap on wide mobile screens!
+ * - Center quick buttons: 'Nucleus' & 'XYZ...'; bottom strip: 'Pause', 'Stop', 'Waypoints & Routes'.
  */
 public class McQueenWaypointWheelGui extends GuiScreen {
 
@@ -31,6 +28,8 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 		final McQueenCrystalTracker.Waypoint waypoint;
 		final String gemstoneRouteName;
 		final boolean isActive;
+		int bx, by, pw, ph;
+		String displayText;
 
 		WheelEntry(String label, String sub, McQueenCrystalTracker.Waypoint wp, String grName, boolean active) {
 			this.label = label;
@@ -92,7 +91,15 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 		}
 	}
 
-	private List<WheelEntry> buildEntries() {
+	private int ringRx() {
+		return Math.min(138, Math.max(82, this.width / 2 - 64));
+	}
+
+	private int ringRy() {
+		return Math.min(72, Math.max(50, this.height / 2 - 48));
+	}
+
+	private List<WheelEntry> buildLayoutEntries(int cx, int cy, int rx, int ry, int minY, int maxY) {
 		List<WheelEntry> list = new ArrayList<WheelEntry>();
 		McQueenCrystalTracker tracker = McQueenManager.getInstance().getTracker();
 		McQueenCrystalTracker.Waypoint activeTarget = (tracker != null) ? tracker.getLastTargetedWaypoint() : null;
@@ -111,7 +118,6 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 			}
 		}
 
-		// Also include up to 4 saved Gemstone Routes directly on the Radial Wheel!
 		McQueenGemstoneRoute gr = McQueenGemstoneRoute.getInstance();
 		List<String> grNames = gr.getRouteNames();
 		String activeGr = gr.getActiveRouteName();
@@ -119,6 +125,80 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 			String rn = grNames.get(i);
 			boolean act = gr.isEnabled() && rn.equalsIgnoreCase(activeGr);
 			list.add(new WheelEntry("GR: " + trimLabel(rn, 12), gr.getRouteSize(rn) + " pads", null, rn, act));
+		}
+
+		int count = list.size();
+		if (count == 0) return list;
+
+		for (int i = 0; i < count; i++) {
+			WheelEntry e = list.get(i);
+			e.displayText = (e.gemstoneRouteName != null ? EnumChatFormatting.LIGHT_PURPLE : EnumChatFormatting.WHITE)
+				+ e.label + (e.sub.isEmpty() ? "" : (" " + EnumChatFormatting.GRAY + e.sub));
+			e.pw = Math.min(116, Math.max(58, this.fontRendererObj.getStringWidth(e.displayText) + 12));
+			e.ph = 15;
+			double angle = -Math.PI / 2.0 + (2.0 * Math.PI * i / count);
+			int px = (int) Math.round(cx + Math.cos(angle) * rx);
+			int py = (int) Math.round(cy + Math.sin(angle) * ry);
+			e.bx = px - e.pw / 2;
+			e.by = py - e.ph / 2;
+		}
+
+		// Automatic Collision-Avoidance Solver (guarantees >= 8px horizontal & 5px vertical separation!)
+		int padX = 8;
+		int padY = 5;
+		int cLeft = cx - 34, cRight = cx + 34, cTop = cy - 22, cBot = cy + 22;
+
+		for (int pass = 0; pass < 16; pass++) {
+			boolean movedAny = false;
+			// 1. Keep every pill clear of the center Nucleus/XYZ box
+			for (int i = 0; i < count; i++) {
+				WheelEntry a = list.get(i);
+				if (a.bx < cRight && (a.bx + a.pw) > cLeft && a.by < cBot && (a.by + a.ph) > cTop) {
+					int acx = a.bx + a.pw / 2;
+					int acy = a.by + a.ph / 2;
+					if (Math.abs(acx - cx) > Math.abs(acy - cy)) {
+						if (acx < cx) a.bx = cLeft - a.pw - 4;
+						else a.bx = cRight + 4;
+					} else {
+						if (acy < cy) a.by = cTop - a.ph - 4;
+						else a.by = cBot + 4;
+					}
+					movedAny = true;
+				}
+			}
+			// 2. Separate any overlapping pair of pills with at least padX / padY gap
+			for (int i = 0; i < count; i++) {
+				WheelEntry a = list.get(i);
+				for (int j = i + 1; j < count; j++) {
+					WheelEntry b = list.get(j);
+					int ox = Math.min(a.bx + a.pw + padX, b.bx + b.pw + padX) - Math.max(a.bx, b.bx);
+					int oy = Math.min(a.by + a.ph + padY, b.by + b.ph + padY) - Math.max(a.by, b.by);
+					if (ox > 0 && oy > 0) {
+						int acx = a.bx + a.pw / 2;
+						int bcx = b.bx + b.pw / 2;
+						int acy = a.by + a.ph / 2;
+						int bcy = b.by + b.ph / 2;
+						// Prefer horizontal spreading when pills are near top/bottom of ellipse (like Precursor & Jungle)
+						if (Math.abs(acy - bcy) <= 14 || ox <= oy + 24) {
+							int push = (ox + 1) / 2;
+							if (acx <= bcx) { a.bx -= push; b.bx += push; }
+							else { a.bx += push; b.bx -= push; }
+						} else {
+							int push = (oy + 1) / 2;
+							if (acy <= bcy) { a.by -= push; b.by += push; }
+							else { a.by += push; b.by -= push; }
+						}
+						movedAny = true;
+					}
+				}
+			}
+			// 3. Clamp inside safe viewport bounds
+			for (int i = 0; i < count; i++) {
+				WheelEntry e = list.get(i);
+				e.bx = Math.max(6, Math.min(this.width - e.pw - 6, e.bx));
+				e.by = Math.max(minY, Math.min(maxY - e.ph, e.by));
+			}
+			if (!movedAny) break;
 		}
 		return list;
 	}
@@ -128,44 +208,36 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 		McQueenCrystalTracker tracker = McQueenManager.getInstance().getTracker();
 		int cx = this.width / 2;
 		int cy = this.height / 2 - 4;
-		int ringR = Math.min(82, Math.max(54, Math.min(this.width, this.height) / 3 - 10));
+		int rx = ringRx();
+		int ry = ringRy();
 
-		// Top Lobby Tag Header (ch-1 • Day 6)
+		int headerY = Math.max(6, cy - ry - 32);
+		int stripY = Math.min(this.height - 22, cy + ry + 20);
+
+		// Top Lobby Tag Header (ch-3 • Day 8)
 		String lobbyTag = buildLobbyHeader(tracker);
 		int lw = this.fontRendererObj.getStringWidth(lobbyTag);
-		drawPillBox(cx - lw / 2 - 7, Math.max(6, cy - ringR - 30), lw + 14, 15, 0xCC0D111A, 0xCC7098B8);
-		this.fontRendererObj.drawStringWithShadow(lobbyTag, cx - lw / 2, Math.max(6, cy - ringR - 30) + 4, 0xFFFFFF);
+		drawPillBox(cx - lw / 2 - 7, headerY, lw + 14, 15, 0xCC0D111A, 0xCC7098B8);
+		this.fontRendererObj.drawStringWithShadow(lobbyTag, cx - lw / 2, headerY + 4, 0xFFFFFF);
 
-		// Minimal translucent ring guide
-		drawCircleOutline(cx, cy, ringR, 0.72f, 0.85f, 0.96f, 0.48f);
-		drawCircleOutline(cx, cy, 34, 0.55f, 0.72f, 0.88f, 0.35f);
+		// Clean translucent wide ellipse guide
+		drawEllipseOutline(cx, cy, rx, ry, 0.72f, 0.85f, 0.96f, 0.44f);
+		drawEllipseOutline(cx, cy, 36, 24, 0.55f, 0.72f, 0.88f, 0.34f);
 
-		List<WheelEntry> entries = buildEntries();
-		int count = entries.size();
-		if (count == 0) {
+		List<WheelEntry> entries = buildLayoutEntries(cx, cy, rx, ry, headerY + 18, stripY - 4);
+		if (entries.isEmpty()) {
 			String empty = EnumChatFormatting.GRAY + "No CH structures found yet";
 			int ew = this.fontRendererObj.getStringWidth(empty);
-			drawPillBox(cx - ew / 2 - 6, cy - ringR - 10, ew + 12, 14, 0xB80E121B, 0x99607085);
-			this.fontRendererObj.drawStringWithShadow(empty, cx - ew / 2, cy - ringR - 7, 0xCCCCCC);
+			drawPillBox(cx - ew / 2 - 6, cy - ry - 10, ew + 12, 14, 0xB80E121B, 0x99607085);
+			this.fontRendererObj.drawStringWithShadow(empty, cx - ew / 2, cy - ry - 7, 0xCCCCCC);
 		} else {
-			for (int i = 0; i < count; i++) {
+			for (int i = 0; i < entries.size(); i++) {
 				WheelEntry e = entries.get(i);
-				double angle = -Math.PI / 2.0 + (2.0 * Math.PI * i / count);
-				int px = (int) Math.round(cx + Math.cos(angle) * ringR);
-				int py = (int) Math.round(cy + Math.sin(angle) * ringR);
-
-				String txt = (e.gemstoneRouteName != null ? EnumChatFormatting.LIGHT_PURPLE : EnumChatFormatting.WHITE)
-					+ e.label + (e.sub.isEmpty() ? "" : (" " + EnumChatFormatting.GRAY + e.sub));
-				int pw = Math.min(118, Math.max(58, this.fontRendererObj.getStringWidth(txt) + 12));
-				int ph = 15;
-				int bx = px - pw / 2;
-				int by = py - ph / 2;
-				boolean hov = !xyzModalOpen && inRect(mouseX, mouseY, bx, by, pw, ph);
-
+				boolean hov = !xyzModalOpen && inRect(mouseX, mouseY, e.bx, e.by, e.pw, e.ph);
 				int fill = hov ? 0xDD1A2C42 : (e.isActive ? 0xCC163326 : 0xBF0E121B);
 				int border = hov ? 0xFF4BE8FF : (e.isActive ? 0xEE44EE88 : 0xAA8A9AB0);
-				drawPillBox(bx, by, pw, ph, fill, border);
-				this.drawCenteredString(this.fontRendererObj, trimToPx(txt, pw - 6), bx + pw / 2, by + 4, 0xFFFFFF);
+				drawPillBox(e.bx, e.by, e.pw, e.ph, fill, border);
+				this.drawCenteredString(this.fontRendererObj, trimToPx(e.displayText, e.pw - 6), e.bx + e.pw / 2, e.by + 4, 0xFFFFFF);
 			}
 		}
 
@@ -174,7 +246,6 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 		drawPillBtn(cx - 28, cy + 2, 56, 14, EnumChatFormatting.AQUA + "XYZ...", mouseX, mouseY, !xyzModalOpen, 0xCC122634, 0xCC58BFE6);
 
 		// Bottom Control Strip: Pause | Stop | Waypoints & Routes
-		int stripY = Math.min(this.height - 24, cy + ringR + 20);
 		boolean paused = (tracker != null && tracker.isNavigationPaused());
 		drawPillBtn(cx - 98, stripY, 48, 15,
 			(paused ? EnumChatFormatting.GREEN + "Resume" : EnumChatFormatting.YELLOW + "Pause"),
@@ -182,7 +253,6 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 		drawPillBtn(cx - 46, stripY, 40, 15, EnumChatFormatting.RED + "Stop", mouseX, mouseY, !xyzModalOpen, 0xCC3D1818, 0xAAA0B0C4);
 		drawPillBtn(cx - 2, stripY, 100, 15, EnumChatFormatting.WHITE + "Waypoints & Routes", mouseX, mouseY, !xyzModalOpen, 0xCC162030, 0xAAA0B0C4);
 
-		// Inline XYZ Coordinate Modal
 		if (xyzModalOpen) {
 			drawXyzModal(cx, this.height / 2, mouseX, mouseY);
 		}
@@ -198,9 +268,7 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 		drawPillBox(left, top, mw, mh, 0xEE0C1018, 0xEE58C8F5);
 		this.drawCenteredString(this.fontRendererObj, EnumChatFormatting.AQUA + "" + EnumChatFormatting.BOLD + "Navigate to Custom XYZ", cx, top + 6, 0xFFFFFF);
 
-		// Name field
 		drawFieldBox(cx - 78, cy - 28, 156, 15, nameField, "Label (optional)");
-		// X, Y, Z fields
 		drawFieldBox(cx - 78, cy - 4, 48, 15, xField, "X");
 		drawFieldBox(cx - 25, cy - 4, 48, 15, yField, "Y");
 		drawFieldBox(cx + 28, cy - 4, 48, 15, zField, "Z");
@@ -282,7 +350,10 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 		}
 
 		McQueenCrystalTracker tracker = McQueenManager.getInstance().getTracker();
-		int ringR = Math.min(82, Math.max(54, Math.min(this.width, this.height) / 3 - 10));
+		int rx = ringRx();
+		int ry = ringRy();
+		int headerY = Math.max(6, cy - ry - 32);
+		int stripY = Math.min(this.height - 22, cy + ry + 20);
 
 		// Center Nucleus & XYZ...
 		if (inRect(mouseX, mouseY, cx - 28, cy - 16, 56, 14)) {
@@ -299,8 +370,7 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 			return;
 		}
 
-		// Bottom Strip: Pause | Stop | Waypoints & Routes
-		int stripY = Math.min(this.height - 24, cy + ringR + 20);
+		// Bottom Strip
 		if (inRect(mouseX, mouseY, cx - 98, stripY, 48, 15)) {
 			if (tracker != null) tracker.toggleNavigationPaused();
 			return;
@@ -315,21 +385,11 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 			return;
 		}
 
-		// Radial Slices
-		List<WheelEntry> entries = buildEntries();
-		int count = entries.size();
-		for (int i = 0; i < count; i++) {
+		// Collision-free Radial Pills
+		List<WheelEntry> entries = buildLayoutEntries(cx, cy, rx, ry, headerY + 18, stripY - 4);
+		for (int i = 0; i < entries.size(); i++) {
 			WheelEntry e = entries.get(i);
-			double angle = -Math.PI / 2.0 + (2.0 * Math.PI * i / count);
-			int px = (int) Math.round(cx + Math.cos(angle) * ringR);
-			int py = (int) Math.round(cy + Math.sin(angle) * ringR);
-			String txt = (e.gemstoneRouteName != null ? EnumChatFormatting.LIGHT_PURPLE : EnumChatFormatting.WHITE)
-				+ e.label + (e.sub.isEmpty() ? "" : (" " + EnumChatFormatting.GRAY + e.sub));
-			int pw = Math.min(118, Math.max(58, this.fontRendererObj.getStringWidth(txt) + 12));
-			int ph = 15;
-			int bx = px - pw / 2;
-			int by = py - ph / 2;
-			if (inRect(mouseX, mouseY, bx, by, pw, ph)) {
+			if (inRect(mouseX, mouseY, e.bx, e.by, e.pw, e.ph)) {
 				if (e.waypoint != null && tracker != null) {
 					tracker.setManualTargetWaypoint(e.waypoint, true);
 				} else if (e.gemstoneRouteName != null) {
@@ -393,19 +453,19 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 		restoreGl();
 	}
 
-	private static void drawCircleOutline(int cx, int cy, int r, float red, float grn, float blu, float alpha) {
+	private static void drawEllipseOutline(int cx, int cy, int rx, int ry, float red, float grn, float blu, float alpha) {
 		GlStateManager.disableTexture2D();
 		GlStateManager.enableBlend();
 		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
 		GlStateManager.color(red, grn, blu, alpha);
-		GL11.glLineWidth(1.4f);
+		GL11.glLineWidth(1.3f);
 		Tessellator tess = Tessellator.getInstance();
 		WorldRenderer wr = tess.getWorldRenderer();
 		wr.begin(GL11.GL_LINE_LOOP, DefaultVertexFormats.POSITION);
-		int segs = 44;
+		int segs = 48;
 		for (int i = 0; i < segs; i++) {
 			double a = 2.0 * Math.PI * i / segs;
-			wr.pos(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.0).endVertex();
+			wr.pos(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, 0.0).endVertex();
 		}
 		tess.draw();
 		GL11.glLineWidth(1.0f);

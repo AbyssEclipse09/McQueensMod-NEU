@@ -25,12 +25,11 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * McQueen v10 Crystal Hollows 3D Visual Pathfinder:
+ * McQueen V2.0 Crystal Hollows Smooth 3D Visual Pathfinder:
  * - 100% visual-only, async background thread, zero packets/automation.
- * - Full user control: never hijacked by Fairy Grottos, chat coords, or compass clicks.
- * - Nucleus-ONLY by default: aims for the actual open biome entrance gate (~Y=120, plus Magma Fields lower gate).
- * - Strictly open caves ONLY: NEVER cuts through walls or draws straight wall-piercing frontier lines!
- * - Optional "Allow Non-Nucleus Targets" toggle (default OFF) unlocks /mq path <name> and /mq path next.
+ * - Directly syncs with /mq wp Radial Wheel and /mq wp list waypoint selection.
+ * - 3D Line-of-Sight String-Pulling + Catmull-Rom Spline Curves for a smooth Video 1 flowing ribbon.
+ * - Auto-clears cleanly when arriving within 8 blocks of the target.
  */
 public class McQueenPathfinder {
 
@@ -44,11 +43,26 @@ public class McQueenPathfinder {
 		public final int x;
 		public final int y;
 		public final int z;
+		public final double dx;
+		public final double dy;
+		public final double dz;
 
 		public PathStep(int x, int y, int z) {
 			this.x = x;
 			this.y = y;
 			this.z = z;
+			this.dx = x + 0.5;
+			this.dy = y + 0.55;
+			this.dz = z + 0.5;
+		}
+
+		public PathStep(double dx, double dy, double dz) {
+			this.dx = dx;
+			this.dy = dy;
+			this.dz = dz;
+			this.x = MathHelper.floor_double(dx);
+			this.y = MathHelper.floor_double(dy);
+			this.z = MathHelper.floor_double(dz);
 		}
 	}
 
@@ -82,7 +96,6 @@ public class McQueenPathfinder {
 		}
 	}
 
-	// Real open Crystal Nucleus entrance gates (~Y=120 per quadrant + Magma Fields lower gate)
 	private static final GatePos GATE_JUNGLE = new GatePos("Nucleus Gate (Jungle)", 453, 121, 456);
 	private static final GatePos GATE_MITHRIL = new GatePos("Nucleus Gate (Mithril)", 572, 121, 459);
 	private static final GatePos GATE_PRECURSOR = new GatePos("Nucleus Gate (Precursor)", 569, 120, 564);
@@ -91,13 +104,13 @@ public class McQueenPathfinder {
 
 	private static final int MAX_EXPANSIONS = 7500;
 	private static final int MAX_SEARCH_RADIUS = 112;
-	private static final long RECALC_INTERVAL_MS = 1200L;
+	private static final long RECALC_INTERVAL_MS = 1000L;
 
 	private final McQueenCrystalTracker tracker;
 	private final ExecutorService executor = Executors.newSingleThreadExecutor(new ThreadFactory() {
 		@Override
 		public Thread newThread(Runnable r) {
-			Thread t = new Thread(r, "McQueen-CH-Pathfinder-v10");
+			Thread t = new Thread(r, "McQueen-CH-Pathfinder-v2");
 			t.setDaemon(true);
 			return t;
 		}
@@ -156,13 +169,42 @@ public class McQueenPathfinder {
 		if (c != null) c.pathfinderEnabled = true;
 		mode = PathMode.NUCLEUS_GATE;
 		customBeaconName = "";
+		clearPath();
 		forceRecalculate();
 		if (notify) {
 			Minecraft mc = Minecraft.getMinecraft();
 			GatePos g = selectNucleusGate(mc);
 			activeTargetLabel = g.label;
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Pathing through open caves to "
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Pathing smoothly to "
 				+ EnumChatFormatting.WHITE + g.label + EnumChatFormatting.GRAY + " (" + g.x + ", " + g.y + ", " + g.z + ")");
+		}
+	}
+
+	/**
+	 * Directly retargets the smooth 3D pathfinder to ANY waypoint selected from /mq wp or /mq wp list!
+	 */
+	public void startWaypointPath(McQueenCrystalTracker.Waypoint wp, boolean notify) {
+		if (wp == null) return;
+		if ("Crystal Nucleus".equalsIgnoreCase(wp.name)) {
+			startNucleusPath(notify);
+			return;
+		}
+		McQueenHollowsConfig c = cfg();
+		if (c != null) {
+			c.pathfinderEnabled = true;
+			c.pathfinderAllowOtherTargets = true;
+		}
+		mode = PathMode.CUSTOM_BEACON;
+		customBeaconName = wp.name;
+		customTargetX = (int) Math.round(wp.x);
+		customTargetY = (int) Math.round(wp.y);
+		customTargetZ = (int) Math.round(wp.z);
+		activeTargetLabel = wp.name;
+		clearPath();
+		forceRecalculate();
+		if (notify) {
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Pathing smoothly to "
+				+ EnumChatFormatting.GREEN + wp.name + EnumChatFormatting.GRAY + " (" + customTargetX + ", " + customTargetY + ", " + customTargetZ + ")");
 		}
 	}
 
@@ -195,26 +237,12 @@ public class McQueenPathfinder {
 			startNucleusPath(true);
 			return;
 		}
-		if (!c.pathfinderAllowOtherTargets) {
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Pathfinder is locked to Crystal Nucleus Gate only! "
-				+ EnumChatFormatting.GRAY + "Run " + EnumChatFormatting.AQUA + "/mq path other" + EnumChatFormatting.GRAY + " to allow other targets.");
-			return;
-		}
 		McQueenCrystalTracker.Waypoint wp = tracker.findActiveWaypointMatching(q);
 		if (wp == null) {
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "No active beacon matched '" + query + "'.");
 			return;
 		}
-		c.pathfinderEnabled = true;
-		mode = PathMode.CUSTOM_BEACON;
-		customBeaconName = wp.name;
-		customTargetX = (int) Math.round(wp.x);
-		customTargetY = (int) Math.round(wp.y);
-		customTargetZ = (int) Math.round(wp.z);
-		activeTargetLabel = wp.name;
-		forceRecalculate();
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Pathing through open caves to "
-			+ EnumChatFormatting.GREEN + wp.name + EnumChatFormatting.GRAY + " (" + customTargetX + ", " + customTargetY + ", " + customTargetZ + ")");
+		startWaypointPath(wp, true);
 	}
 
 	public void cycleTarget() {
@@ -230,7 +258,7 @@ public class McQueenPathfinder {
 			startNucleusPath(true);
 		} else {
 			McQueenCrystalTracker.Waypoint wp = others.get(cycleIndex - 1);
-			targetBeaconByName(wp.name);
+			startWaypointPath(wp, true);
 		}
 	}
 
@@ -264,6 +292,10 @@ public class McQueenPathfinder {
 			if (!currentPath.isEmpty()) clearPath();
 			return;
 		}
+		if (tracker.isNavigationPaused()) {
+			if (!currentPath.isEmpty()) clearPath();
+			return;
+		}
 		if (mc == null || mc.theWorld == null || mc.thePlayer == null) return;
 
 		if (mode == PathMode.OFF) {
@@ -275,16 +307,10 @@ public class McQueenPathfinder {
 			}
 		}
 
-		// If Non-Nucleus targets got turned OFF while pathing a custom beacon, respect lock immediately
-		if (mode == PathMode.CUSTOM_BEACON && !c.pathfinderAllowOtherTargets) {
-			mode = PathMode.NUCLEUS_GATE;
-		}
-
 		final int tx, ty, tz;
 		if (mode == PathMode.NUCLEUS_GATE) {
 			if (isInsideNucleus(mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ)) {
-				if (!currentPath.isEmpty()) clearPath();
-				activeTargetLabel = "Inside Crystal Nucleus";
+				stopPath(false);
 				return;
 			}
 			GatePos gate = selectNucleusGate(mc);
@@ -299,18 +325,19 @@ public class McQueenPathfinder {
 			activeTargetLabel = customBeaconName;
 		}
 
+		// Auto-Hide & Clear Path cleanly once player arrives within 8 blocks of target!
 		double distToTarget = McQueenCrystalTracker.distance3D(
 			mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ,
 			tx + 0.5, ty + 0.5, tz + 0.5
 		);
-		if (distToTarget < 6.0) {
-			clearPath();
+		if (distToTarget < 8.0) {
+			stopPath(false);
 			return;
 		}
 
 		long now = System.currentTimeMillis();
 		boolean movedEnough = Double.isNaN(lastStartX)
-			|| McQueenCrystalTracker.distance3D(mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ, lastStartX, lastStartY, lastStartZ) >= 2.2;
+			|| McQueenCrystalTracker.distance3D(mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ, lastStartX, lastStartY, lastStartZ) >= 2.0;
 
 		if (!forceNext && (!movedEnough || (now - lastCalcMs) < RECALC_INTERVAL_MS)) {
 			return;
@@ -347,7 +374,6 @@ public class McQueenPathfinder {
 	private void computeOpenCavePathAsync(World world, int sx, int sy, int sz, int tx, int ty, int tz, int myGen) {
 		if (world == null || myGen != generationId) return;
 
-		// Clamp local A* goal toward target within loaded search radius (purely for heuristic steering)
 		double dx = tx - sx;
 		double dy = ty - sy;
 		double dz = tz - sz;
@@ -375,7 +401,6 @@ public class McQueenPathfinder {
 		double bestProgressH = startH;
 		AStarNode reached = null;
 
-		// Strictly 6-way + safe horizontal step-up/down (no corner-clipping diagonals!)
 		int[][] dirs = {
 			{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1},
 			{1, 1, 0}, {-1, 1, 0}, {0, 1, 1}, {0, 1, -1},
@@ -410,18 +435,14 @@ public class McQueenPathfinder {
 				int nz = cur.z + stepZ;
 				if (ny < 30 || ny > 190) continue;
 				if (Math.abs(nx - sx) > MAX_SEARCH_RADIUS + 8 || Math.abs(nz - sz) > MAX_SEARCH_RADIUS + 8) continue;
-
 				if (!isLoadedSafe(world, nx, ny, nz)) continue;
 
-				// STRICT OPEN CAVE CHECK: BOTH foot and head blocks MUST be open air / non-solid (NEVER through walls!)
 				if (!isOpenPassable(world, nx, ny, nz) || !isOpenPassable(world, nx, ny + 1, nz)) {
 					continue;
 				}
-				// Step-up clearance: block above current head must also be clear so line never clips ledges!
 				if (stepY > 0 && !isOpenPassable(world, cur.x, cur.y + 2, cur.z)) {
 					continue;
 				}
-				// Step-down clearance: block at (nx, cur.y + 1, nz) must be clear so line never cuts through floor corners!
 				if (stepY < 0 && !isOpenPassable(world, nx, cur.y + 1, nz)) {
 					continue;
 				}
@@ -451,28 +472,117 @@ public class McQueenPathfinder {
 		}
 		Collections.reverse(steps);
 
-		List<PathStep> compact = simplifyCollinear(steps);
+		// 1. 3D Line-of-Sight String-Pulling (removes blocky stair/corner zig-zags!)
+		List<PathStep> pulled = stringPull3D(world, steps);
+		// 2. Center slightly away from adjacent walls & lift gently off floor
+		List<PathStep> centered = centerControlPoints(world, pulled);
+		// 3. Smooth Catmull-Rom Spline interpolation (Video 1 flowing ribbon!)
+		List<PathStep> smooth = buildCatmullRomSpline(centered);
+
 		if (myGen == generationId) {
-			currentPath = compact;
+			currentPath = smooth;
 		}
 	}
 
-	private static List<PathStep> simplifyCollinear(List<PathStep> in) {
-		if (in.size() <= 3) return in;
+	private static List<PathStep> stringPull3D(World world, List<PathStep> raw) {
+		if (raw.size() <= 2) return raw;
 		List<PathStep> out = new ArrayList<PathStep>();
-		out.add(in.get(0));
-		for (int i = 1; i < in.size() - 1; i++) {
-			PathStep prev = out.get(out.size() - 1);
-			PathStep cur = in.get(i);
-			PathStep next = in.get(i + 1);
-			int dx1 = cur.x - prev.x, dy1 = cur.y - prev.y, dz1 = cur.z - prev.z;
-			int dx2 = next.x - cur.x, dy2 = next.y - cur.y, dz2 = next.z - cur.z;
-			if (dx1 != dx2 || dy1 != dy2 || dz1 != dz2) {
-				out.add(cur);
+		int i = 0;
+		out.add(raw.get(0));
+		int n = raw.size();
+		while (i < n - 1) {
+			int best = i + 1;
+			int maxLook = Math.min(n - 1, i + 18);
+			for (int j = maxLook; j > i + 1; j--) {
+				if (hasClearLineOfSight(world, raw.get(i), raw.get(j))) {
+					best = j;
+					break;
+				}
+			}
+			out.add(raw.get(best));
+			i = best;
+		}
+		return out;
+	}
+
+	private static boolean hasClearLineOfSight(World world, PathStep a, PathStep b) {
+		double dx = b.dx - a.dx;
+		double dy = b.dy - a.dy;
+		double dz = b.dz - a.dz;
+		double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+		if (dist < 0.8) return true;
+		int samples = Math.max(2, (int) Math.ceil(dist * 2.2));
+		for (int s = 1; s < samples; s++) {
+			double t = s / (double) samples;
+			int bx = MathHelper.floor_double(a.dx + dx * t);
+			int by = MathHelper.floor_double(a.dy + dy * t);
+			int bz = MathHelper.floor_double(a.dz + dz * t);
+			if (!isLoadedSafe(world, bx, by, bz)) return false;
+			if (!isOpenPassable(world, bx, by, bz) || !isOpenPassable(world, bx, by + 1, bz)) return false;
+		}
+		return true;
+	}
+
+	private static List<PathStep> centerControlPoints(World world, List<PathStep> pts) {
+		if (pts.size() <= 2) return pts;
+		List<PathStep> out = new ArrayList<PathStep>(pts.size());
+		for (int i = 0; i < pts.size(); i++) {
+			PathStep p = pts.get(i);
+			if (i == 0 || i == pts.size() - 1) {
+				out.add(new PathStep(p.dx, p.dy + 0.15, p.dz));
+				continue;
+			}
+			double ox = 0.0, oz = 0.0;
+			boolean pxOpen = isOpenPassable(world, p.x + 1, p.y, p.z);
+			boolean nxOpen = isOpenPassable(world, p.x - 1, p.y, p.z);
+			boolean pzOpen = isOpenPassable(world, p.x, p.y, p.z + 1);
+			boolean nzOpen = isOpenPassable(world, p.x, p.y, p.z - 1);
+			if (pxOpen && !nxOpen) ox += 0.22;
+			else if (!pxOpen && nxOpen) ox -= 0.22;
+			if (pzOpen && !nzOpen) oz += 0.22;
+			else if (!pzOpen && nzOpen) oz -= 0.22;
+			out.add(new PathStep(p.dx + ox, p.dy + 0.20, p.dz + oz));
+		}
+		return out;
+	}
+
+	private static List<PathStep> buildCatmullRomSpline(List<PathStep> ctrl) {
+		int n = ctrl.size();
+		if (n <= 2) return ctrl;
+		List<PathStep> smooth = new ArrayList<PathStep>(n * 5);
+		for (int i = 0; i < n - 1; i++) {
+			PathStep p0 = ctrl.get(Math.max(0, i - 1));
+			PathStep p1 = ctrl.get(i);
+			PathStep p2 = ctrl.get(i + 1);
+			PathStep p3 = ctrl.get(Math.min(n - 1, i + 2));
+
+			double segLen = McQueenCrystalTracker.distance3D(p1.dx, p1.dy, p1.dz, p2.dx, p2.dy, p2.dz);
+			int subdivs = Math.max(3, Math.min(7, (int) Math.round(segLen * 0.9)));
+			for (int k = 0; k < subdivs; k++) {
+				double t = k / (double) subdivs;
+				double x = catmullRom(p0.dx, p1.dx, p2.dx, p3.dx, t);
+				double y = catmullRom(p0.dy, p1.dy, p2.dy, p3.dy, t);
+				double z = catmullRom(p0.dz, p1.dz, p2.dz, p3.dz, t);
+				smooth.add(new PathStep(x, y, z));
+				if (smooth.size() >= 180) {
+					smooth.add(ctrl.get(n - 1));
+					return smooth;
+				}
 			}
 		}
-		out.add(in.get(in.size() - 1));
-		return out;
+		smooth.add(ctrl.get(n - 1));
+		return smooth;
+	}
+
+	private static double catmullRom(double v0, double v1, double v2, double v3, double t) {
+		double t2 = t * t;
+		double t3 = t2 * t;
+		return 0.5 * (
+			(2.0 * v1)
+			+ (-v0 + v2) * t
+			+ (2.0 * v0 - 5.0 * v1 + 4.0 * v2 - v3) * t2
+			+ (-v0 + 3.0 * v1 - 3.0 * v2 + v3) * t3
+		);
 	}
 
 	private static boolean isLoadedSafe(World world, int x, int y, int z) {

@@ -115,6 +115,7 @@ public class McQueenCrystalTracker {
 	private boolean navigationPaused = false;
 	private int restoredLobbySavedDay = -1;
 	private long restoredLobbySavedMs = 0L;
+	private int lastSavedLobbyDay = -1;
 	private static final int MAX_SAVED_LOBBIES = 12;
 
 	private boolean inCrystalHollows = false;
@@ -276,8 +277,8 @@ public class McQueenCrystalTracker {
 		this.navigationPaused = false;
 		saveUnifiedChCache();
 		McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
-		if (pf != null && "Crystal Nucleus".equalsIgnoreCase(wp.name)) {
-			pf.startNucleusPath(false);
+		if (pf != null) {
+			pf.startWaypointPath(wp, false);
 		}
 		if (announce) {
 			sendChat(EnumChatFormatting.AQUA + "Navigating to " + EnumChatFormatting.WHITE + wp.name
@@ -293,6 +294,8 @@ public class McQueenCrystalTracker {
 			this.lastTargetedWaypoint = wp;
 			this.navigationPaused = false;
 			saveUnifiedChCache();
+			McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
+			if (pf != null) pf.startWaypointPath(wp, false);
 		}
 	}
 
@@ -321,13 +324,27 @@ public class McQueenCrystalTracker {
 		sendChat(EnumChatFormatting.YELLOW + "Dismissed waypoint: " + EnumChatFormatting.WHITE + wp.name);
 	}
 
-	public void shareWaypointToChat(Waypoint wp) {
-		if (wp == null) return;
-		Minecraft mc = Minecraft.getMinecraft();
+	public String formatWaypointCoordsText(Waypoint wp) {
+		if (wp == null) return "";
 		int x = (int) Math.round(wp.x);
 		int y = (int) Math.round(wp.y);
 		int z = (int) Math.round(wp.z);
-		String msg = wp.name + ": " + x + ", " + y + ", " + z;
+		return wp.name + ": " + x + ", " + y + ", " + z;
+	}
+
+	public void copyWaypointToClipboard(Waypoint wp) {
+		if (wp == null) return;
+		String msg = formatWaypointCoordsText(wp);
+		try {
+			net.minecraft.client.gui.GuiScreen.setClipboardString(msg);
+		} catch (Throwable ignored) {}
+		sendChat(EnumChatFormatting.GREEN + "Copied to clipboard: " + EnumChatFormatting.WHITE + msg);
+	}
+
+	public void shareWaypointToChat(Waypoint wp) {
+		if (wp == null) return;
+		Minecraft mc = Minecraft.getMinecraft();
+		String msg = formatWaypointCoordsText(wp);
 		try {
 			net.minecraft.client.gui.GuiScreen.setClipboardString(msg);
 		} catch (Throwable ignored) {}
@@ -348,6 +365,7 @@ public class McQueenCrystalTracker {
 		hasFirstRay = false;
 		restoredLobbySavedDay = -1;
 		restoredLobbySavedMs = 0L;
+		lastSavedLobbyDay = -1;
 		McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
 		if (pf != null) pf.stopPath(false);
 		McQueenRoutes routes = McQueenManager.getInstance().getRoutes();
@@ -544,6 +562,7 @@ public class McQueenCrystalTracker {
 		navigationPaused = false;
 		restoredLobbySavedDay = -1;
 		restoredLobbySavedMs = 0L;
+		lastSavedLobbyDay = -1;
 		detectorSamples.clear();
 		solvedTreasurePos = null;
 		spawnedChests.clear();
@@ -629,9 +648,13 @@ public class McQueenCrystalTracker {
 	}
 
 	public synchronized void saveUnifiedChCache() {
-		if (chCacheFile == null || lobbyId == null || lobbyId.isEmpty()) return;
+		saveUnifiedChCacheForLobby(this.lobbyId);
+	}
+
+	private synchronized void saveUnifiedChCacheForLobby(String targetLobbyId) {
+		if (chCacheFile == null || targetLobbyId == null || targetLobbyId.isEmpty()) return;
 		try {
-			String key = lobbyId.toLowerCase(Locale.US).trim();
+			String key = targetLobbyId.toLowerCase(Locale.US).trim();
 			if (key.isEmpty()) return;
 
 			JsonObject root = readCacheRoot();
@@ -640,7 +663,7 @@ public class McQueenCrystalTracker {
 				: new JsonObject();
 
 			JsonObject entry = new JsonObject();
-			entry.addProperty("lobbyId", lobbyId);
+			entry.addProperty("lobbyId", targetLobbyId);
 			entry.addProperty("lobbyDay", lobbyDay);
 			entry.addProperty("timestampMs", System.currentTimeMillis());
 			if (lastTargetedWaypoint != null && lastTargetedWaypoint.name != null) {
@@ -708,6 +731,7 @@ public class McQueenCrystalTracker {
 
 			root.add("lobbies", lobbies);
 			writeCacheRoot(root);
+			if (targetLobbyId.equalsIgnoreCase(this.lobbyId)) lastSavedLobbyDay = lobbyDay;
 		} catch (Exception ignored) {}
 	}
 
@@ -761,6 +785,24 @@ public class McQueenCrystalTracker {
 	private synchronized void checkAndRestoreLobbyCache(String detectedLobbyId) {
 		if (detectedLobbyId == null || detectedLobbyId.isEmpty()) return;
 		if (detectedLobbyId.equalsIgnoreCase(restoredLobbyId)) return;
+		// Handle same-dimension lobby switch (without WorldUnload): save previous lobby & wipe memory first!
+		if (restoredLobbyId != null && !restoredLobbyId.isEmpty()) {
+			if (lobbyResettingAlert) {
+				removeLobbyEntryFromCache(restoredLobbyId);
+			} else {
+				saveUnifiedChCacheForLobby(restoredLobbyId);
+			}
+			waypoints.clear();
+			lastTargetedWaypoint = null;
+			navigationPaused = false;
+			foundGrottos.clear();
+			solvedTreasurePos = null;
+			detectorSamples.clear();
+			announcedAlerts.clear();
+			restoredLobbySavedDay = -1;
+			restoredLobbySavedMs = 0L;
+			lastSavedLobbyDay = -1;
+		}
 		restoredLobbyId = detectedLobbyId;
 
 		McQueenRoutes routes = McQueenManager.getInstance().getRoutes();
@@ -1372,6 +1414,9 @@ public class McQueenCrystalTracker {
 			if (inCrystalHollows) {
 				if (lobbyId != null && !lobbyId.isEmpty()) {
 					checkAndRestoreLobbyCache(lobbyId);
+					if (lobbyDay > 0 && lobbyDay != lastSavedLobbyDay && (!waypoints.isEmpty() || !foundGrottos.isEmpty())) {
+						saveUnifiedChCache();
+					}
 				}
 				confirmVisitedCompassWaypoint(mc);
 				updateInventoryChecks(mc);
@@ -1453,6 +1498,7 @@ public class McQueenCrystalTracker {
 	private void updateScoreboardAndTab(Minecraft mc) {
 		inCrystalHollows = false;
 		currentZone = "";
+		String detectedLobbyFromTick = "";
 		recomputeLobbyDay(mc);
 
 		Scoreboard sb = mc.theWorld.getScoreboard();
@@ -1475,7 +1521,7 @@ public class McQueenCrystalTracker {
 					}
 					Matcher lm = LOBBY_ID_PATTERN.matcher(clean);
 					if (lm.find()) {
-						lobbyId = lm.group(1);
+						detectedLobbyFromTick = lm.group(1);
 					}
 				}
 			}
@@ -1504,8 +1550,8 @@ public class McQueenCrystalTracker {
 				inCrystalHollows = true;
 			}
 			Matcher sm = TAB_SERVER_PATTERN.matcher(clean);
-			if (sm.find() && (lobbyId == null || lobbyId.isEmpty())) {
-				lobbyId = sm.group(1);
+			if (sm.find() && detectedLobbyFromTick.isEmpty()) {
+				detectedLobbyFromTick = sm.group(1);
 			}
 			if (clean.contains("king's scent") || clean.contains("kings scent")) {
 				kingsScentExpireMs = System.currentTimeMillis() + (20L * 60L * 1000L);
@@ -1517,6 +1563,10 @@ public class McQueenCrystalTracker {
 				else if (clean.startsWith("amethyst:")) amethyst = parseCrystalStatus(clean);
 				else if (clean.startsWith("amber:")) amber = parseCrystalStatus(clean);
 			}
+		}
+
+		if (!detectedLobbyFromTick.isEmpty()) {
+			lobbyId = detectedLobbyFromTick;
 		}
 
 		boolean nowAllNotFound = (jade == CrystalStatus.NOT_FOUND && sapphire == CrystalStatus.NOT_FOUND

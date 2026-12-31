@@ -158,10 +158,14 @@ public class McQueenAssistantGui extends GuiScreen {
 			+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.YELLOW + "Mayor: " + EnumChatFormatting.WHITE + s.mayorName;
 		this.fontRendererObj.drawStringWithShadow(trimToPx(statsLine, pw - 18), left + 9, top + 20, 0xFFFFFF);
 
+		String activeModelName = !ai.getLastSuccessfulModel().isEmpty() ? ai.getLastSuccessfulModel() : ai.getConfiguredModelId();
+		String modelBadge = ai.isUsingBackupModel()
+			? (EnumChatFormatting.GOLD + "Backup: " + EnumChatFormatting.YELLOW + trimChars(activeModelName, 18))
+			: (EnumChatFormatting.AQUA + trimChars(activeModelName, 18) + (ai.isAutoModelFailoverEnabled() ? "" : (EnumChatFormatting.GRAY + " [Lock]")));
 		String statsLine2 = EnumChatFormatting.DARK_AQUA + "HotM: " + EnumChatFormatting.WHITE + s.hotmTier
 			+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.RED + "Cata: " + EnumChatFormatting.WHITE + s.catacombsLevel
 			+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.GREEN + "SA: " + EnumChatFormatting.WHITE + saText
-			+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.LIGHT_PURPLE + "Pet: " + EnumChatFormatting.WHITE + trimChars(s.activePet, 18);
+			+ EnumChatFormatting.GRAY + " | " + modelBadge;
 		this.fontRendererObj.drawStringWithShadow(trimToPx(statsLine2, pw - 18), left + 9, top + 31, 0xFFFFFF);
 
 		drawRect(left + 6, top + 42, right - 6, top + 43, 0x666B7D96);

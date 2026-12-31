@@ -2,6 +2,7 @@ package io.github.moulberry.notenoughupdates.mcqueen;
 
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
+import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.EnumChatFormatting;
@@ -146,11 +147,12 @@ public class McQueenWaypointListGui extends GuiScreen {
 				String rowText = EnumChatFormatting.GRAY + "[" + (i + 1) + "] "
 					+ (isTarget ? EnumChatFormatting.AQUA : EnumChatFormatting.WHITE) + wp.name
 					+ EnumChatFormatting.GRAY + " " + dist + "m";
-				this.fontRendererObj.drawStringWithShadow(trimToPx(rowText, pw - 166), left + 16, ry + 5, 0xFFFFFF);
+				this.fontRendererObj.drawStringWithShadow(trimToPx(rowText, pw - 186), left + 16, ry + 5, 0xFFFFFF);
 
-				drawFlatBtn(right - 140, ry + 2, 46, 13, isTarget ? (EnumChatFormatting.GREEN + "Active") : (EnumChatFormatting.AQUA + "Navigate"), mx, my, isTarget ? 0xAA174428 : 0xAA14344A);
-				drawFlatBtn(right - 91, ry + 2, 34, 13, EnumChatFormatting.GOLD + "Share", mx, my, 0xAA423012);
-				drawFlatBtn(right - 54, ry + 2, 40, 13, EnumChatFormatting.RED + "Dismiss", mx, my, 0xAA421818);
+				drawFlatBtn(right - 160, ry + 2, 44, 13, isTarget ? (EnumChatFormatting.GREEN + "Active") : (EnumChatFormatting.AQUA + "Nav"), mx, my, isTarget ? 0xAA174428 : 0xAA14344A);
+				drawFlatBtn(right - 113, ry + 2, 30, 13, EnumChatFormatting.GOLD + "Copy", mx, my, 0xAA423012);
+				drawFlatBtn(right - 80, ry + 2, 30, 13, EnumChatFormatting.YELLOW + "Chat", mx, my, 0xAA3A2E14);
+				drawFlatBtn(right - 47, ry + 2, 34, 13, EnumChatFormatting.RED + "Hide", mx, my, 0xAA421818);
 				ry += rowH;
 			}
 		}
@@ -224,7 +226,10 @@ public class McQueenWaypointListGui extends GuiScreen {
 	@Override
 	protected void mouseReleased(int mouseX, int mouseY, int state) {
 		super.mouseReleased(mouseX, mouseY, state);
-		draggingSlider = false;
+		if (draggingSlider) {
+			draggingSlider = false;
+			if (NotEnoughUpdates.INSTANCE != null) NotEnoughUpdates.INSTANCE.saveConfig();
+		}
 	}
 
 	@Override
@@ -271,15 +276,22 @@ public class McQueenWaypointListGui extends GuiScreen {
 			int ry = listTop + 4;
 			for (int i = scroll; i < Math.min(wps.size(), scroll + maxVis); i++) {
 				McQueenCrystalTracker.Waypoint wp = wps.get(i);
-				if (inRect(mouseX, mouseY, right - 140, ry + 2, 46, 13)) {
+				if (inRect(mouseX, mouseY, right - 160, ry + 2, 44, 13)) {
 					if (tracker != null) tracker.setManualTargetWaypoint(wp, true);
 					return;
 				}
-				if (inRect(mouseX, mouseY, right - 91, ry + 2, 34, 13)) {
-					if (tracker != null) tracker.shareWaypointToChat(wp);
+				if (inRect(mouseX, mouseY, right - 113, ry + 2, 30, 13)) {
+					if (tracker != null) tracker.copyWaypointToClipboard(wp);
 					return;
 				}
-				if (inRect(mouseX, mouseY, right - 54, ry + 2, 40, 13)) {
+				if (inRect(mouseX, mouseY, right - 80, ry + 2, 30, 13)) {
+					if (tracker != null) {
+						String txt = tracker.formatWaypointCoordsText(wp);
+						if (!txt.isEmpty()) this.mc.displayGuiScreen(new GuiChat(txt));
+					}
+					return;
+				}
+				if (inRect(mouseX, mouseY, right - 47, ry + 2, 34, 13)) {
 					if (tracker != null) tracker.dismissWaypoint(wp);
 					return;
 				}
