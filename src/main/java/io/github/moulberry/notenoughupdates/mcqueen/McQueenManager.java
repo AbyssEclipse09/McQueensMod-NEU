@@ -2,6 +2,7 @@ package io.github.moulberry.notenoughupdates.mcqueen;
 
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
 import io.github.moulberry.notenoughupdates.commands.help.SettingsCommand;
+import io.github.moulberry.notenoughupdates.core.config.KeybindHelper;
 import io.github.moulberry.notenoughupdates.miscfeatures.SlotLocking;
 import io.github.moulberry.notenoughupdates.miscgui.GuiEnchantColour;
 import io.github.moulberry.notenoughupdates.miscgui.GuiInvButtonEditor;
@@ -70,17 +71,17 @@ public class McQueenManager {
 	public McQueenAssistant getAssistant() { return assistant; }
 
 	public void printHelpToChat() {
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "=== McQueen's mod [Fakepixel] v1.2.2 Commands ===");
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "=== McQueen's mod [Fakepixel] v1.2.3 Commands ===");
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.LIGHT_PURPLE + "[AI Companion] " + EnumChatFormatting.WHITE
-			+ "/c <msg>, @" + (assistant != null ? assistant.getAiName() : "Aria") + " <msg>, /mq ai [name|suggest|reset], /mq ask <q|hotm|minions|dupes|find|price>, /mq chat [on|off], /mq quiet [mins|off], /mq romantic [test|mode], /mq bugdump");
+			+ "/c <msg>, @" + (assistant != null ? assistant.getAiName() : "Aria") + " <msg>, /mq ai [name|suggest|reset], /mq ask <q|hotm|minions|dupes|find|price>, /mq chat [on|off], /mq quiet [mins|off], /mq bugdump");
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "[Mining & Waypoints] " + EnumChatFormatting.WHITE
-			+ "/mq wp [list|reset|pause|stop|cn] (or V key), /mq path [cn|other|next|<name>|off], /mq a <name>, /mq s [label], /mq c (reset lobby), /mq b (beacons), /mq n, /mq coords, /mq autohide, /mq t, /mq d");
+			+ "/wp [l|list|cn|pause|stop|reset] (or /mq wp, V key), /mq path [cn|other|next|<name>|off], /mq a <name>, /mq s [label], /mq c (reset lobby), /mq b (beacons), /mq n, /mq coords, /mq autohide, /mq t, /mq d");
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "[Gemstone & Manual Paths] " + EnumChatFormatting.WHITE
 			+ "/mq gr [paste <name>|load <name>|add|undo|next|prev|nearest|list|export|hud|off] (or /gr), /mq r [gui|start|stop|mark|load|export|import|list]");
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "[Displays, Presets & Garden] " + EnumChatFormatting.WHITE
 			+ "/mq hud (move & resize all displays), /mq preset [mining|garden|minimal], /mq ticks, /mq goal [preset|set|clear], /mq rng [clear], /mq farm [reset], /mq powder [reset], /mq fps");
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.GRAY + "[Visuals, Tools & Warps] " + EnumChatFormatting.WHITE
-			+ "/mq (Settings), /mq ping [add|del], /mq glint, /mq inv, /mq cust, /mq ench, /mq slotlock, /mq sync, /mq g|ch|hub|is|bz|ah|ec");
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.GRAY + "[Visuals, Slot Lock & Warps] " + EnumChatFormatting.WHITE
+			+ "/mq (Settings), /sl [1-9|list|clear|on|off|key] (or /mq slotlock), /mq ping [add|del], /mq glint, /mq inv, /mq cust, /mq ench, /mq sync, /mq g|ch|hub|is|bz|ah|ec");
 	}
 
 	public void init(NotEnoughUpdates neu) {
@@ -107,8 +108,10 @@ public class McQueenManager {
 
 		ClientCommandHandler.instance.registerCommand(new MqNeuCommand());
 		ClientCommandHandler.instance.registerCommand(new McQueenChatCommand());
+		ClientCommandHandler.instance.registerCommand(new McQueenWpCommand());
+		ClientCommandHandler.instance.registerCommand(new McQueenSlotLockCommand());
 		try {
-			this.keyWaypointWheel = new KeyBinding("Waypoint Quick-Nav Wheel", Keyboard.KEY_V, "McQueen's Mod v1.2.2");
+			this.keyWaypointWheel = new KeyBinding("Waypoint Quick-Nav Wheel", Keyboard.KEY_V, "McQueen's Mod v1.2.3");
 			ClientRegistry.registerKeyBinding(this.keyWaypointWheel);
 		} catch (Throwable ignored) {}
 	}
@@ -256,7 +259,7 @@ public class McQueenManager {
 
 		@Override
 		public String getCommandUsage(ICommandSender sender) {
-			return "/mq [wp|nav|gr|hud|ai|ask|chat|quiet|romantic|path|r|ticks|goal|rng|ping|glint|autohide|fps|farm|powder|inv|cust|ench|slotlock|sync|help]";
+			return "/mq [wp|nav|gr|hud|ai|ask|chat|quiet|path|r|ticks|goal|rng|ping|glint|autohide|fps|farm|powder|inv|cust|ench|slotlock|sync|help]";
 		}
 
 		@Override
@@ -330,36 +333,7 @@ public class McQueenManager {
 				String[] subArgs = (args.length > 1) ? Arrays.copyOfRange(args, 1, args.length) : new String[0];
 				McQueenGemstoneRoute.getInstance().handleCommandArgs(subArgs);
 			} else if (sub.equals("wp") || sub.equals("nav") || sub.equals("waypoint") || sub.equals("waypoints")) {
-				if (args.length >= 2) {
-					String act = args[1].toLowerCase(Locale.US);
-					if (act.equals("list") || act.equals("gui") || act.equals("settings")) {
-						neu.openGui = new McQueenWaypointListGui();
-					} else if (act.equals("reset") || act.equals("clear")) {
-						tracker.resetCurrentLobby(true);
-					} else if (act.equals("pause")) {
-						tracker.toggleNavigationPaused();
-					} else if (act.equals("stop") || act.equals("off")) {
-						tracker.stopNavigation(true);
-					} else if (act.equals("nucleus") || act.equals("cn")) {
-						tracker.setManualTargetWaypoint(new McQueenCrystalTracker.Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false), true);
-					} else {
-						neu.openGui = new McQueenWaypointWheelGui();
-					}
-				} else {
-					neu.openGui = new McQueenWaypointWheelGui();
-				}
-			} else if (sub.equals("romantic") || sub.equals("love")) {
-				if (args.length >= 2 && (args[1].equalsIgnoreCase("test") || args[1].equalsIgnoreCase("now") || args[1].equalsIgnoreCase("preview"))) {
-					if (assistant != null) assistant.sendRomanticCheckInNow();
-				} else if (args.length >= 2 && (args[1].equalsIgnoreCase("mode") || args[1].equalsIgnoreCase("source") || args[1].equalsIgnoreCase("ai") || args[1].equalsIgnoreCase("pool"))) {
-					if (assistant != null) assistant.toggleRomanticMode();
-				} else if (neu.config != null && neu.config.mcqueenAssistant != null) {
-					neu.config.mcqueenAssistant.romanticMessagesEnabled = !neu.config.mcqueenAssistant.romanticMessagesEnabled;
-					neu.saveConfig();
-					McQueenCrystalTracker.sendChat("Romantic Check-In Messages (2-5m): "
-						+ (neu.config.mcqueenAssistant.romanticMessagesEnabled ? EnumChatFormatting.LIGHT_PURPLE + "ON" : EnumChatFormatting.RED + "OFF")
-						+ EnumChatFormatting.GRAY + " (/mq romantic test | mode)");
-				}
+				handleWaypointSubArgs(args.length > 1 ? Arrays.copyOfRange(args, 1, args.length) : new String[0]);
 			} else if (sub.equals("hud") || sub.equals("huds") || sub.equals("move")) {
 				neu.openGui = new McQueenHudEditorGui();
 			} else if (sub.equals("preset") || sub.equals("presets")) {
@@ -401,19 +375,8 @@ public class McQueenManager {
 				neu.openGui = new GuiItemCustomize(held, key);
 			} else if (sub.equals("enchants") || sub.equals("ench")) {
 				neu.openGui = new GuiEnchantColour();
-			} else if (sub.equals("slotlock") || sub.equals("slock")) {
-				Minecraft mc = Minecraft.getMinecraft();
-				if (mc.thePlayer != null) {
-					int slot = mc.thePlayer.inventory.currentItem;
-					if (slot == 8) {
-						McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Slot #9 (SkyBlock Menu) cannot be locked.");
-					} else {
-						neu.config.slotLocking.enableSlotLocking = true;
-						SlotLocking.getInstance().toggleLock(slot);
-						neu.saveConfig();
-						McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Toggled NEU Slot Lock on hotbar slot #" + (slot + 1));
-					}
-				}
+			} else if (sub.equals("slotlock") || sub.equals("slock") || sub.equals("sl")) {
+				handleSlotLockArgs(args.length > 1 ? Arrays.copyOfRange(args, 1, args.length) : new String[0]);
 			} else if (sub.equals("fps") || sub.equals("saver")) {
 				garden.toggleBatterySaver();
 			} else if (sub.equals("farm")) {
@@ -650,6 +613,154 @@ public class McQueenManager {
 				assistant.echoPlayerChat(msg);
 				assistant.askQuestion(msg, false);
 			}
+		}
+	}
+
+	private void handleWaypointSubArgs(String[] args) {
+		if (args != null && args.length >= 1) {
+			String act = args[0].toLowerCase(Locale.US);
+			if (act.equals("l") || act.equals("list") || act.equals("gui") || act.equals("settings")) {
+				neu.openGui = new McQueenWaypointListGui();
+			} else if (act.equals("reset") || act.equals("clear")) {
+				tracker.resetCurrentLobby(true);
+			} else if (act.equals("pause")) {
+				tracker.toggleNavigationPaused();
+			} else if (act.equals("stop") || act.equals("off")) {
+				tracker.stopNavigation(true);
+			} else if (act.equals("nucleus") || act.equals("cn")) {
+				tracker.setManualTargetWaypoint(new McQueenCrystalTracker.Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false), true);
+			} else {
+				neu.openGui = new McQueenWaypointWheelGui();
+			}
+		} else {
+			neu.openGui = new McQueenWaypointWheelGui();
+		}
+	}
+
+	private void handleSlotLockArgs(String[] args) {
+		Minecraft mc = Minecraft.getMinecraft();
+		if (mc == null || mc.thePlayer == null) return;
+		if (args != null && args.length >= 1) {
+			String act = args[0].toLowerCase(Locale.US);
+			if (act.equals("on") || act.equals("enable")) {
+				neu.config.slotLocking.enableSlotLocking = true;
+				neu.saveConfig();
+				McQueenCrystalTracker.sendChat("Slot Locking: " + EnumChatFormatting.GREEN + "ON");
+				return;
+			} else if (act.equals("off") || act.equals("disable")) {
+				neu.config.slotLocking.enableSlotLocking = false;
+				neu.saveConfig();
+				McQueenCrystalTracker.sendChat("Slot Locking: " + EnumChatFormatting.RED + "OFF");
+				return;
+			} else if (act.equals("list") || act.equals("l")) {
+				List<Integer> locked = SlotLocking.getInstance().getLockedSlotIndices();
+				if (locked.isEmpty()) {
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.GRAY + "No locked slots on this profile. Use /sl (held slot) or /sl <1-9>.");
+				} else {
+					StringBuilder sb = new StringBuilder();
+					for (int i = 0; i < locked.size(); i++) {
+						if (i > 0) sb.append(", ");
+						int idx = locked.get(i);
+						if (idx < 9) sb.append("Hotbar #").append(idx + 1);
+						else if (idx < 36) sb.append("Inv #").append(idx + 1);
+						else if (idx == 39) sb.append("Helmet");
+						else if (idx == 38) sb.append("Chestplate");
+						else if (idx == 37) sb.append("Leggings");
+						else sb.append("Boots");
+					}
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Locked Slots (" + locked.size() + "): " + EnumChatFormatting.WHITE + sb.toString());
+				}
+				return;
+			} else if (act.equals("clear") || act.equals("reset")) {
+				SlotLocking.getInstance().resetSlotLocking();
+				McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Cleared all locked slots on this profile.");
+				return;
+			} else if (act.equals("key") || act.equals("keybind")) {
+				String kName = KeybindHelper.getKeyName(neu.config.slotLocking.slotLockKey);
+				McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Slot Lock Key: " + EnumChatFormatting.WHITE + kName
+					+ EnumChatFormatting.GRAY + " (Change in /mq -> Slot Locking, or use /sl <1-9>)");
+				return;
+			} else {
+				int targetIdx = -1;
+				if (act.equals("helmet") || act.equals("helm")) targetIdx = 39;
+				else if (act.equals("chestplate") || act.equals("chest")) targetIdx = 38;
+				else if (act.equals("leggings") || act.equals("legs")) targetIdx = 37;
+				else if (act.equals("boots") || act.equals("boot")) targetIdx = 36;
+				else {
+					try {
+						int parsed = Integer.parseInt(act);
+						if (parsed >= 1 && parsed <= 36) targetIdx = parsed - 1;
+					} catch (NumberFormatException ignored) {}
+				}
+				if (targetIdx == 8) {
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Slot #9 (SkyBlock Menu) cannot be locked.");
+					return;
+				}
+				if (targetIdx >= 0 && targetIdx <= 39) {
+					boolean nowLocked = SlotLocking.getInstance().toggleLockAndGetState(targetIdx);
+					neu.saveConfig();
+					String label = (targetIdx < 9) ? ("Hotbar #" + (targetIdx + 1))
+						: ((targetIdx < 36) ? ("Inventory #" + (targetIdx + 1)) : ("Armor (" + act + ")"));
+					McQueenCrystalTracker.sendChat((nowLocked ? EnumChatFormatting.GREEN + "Locked " : EnumChatFormatting.YELLOW + "Unlocked ")
+						+ EnumChatFormatting.WHITE + label);
+					return;
+				}
+				McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Usage: /sl [1-9 | 1-36 | helmet | chest | legs | boots | list | clear | on | off | key]");
+				return;
+			}
+		}
+		int heldSlot = mc.thePlayer.inventory.currentItem;
+		if (heldSlot == 8) {
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Slot #9 (SkyBlock Menu) cannot be locked.");
+			return;
+		}
+		boolean nowLocked = SlotLocking.getInstance().toggleLockAndGetState(heldSlot);
+		neu.saveConfig();
+		McQueenCrystalTracker.sendChat((nowLocked ? EnumChatFormatting.GREEN + "Locked " : EnumChatFormatting.YELLOW + "Unlocked ")
+			+ EnumChatFormatting.WHITE + "Hotbar Slot #" + (heldSlot + 1));
+	}
+
+	private class McQueenWpCommand extends CommandBase {
+		@Override
+		public String getCommandName() { return "wp"; }
+
+		@Override
+		public List<String> getCommandAliases() { return Arrays.asList("wps"); }
+
+		@Override
+		public String getCommandUsage(ICommandSender sender) { return "/wp [l|list|cn|pause|stop|reset]"; }
+
+		@Override
+		public int getRequiredPermissionLevel() { return 0; }
+
+		@Override
+		public boolean canCommandSenderUseCommand(ICommandSender sender) { return true; }
+
+		@Override
+		public void processCommand(ICommandSender sender, String[] args) {
+			handleWaypointSubArgs(args);
+		}
+	}
+
+	private class McQueenSlotLockCommand extends CommandBase {
+		@Override
+		public String getCommandName() { return "sl"; }
+
+		@Override
+		public List<String> getCommandAliases() { return Arrays.asList("slock"); }
+
+		@Override
+		public String getCommandUsage(ICommandSender sender) { return "/sl [1-9|1-36|helmet|chest|legs|boots|list|clear|on|off|key]"; }
+
+		@Override
+		public int getRequiredPermissionLevel() { return 0; }
+
+		@Override
+		public boolean canCommandSenderUseCommand(ICommandSender sender) { return true; }
+
+		@Override
+		public void processCommand(ICommandSender sender, String[] args) {
+			handleSlotLockArgs(args);
 		}
 	}
 }

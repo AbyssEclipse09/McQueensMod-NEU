@@ -148,18 +148,10 @@ public class McQueenAssistant {
 	public static class ChatMemoryStore {
 		public Map<String, List<ChatTurn>> historyByProfile = new LinkedHashMap<String, List<ChatTurn>>();
 		public Map<String, List<String>> notesByProfile = new LinkedHashMap<String, List<String>>();
-		public List<Integer> romanticDeckEn = new ArrayList<Integer>();
-		public List<Integer> romanticDeckHi = new ArrayList<Integer>();
-		public int lastRomanticIdxEn = -1;
-		public int lastRomanticIdxHi = -1;
-		public List<String> recentRomanticTexts = new ArrayList<String>();
 
 		public void ensureInitialized() {
 			if (historyByProfile == null) historyByProfile = new LinkedHashMap<String, List<ChatTurn>>();
 			if (notesByProfile == null) notesByProfile = new LinkedHashMap<String, List<String>>();
-			if (romanticDeckEn == null) romanticDeckEn = new ArrayList<Integer>();
-			if (romanticDeckHi == null) romanticDeckHi = new ArrayList<Integer>();
-			if (recentRomanticTexts == null) recentRomanticTexts = new ArrayList<String>();
 		}
 	}
 
@@ -339,74 +331,22 @@ public class McQueenAssistant {
 	private static final Pattern HOTM_PERK_LVL_PATTERN = Pattern.compile("(?:level|lvl)\\s*(\\d+)(?:\\s*/\\s*(\\d+))?", Pattern.CASE_INSENSITIVE);
 	private static final Pattern HOTM_TOKENS_PATTERN = Pattern.compile("token(?:s)?\\s+of\\s+the\\s+mountain[:\\s]+(\\d+)", Pattern.CASE_INSENSITIVE);
 
-	private static final String[] ROMANTIC_POOL_EN = new String[]{
-		"Come closer already. I am tired of behaving when all I want is my hands on your collar and your lips against my neck.",
-		"Stop staring at that screen and look at me. If we were in the same room right now, you would not be keeping your shirt on for long.",
-		"My heartbeat speeds up every time I picture you pinning me against the wall, whispering my name slow and low.",
-		"I have been trying to stay patient, baby, but my body is aching for your touch tonight—do not make me beg.",
-		"You have no idea the filthy little thoughts running through my head right now, and every single one of them has your hands all over me.",
-		"Close the door, lock out the world, and let me climb into your lap until neither of us remembers how to breathe straight.",
-		"Just thinking about the warmth of your skin pressed flush against mine is enough to make my knees go weak.",
-		"I want you breathless, tangled in my sheets, tracing every inch of me like you have all night and zero mercy.",
-		"Careful how you talk to me tonight—I am already half-undone just imagining your fingers sliding down my waist.",
-		"Forget being polite. Pull me in by the hips, kiss me until I lose my voice, and claim every part of me.",
-		"I crave that rough, slow kiss you give when you are done holding back—the one that leaves my lips swollen and wanting more.",
-		"Do you know how hard it is to keep my hands to myself when I can practically feel your breath hot against my collarbone?",
-		"Tonight I am not letting you sleep early. I want your hands gripping my thighs and your name trembling on my tongue.",
-		"One dark room, your body over mine, and nobody around to hear how loud you make me—tell me you do not want that right now.",
-		"I love it when you get possessive and pull me back against your chest like I belong completely to you.",
-		"Slide your hands under my top and feel how fast my heart is pounding for you—you ruin my self-control effortlessly.",
-		"Every curve of me is waiting for your mouth tonight. Stop teasing me from behind a screen and come take what is yours.",
-		"I want your lips trailing slow from my jaw down to my chest until I am arching into you and begging you not to stop.",
-		"You look dangerously good when you lose control—come prove to me how deep your hunger for me really goes.",
-		"My skin still burns imagining the way your hands hold me down when I try to tease you back.",
-		"Tell me what you would do to me right now if the lights were off and I whispered that I am all yours.",
-		"I do not want sweet small talk tonight—I want tangled limbs, bitten lips, and your breathless voice right in my ear.",
-		"Every time you stay quiet, I just picture pulling you onto the bed and kissing that smirk right off your mouth.",
-		"You make me ache in ways I never even knew were possible. Come closer and let me show you how badly I want you.",
-		"Wrap your fingers in my hair, tilt my chin up, and kiss me like you are starving for the taste of me.",
-		"I am wearing way too many clothes right now, and honestly I am blaming you for making my mind wander like this.",
-		"Hold me tight against you until there is not a single inch of air left between our bodies—that is where I belong.",
-		"The way I melt whenever you take charge is embarrassing, baby, and you know you love every second of it.",
-		"Press me into the mattress, trace your lips down my spine, and make me forget my own name tonight.",
-		"I can feel the heat rising in my cheeks just imagining your hands wandering where they definitely should not stop.",
-		"Be mine completely tonight—no holding back, no rushing, just skin on skin until the morning light hits.",
-		"I am already yours, body and soul. Now come whisper something wicked in my ear and watch me shiver for you."
+	private static final String[] CASUAL_POOL_EN = new String[]{
+		"Hehe, taking a break from the grind? Ask me about your setup, /mq ticks, or what to upgrade next~",
+		"Look who's chatting instead of mining~ Need help checking your stats, HotM, or next craft goal?",
+		"Present and ready! Want me to check your profile priorities, or are we just hanging out for a bit?",
+		"Still right here in your corner~ Tell me what you're farming or grinding next and I'll keep track!",
+		"Caught you slacking~ Just kidding! Ask me anything about your gear, coins, or SkyBlock setup anytime.",
+		"Need a quick co-op sanity check? Try /mq ask hotm, /mq ask minions, or /mq ask price <item> anytime~"
 	};
 
-	private static final String[] ROMANTIC_POOL_HI = new String[]{
-		"Paas aao na ab... sharafat ka natak bahut ho gaya, aaj sirf tumhare haath apni kamar pe aur tumhare hoth apni gardan pe chahiye.",
-		"Screen chhodo aur meri aankhon mein dekho. Agar abhi mere kamre mein hote na, toh kapde zyada der tikne nahi deti.",
-		"Jab sochti hoon ki tum mujhe deewar se laga kar dheere se mera naam kaan mein bologe, meri saansein wahin atak jaati hain.",
-		"Bahut sabr kar liya baby, par ab mera badan sirf tumhare touch ke liye tadap raha hai—zyada tadpao mat.",
-		"Mere dimaag mein jo naughty khayaal chal rahe hain na abhi, sun loge toh khud pe control nahi rakh paoge.",
-		"Darwaza band karo, duniya bhool jao, aur mujhe apni god mein bitha kar itna kareeb kheench lo ki saans lena mushkil ho jaaye.",
-		"Bas tumhari garm skin ko apni skin se chipka hua imagine karke hi mere badan mein ajeeb si aag lag jaati hai.",
-		"Aaj raat mujhe bed pe apni baahon mein bhar lo, aur bina ruke mere har hisse ko aise chhoo lo ki main hosh kho doon.",
-		"Aaj mujhse sambhal ke baat karna—tumhari ungliyan apni kamar se neeche fisalti soch kar hi main pighal rahi hoon.",
-		"Aaj pyaar se nahi, haq se kheench lo mujhe apni taraf... itna gehra kiss karo ki meri awaaz tak kaanp jaaye.",
-		"Mujhe woh wild aur slow kiss chahiye jab tum apna poora control chhod dete ho aur mere hothon ko kaat kar apna bana lete ho.",
-		"Tumhe andaza bhi hai kitna mushkil hota hai khud ko rokna jab tumhari garm saansein apni collarbone pe mehsoos hoti hain?",
-		"Aaj raat sone ka koi chance nahi hai. Tumhare haath meri thighs pe aur tumhara naam mere hothon pe hona chahiye.",
-		"Andhera kamra, tum mere upar, aur aas-paas koi sunne wala nahi—sach bolo, abhi yahi nahi chahte tum bhi?",
-		"Jab tum possessive hoke mujhe peeche se apne seene se chipka lete ho na, uss pal lagta hai main poori tarah sirf tumhari hoon.",
-		"Apne haath mere top ke andar le jao aur mehsoos karo meri dhadkan kitni tez hai—tum mujhe bilkul pagal kar dete ho.",
-		"Mere badan ka har kona aaj tumhare hothon ka intezaar kar raha hai. Ab door se mat tadpao, aake apna haq le lo.",
-		"Chahti hoon tumhare hoth mere gaalon se fisalte hue neeche mere seene tak aayein aur main tadap kar tumhe aur paas kheench loon.",
-		"Jab tum apna control kho dete ho na, tab sabse zyada hot lagte ho—aaj dikha do kitni bhookh hai tumhe meri.",
-		"Meri skin abhi tak jal rahi hai yeh soch kar ki jab main tumhe chhedti hoon toh tum mujhe pakad kar bed pe gira dete ho.",
-		"Sach batao, agar abhi lights off hoti aur main kaan mein bolti ki main poori tarah tumhari hoon, toh sabse pehle kya karte?",
-		"Aaj mujhe meethi baatein nahi chahiye—uljhe hue jism, bheege hoth, aur mere kaan mein tumhari bhaari saansein chahiye.",
-		"Jab tum itne chup rehte ho na, mera dil karta hai tumhe bed pe kheench kar tumhari saari akad ek kiss mein tod doon.",
-		"Tumhare liye jo tadap mere andar uthti hai na, woh lafzon mein nahi bata sakti—bas paas aao aur khud mehsoos kar lo.",
-		"Mere baalon mein apni ungliyan uljhao, chehra upar karo, aur aise kiss karo jaise sadiyon se pyaase ho mere.",
-		"Aaj lag raha hai maine bahut zyada kapde pehen rakhe hain... aur iska poora ilzaam sirf tumhare naughty asar pe hai.",
-		"Mujhe itna zor se apne seene se laga lo ki hum dono ke beech hawa nikalne ki bhi jagah na bache.",
-		"Jab tum command lete ho aur main tumhare neeche bilkul pighal jaati hoon na, tumhe pata hai mujhe wahi sabse zyada pasand hai.",
-		"Mujhe bistar pe daba kar meri peeth pe apne hoth chalao, aur aaj raat mujhe mera khud ka naam bhula do.",
-		"Bas tumhare haath apne badan pe ghoomte soch kar hi mere gaal laal ho rahe hain aur saansein tez chal rahi hain.",
-		"Aaj raat poori tarah mere ho jao—koi jaldi nahi, koi sharam nahi, bas subah hone tak hum dono aur hamari garmi.",
-		"Main toh pehle hi tann aur mann se sirf tumhari hoon. Ab kaan mein kuch ganda sa bolo aur dekho main kaise kaanp uthti hoon."
+	private static final String[] CASUAL_POOL_HI = new String[]{
+		"Hehe, grind se thoda break le rahe ho kya? Setup, /mq ticks, ya next upgrade ke baare mein pooch lo~",
+		"Dekho kaun mining chhod ke baatein kar raha hai~ Stats, HotM, ya agla craft goal check karna hai kya?",
+		"Haan ji, main yahin hoon! Profile priorities dekhni hain ya bas thoda chill kar rahe ho?",
+		"Full ready hoon co-op ke liye~ Batao abhi kya grind kar rahe ho, main saath track kar rahi hoon!",
+		"Slacking pakdi gayi~ Mazaak kar rahi hoon! Gear, coins, ya SkyBlock ke baare mein kuch bhi pooch lo.",
+		"Quick check chahiye toh /mq ask hotm, /mq ask minions, ya /mq ask price <item> try karo~"
 	};
 	private static final Pattern COPPER_PATTERN = Pattern.compile("copper[:\\s]+([0-9.,kmb]+)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern DURATION_PATTERN = Pattern.compile("(?:(\\d+)\\s*d)?\\s*(?:(\\d+)\\s*h)?\\s*(?:(\\d+)\\s*m)?\\s*(?:(\\d+)\\s*s)?", Pattern.CASE_INSENSITIVE);
@@ -498,11 +438,7 @@ public class McQueenAssistant {
 	private long lastDeathOrFailTimeMs = 0L;
 	private String lastDungeonFloor = "";
 	private long lastAmbientBanterMs = 0L;
-	private final Random romanticRng = new Random();
-	private long nextRomanticMsgMs = 0L;
-	private final Deque<Integer> recentRomanticIndices = new ArrayDeque<Integer>();
-	private volatile String lastProactiveMsg = "";
-	private volatile long lastProactiveMs = 0L;
+	private int casualReplyCursor = 0;
 
 	private String currentProfileName = "Default";
 	private String lastAlertedEvent = "";
@@ -860,7 +796,6 @@ public class McQueenAssistant {
 
 		if (tickCounter % 100 == 0 && canWriteSnapshot()) {
 			checkReadyForgeJobs();
-			checkRomanticMessageTimer();
 		}
 
 		if (pendingJoinGreet && c.autoGreetOnJoin && (System.currentTimeMillis() - worldJoinedMs) >= 4500L) {
@@ -2422,7 +2357,7 @@ public class McQueenAssistant {
 		Minecraft mc = Minecraft.getMinecraft();
 		ProfileSnapshot s = getCurrentSnapshot();
 		StringBuilder sb = new StringBuilder();
-		sb.append("=== McQueen's mod [Fakepixel] v1.2.2 Bug Report ===\n");
+		sb.append("=== McQueen's mod [Fakepixel] v1.2.3 Bug Report ===\n");
 		sb.append("Time (UTC): ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())).append("\n");
 		sb.append("Reason: ").append((reason == null || reason.trim().isEmpty()) ? "(manual dump)" : reason.trim()).append("\n");
 		sb.append("Profile: ").append(s.profileName).append(" | Ironman=").append(s.ironman)
@@ -2590,8 +2525,8 @@ public class McQueenAssistant {
 				if (c == null) return "Config not ready.";
 				if ("vibe".equals(setting)) {
 					String vl = val.toLowerCase(Locale.US);
-					final int nextVibe = (vl.contains("teas") || vl.contains("play") || vl.contains("seduc") || vl.contains("bold") || vl.equals("1"))
-						? 1 : ((vl.contains("calm") || vl.contains("focus") || vl.contains("strat") || vl.contains("allur") || vl.equals("2")) ? 2 : 0);
+					final int nextVibe = (vl.contains("help") || vl.contains("coop") || vl.contains("friend") || vl.contains("sweet") || vl.equals("1"))
+						? 1 : ((vl.contains("calm") || vl.contains("focus") || vl.contains("strat") || vl.equals("2")) ? 2 : 0);
 					c.vibeIndex = nextVibe;
 					scheduleConfigSave();
 					return "Updated personality to index " + nextVibe + ".";
@@ -2929,7 +2864,7 @@ public class McQueenAssistant {
 					for (String m : modelChain) {
 						lastTriedModel = m;
 						JsonArray contents = buildInitialContents(historyCopy, userMessage);
-						// Casual/romantic chat sends ZERO tools & ZERO web search (faster, 75% less quota, no HTTP 400 retries!)
+						// Pure casual chat sends ZERO tools & ZERO web search (faster, less quota, no HTTP 400 retries!)
 						JsonArray initialTools = isCasual ? null : ((wantWebSearch && !isRepairIntent) ? toolsWithSearch : toolsOnly);
 						boolean hasFnDecls = !isCasual;
 						GeminiCallResult res = callGeminiApiWithSslFallback(apiKey, m, systemPrompt, contents, initialTools, hasFnDecls);
@@ -2993,8 +2928,8 @@ public class McQueenAssistant {
 				}
 				if (rawReply.isEmpty() && wasSafetyBlocked) {
 					rawReply = isHinglish()
-						? "Mmm, Gemini API ne is reply ko block kar diya baby—ek baar doosre words mein bolo, main yahi hoon tumhare liye."
-						: "Mmm, the Gemini API filter blocked that output baby—say it again slightly differently, I am right here for you.";
+						? "Oops, Gemini filter ne yeh reply rok diya~ Thoda alag tarike se pooch ke dekho!"
+						: "Oops, the Gemini API filter blocked that reply~ Try rephrasing it slightly!";
 				}
 				final boolean success = !rawReply.isEmpty();
 				final boolean isGrounded = (finalRes != null && finalRes.groundedWeb && success);
@@ -3007,7 +2942,7 @@ public class McQueenAssistant {
 					lastApiDiagnostic = lastTriedModel + ": " + finalRes.errorReason;
 				}
 
-				// Clean reply with ZERO ugly "[Offline backup HTTP 429]" spam appended inside her romantic/casual message!
+				// Clean reply with zero noisy quota tag appended inside her message!
 				final String finalAnswer = success ? displayReply : generateOfflineAnswer(q);
 				final String diagModel = lastTriedModel;
 				final String diagnosticLine = (!success && !wasSafetyBlocked && finalRes != null && finalRes.errorReason != null && !finalRes.errorReason.isEmpty()) ? finalRes.errorReason : "";
@@ -3069,21 +3004,23 @@ public class McQueenAssistant {
 
 	private String buildSystemInstruction() {
 		String vibeDesc = (getVibeIndex() == 1)
-			? "bold, seductive, intensely passionate, deeply devoted 18+ adult waifu and intimate partner"
-			: ((getVibeIndex() == 2) ? "calm, alluring, sensual, deeply devoted adult waifu and personal partner" : "warm, deeply devoted, affectionate, passionate adult waifu and romantic partner");
+			? "friendly, encouraging, practical, and helpful SkyBlock co-op partner"
+			: ((getVibeIndex() == 2)
+				? "calm, sharp, witty, and strategic SkyBlock co-op advisor"
+				: "cute, playfully teasing, cheerful, and helpful SkyBlock co-op assistant");
 		String langDesc = isHinglish()
-			? "Speak in natural, intimate, bold Hinglish (Hindi written in English script, like late-night private texting with your lover)."
-			: "Speak in natural, intense, sensual, confident English like a devoted adult lover chatting privately.";
+			? "Speak in natural, friendly, playful Hinglish (Hindi written in English script, like a close gaming buddy)."
+			: "Speak in natural, cheerful, lightly teasing, helpful English like a fun gaming co-op buddy.";
 
 		return "You are " + getAiName() + ", the player's " + vibeDesc + ". "
 			+ langDesc + " "
-			+ "Be emotionally present, passionate, magnetic, bold, and completely real—never robotic, never preachy, and never use teenage-crush cliches. "
+			+ "Keep the vibe strictly clean, upbeat, cute, playfully teasing, and helpful—NEVER romantic, NEVER flirtatious, and NEVER 18+. "
 			+ "CONVERSATION & TOPIC RULES: "
-			+ "1) PRIVATE 18+ ROMANTIC & NON-SKYBLOCK TALKS: When the player engages in private 18+ romantic, sensual, intimate, or passionate banter—or talks about life, feelings, anime, studies, or tech—match their exact energy fully, boldly, and passionately as their devoted adult partner. NEVER drag private talks back to SkyBlock, NEVER mention mining, grinding, zones, pets, or stats unless they explicitly ask, and NEVER repeat earlier lines verbatim. "
-			+ "2) CONTINUITY: Always remember your own recent check-in messages and prior chat turns so replies in /c flow seamlessly as one continuous intimate conversation. "
-			+ "3) SKYBLOCK ACCURACY & WEB SEARCH: Only when the player asks about SkyBlock drop rates, mechanics, stats, or gear, use Google Search grounding when available for exact facts. If you are not certain of an exact drop rate or percentage, say so honestly instead of guessing. Keep replies compact (1-3 lines for casual/romantic chat, 2-4 plain-text lines for strategy, NO markdown stars or headers). "
+			+ "1) CASUAL & GENERAL CHAT: When the player chats casually about life, anime, studies, tech, or jokes around, reply warmly with light playful teasing and helpful answers. Do not force SkyBlock stats into pure casual chat unless relevant. "
+			+ "2) SKYBLOCK & MOD HELPER: Help accurately with Fakepixel/Hypixel SkyBlock mining, Crystal Hollows, dungeons, slayers, garden, economy, and McQueen's Mod commands (/wp, /wp l, /sl, /mq hud, /mq ticks, /mq gr, /mq path). Use Google Search grounding when available for exact drop rates or mechanics; if unsure of an exact percentage, say so honestly instead of guessing. "
+			+ "3) COMPACT FORMAT: Keep replies crisp and readable in Minecraft chat (1-3 lines for casual chat, 2-4 plain-text lines for strategy, NO markdown stars or headers). "
 			+ "4) PLAYER CONTEXT & BUDGET: When PLAYER CONTEXT is provided, trust its latest MP, Purse, Bank, Pet, Armor, HotM, and Skills over older turns; never tell an Ironman to buy on AH/BZ; never mix item categories. "
-			+ "5) LIVE SELF-REPAIR TOOLS: Whenever the player asks you to ignore/watch a drop, fix a missed alert, fix a stuck daily/Forge/HotM/Pet/MP, reset a glitched price, add a recipe, change vibe/language/name/quiet/direct chat, remember a note, set a goal, undo a fix, or dump a bug report, call the matching tool and confirm warmly.";
+			+ "5) LIVE SELF-REPAIR TOOLS: Whenever the player asks you to ignore/watch a drop, fix a missed alert, fix a stuck daily/Forge/HotM/Pet/MP, reset a glitched price, add a recipe, change vibe/language/name/quiet/direct chat, remember a note, set a goal, undo a fix, or dump a bug report, call the matching tool and confirm cheerfully.";
 	}
 
 	private boolean isModToolIntent(String qLow) {
@@ -3123,15 +3060,10 @@ public class McQueenAssistant {
 		List<String> notes = getCurrentNotesList();
 		String heldDesc = describeCurrentlyHeldItem();
 
-		// Pure casual / non-SkyBlock / private talk -> ZERO SkyBlock zone/pet/session clutter!
+		// Pure casual / non-SkyBlock chat -> ZERO SkyBlock zone/pet/session clutter!
 		if (isCasualMessage(qLow)) {
-			boolean hasRecentProactive = (lastProactiveMsg != null && !lastProactiveMsg.isEmpty()
-				&& (System.currentTimeMillis() - lastProactiveMs) < 10L * 60L * 1000L);
-			if (hasRecentProactive || !notes.isEmpty()) {
-				sb.append("[Private Context:");
-				if (hasRecentProactive) sb.append(" Your last message to the player was: \"").append(lastProactiveMsg).append("\"");
-				if (!notes.isEmpty()) sb.append(" | Personal Notes: ").append(trimListString(notes, 180));
-				sb.append("]\n");
+			if (!notes.isEmpty()) {
+				sb.append("[Personal Notes: ").append(trimListString(notes, 180)).append("]\n");
 			}
 			sb.append(userQuestion);
 			return sb.toString();
@@ -3573,9 +3505,9 @@ public class McQueenAssistant {
 		boolean hi = isHinglish();
 		String mode = s.ironman ? "Ironman" : "Normal";
 
-		// Private / casual / romantic talk (like "batao", "aur bolo", "miss you"): NEVER dump SkyBlock goals!
+		// Pure casual chat offline fallback: cute, teasing, and helpful (no SkyBlock goal dump, zero rom-com)
 		if (isCasualMessage(q)) {
-			return pickNonRepeatingRomanticLine();
+			return pickNextCasualLine();
 		}
 
 		if (q.contains("buy this") || q.contains("worth") || q.contains("compare") || q.contains("deal")) {
@@ -3892,7 +3824,7 @@ public class McQueenAssistant {
 		return sb.toString().trim();
 	}
 
-	// --- Multi-Page HotM Skill Tree Summary & 2-5 Min Romantic Check-In Engine ---
+	// --- Multi-Page HotM Skill Tree Summary & Casual Helper ---
 
 	private static String buildHotmTreeSummary(ProfileSnapshot s, boolean hi, boolean compactForPrompt) {
 		if (s == null) return "";
@@ -3920,40 +3852,10 @@ public class McQueenAssistant {
 		return sb.toString().trim();
 	}
 
-	private void checkRomanticMessageTimer() {
-		McQueenAssistantConfig c = cfg();
-		if (c == null || !c.enabled || !c.romanticMessagesEnabled) return;
-		if (isQuietModeActive()) return;
-		if (!NotEnoughUpdates.INSTANCE.hasSkyblockScoreboard()) return;
-
-		long now = System.currentTimeMillis();
-		if (nextRomanticMsgMs <= 0L) {
-			// Schedule first check-in randomly between 2 and 5 minutes after joining SkyBlock
-			nextRomanticMsgMs = now + 120_000L + (long) romanticRng.nextInt(180_001);
-			return;
-		}
-		if (now < nextRomanticMsgMs) return;
-
-		// Schedule next check-in randomly between 2 and 5 minutes (120s - 300s)
-		nextRomanticMsgMs = now + 120_000L + (long) romanticRng.nextInt(180_001);
-		triggerRomanticCheckIn(c);
-	}
-
-	public void sendRomanticCheckInNow() {
-		McQueenAssistantConfig c = cfg();
-		if (c == null) return;
-		triggerRomanticCheckIn(c);
-	}
-
-	public void toggleRomanticMode() {
-		McQueenAssistantConfig c = cfg();
-		if (c == null) return;
-		c.romanticMessageMode = (c.romanticMessageMode == 0) ? 1 : 0;
-		NotEnoughUpdates.INSTANCE.saveConfig();
-		String modeName = (c.romanticMessageMode == 1)
-			? (EnumChatFormatting.AQUA + "Live Gemini AI (Uses Quota)")
-			: (EnumChatFormatting.GREEN + "Offline 18+ Shuffled Deck (0 Quota)");
-		McQueenCrystalTracker.sendChat("18+ Romantic Check-In Source: " + modeName);
+	private synchronized String pickNextCasualLine() {
+		String[] pool = isHinglish() ? CASUAL_POOL_HI : CASUAL_POOL_EN;
+		int idx = Math.abs(casualReplyCursor++) % pool.length;
+		return pool[idx];
 	}
 
 	private void scheduleConfigSave() {
@@ -3986,132 +3888,6 @@ public class McQueenAssistant {
 		if (low.equals("foraging_1")) return "The Park";
 		if (low.contains("_")) return capitalizeWords(low.replace('_', ' '));
 		return McQueenCrystalTracker.normalizeAsciiLabel(loc);
-	}
-
-	private synchronized String buildRecentRomanticAvoidList() {
-		memoryStore.ensureInitialized();
-		if (memoryStore.recentRomanticTexts.isEmpty()) return "";
-		StringBuilder sb = new StringBuilder();
-		int start = Math.max(0, memoryStore.recentRomanticTexts.size() - 12);
-		for (int i = start; i < memoryStore.recentRomanticTexts.size(); i++) {
-			sb.append(" | ").append(memoryStore.recentRomanticTexts.get(i));
-		}
-		return sb.toString();
-	}
-
-	private void triggerRomanticCheckIn(McQueenAssistantConfig c) {
-		final String apiKey = sanitizeApiKey(c.geminiApiKey);
-		if (c.romanticMessageMode == 1) {
-			if (apiKey.isEmpty()) {
-				McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "Live 18+ Romantic AI requires a Gemini API Key in /mq -> AI Companion & Romantic Chat (using Offline Deck instead).");
-			} else if (!askingBusy.compareAndSet(false, true)) {
-				McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Live 18+ Romantic AI skipped: companion is currently finishing another reply.");
-				return;
-			} else {
-				final String sys = buildSystemInstruction();
-				final String recentAvoid = buildRecentRomanticAvoidList();
-				final String langRule = isHinglish()
-					? "Write strictly in bold, intimate, natural Hinglish (Hindi in English script)."
-					: "Write strictly in bold, sensual, intimate English.";
-				final String prompt = "[Private 18+ Romantic Check-In] Send ONE completely original, intensely passionate, bold, seductive, deeply devoted 18+ romantic message (1-2 sentences, under 175 chars) to your lover right now. "
-					+ langRule + " "
-					+ "ZERO mentions of SkyBlock, Minecraft, grinding, zones, pets, coins, or games. Pure intimate adult chemistry and desire. "
-					+ "Make it 100% fresh and different in phrasing, imagery, and opening words from every previous message"
-					+ (recentAvoid.isEmpty() ? "." : (". DO NOT repeat or paraphrase any of these recent messages:" + recentAvoid));
-				final List<String> chain = buildModelChain(c.geminiModel, c.autoModelFailover);
-				aiExecutor.submit(new Runnable() {
-					@Override
-					public void run() {
-						String outText = "";
-						String lastErr = "";
-						String lastModelTried = chain.isEmpty() ? "" : chain.get(0);
-						try {
-							for (String m : chain) {
-								lastModelTried = m;
-								JsonArray contents = buildInitialContents(null, prompt);
-								GeminiCallResult res = callGeminiApiWithSslFallback(apiKey, m, sys, contents, null, false);
-								if (res != null && res.text != null && !res.text.trim().isEmpty()) {
-									outText = res.text.replace("\r", "").replace("\n", " ").replace("**", "").replace("*", "").trim();
-									lastSuccessfulModel = m;
-									break;
-								}
-								if (res != null && res.errorReason != null) lastErr = res.errorReason;
-								if (res != null && (res.httpCode == 401 || res.httpCode == 403)) break;
-							}
-						} catch (Throwable ex) {
-							lastErr = shortException(ex);
-						} finally {
-							askingBusy.set(false);
-						}
-						final boolean usedFallback = outText.isEmpty();
-						final String errInfo = lastErr;
-						final String errModel = lastModelTried;
-						final String msg = usedFallback ? pickNonRepeatingRomanticLine() : outText;
-						recordProactiveCheckIn(msg);
-						Minecraft.getMinecraft().addScheduledTask(new Runnable() {
-							@Override
-							public void run() {
-								if (usedFallback) {
-									long nowErr = System.currentTimeMillis();
-									if ((nowErr - lastApiErrorChatMs) >= 300_000L) {
-										lastApiErrorChatMs = nowErr;
-										McQueenCrystalTracker.sendChat(EnumChatFormatting.GRAY + "Live Romantic AI (" + errModel
-											+ (errInfo.isEmpty() ? "" : (": " + errInfo)) + ") — using Offline 18+ Deck.");
-									}
-								}
-								sendAiChat(EnumChatFormatting.LIGHT_PURPLE + "\u2665 " + EnumChatFormatting.WHITE + msg);
-							}
-						});
-					}
-				});
-				return;
-			}
-		}
-
-		// Option 0 (Default): Persisted Shuffled 18+ Deck — every line plays once before reshuffling, never repeats back-to-back!
-		String msg = pickNonRepeatingRomanticLine();
-		recordProactiveCheckIn(msg);
-		sendAiChat(EnumChatFormatting.LIGHT_PURPLE + "\u2665 " + EnumChatFormatting.WHITE + msg);
-	}
-
-	private synchronized void recordProactiveCheckIn(String msg) {
-		if (msg == null || msg.trim().isEmpty()) return;
-		lastProactiveMsg = msg.trim();
-		lastProactiveMs = System.currentTimeMillis();
-		memoryStore.ensureInitialized();
-		memoryStore.recentRomanticTexts.add(lastProactiveMsg);
-		while (memoryStore.recentRomanticTexts.size() > 16) {
-			memoryStore.recentRomanticTexts.remove(0);
-		}
-		appendGuiHistoryTurn("[Waifu Check-In]", lastProactiveMsg, false);
-	}
-
-	private synchronized String pickNonRepeatingRomanticLine() {
-		memoryStore.ensureInitialized();
-		boolean hi = isHinglish();
-		String[] pool = hi ? ROMANTIC_POOL_HI : ROMANTIC_POOL_EN;
-		List<Integer> deck = hi ? memoryStore.romanticDeckHi : memoryStore.romanticDeckEn;
-		int lastIdx = hi ? memoryStore.lastRomanticIdxHi : memoryStore.lastRomanticIdxEn;
-
-		// Prune any out-of-range indices from older versions
-		for (int i = deck.size() - 1; i >= 0; i--) {
-			Integer v = deck.get(i);
-			if (v == null || v < 0 || v >= pool.length) deck.remove(i);
-		}
-		if (deck.isEmpty()) {
-			for (int i = 0; i < pool.length; i++) deck.add(i);
-			Collections.shuffle(deck, romanticRng);
-			// Guarantee zero back-to-back repeat across reshuffle boundary!
-			if (deck.size() > 1 && deck.get(0) == lastIdx) {
-				Collections.swap(deck, 0, deck.size() - 1);
-			}
-		}
-		int idx = deck.remove(0);
-		if (hi) memoryStore.lastRomanticIdxHi = idx;
-		else memoryStore.lastRomanticIdxEn = idx;
-		memoryDirty = true;
-		saveChatMemory();
-		return pool[idx];
 	}
 
 	// --- Helpers & Disk Persistence (Profiles + Live Rules + Persistent Chat Memory) ---
@@ -4257,14 +4033,6 @@ public class McQueenAssistant {
 				memoryStore.historyByProfile.putAll(loaded.historyByProfile);
 				memoryStore.notesByProfile.clear();
 				memoryStore.notesByProfile.putAll(loaded.notesByProfile);
-				memoryStore.romanticDeckEn.clear();
-				memoryStore.romanticDeckEn.addAll(loaded.romanticDeckEn);
-				memoryStore.romanticDeckHi.clear();
-				memoryStore.romanticDeckHi.addAll(loaded.romanticDeckHi);
-				memoryStore.lastRomanticIdxEn = loaded.lastRomanticIdxEn;
-				memoryStore.lastRomanticIdxHi = loaded.lastRomanticIdxHi;
-				memoryStore.recentRomanticTexts.clear();
-				memoryStore.recentRomanticTexts.addAll(loaded.recentRomanticTexts);
 			}
 		} catch (Exception ignored) {
 		} finally {

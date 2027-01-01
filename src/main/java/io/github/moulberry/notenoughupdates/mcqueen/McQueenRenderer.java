@@ -25,6 +25,7 @@ import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Vec3;
 import net.minecraftforge.client.event.DrawBlockHighlightEvent;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
@@ -38,6 +39,8 @@ import java.util.List;
 import java.util.Locale;
 
 public class McQueenRenderer {
+
+	private static final ResourceLocation BEACON_BEAM_TEX = new ResourceLocation("textures/entity/beacon_beam.png");
 
 	private final McQueenCrystalTracker tracker;
 	private final McQueenPathfinder pathfinder;
@@ -133,7 +136,58 @@ public class McQueenRenderer {
 
 		List<McQueenCrystalTracker.Waypoint> active = tracker.getActiveWaypoints();
 		McQueenCrystalTracker.Waypoint navTarget = tracker.getCurrentNavigationTarget(mc);
+		float coreAlpha = Math.max(0.15F, Math.min(1.0F, c.beaconCoreDensity / 100.0F));
+		float outerAlpha = Math.max(0.0F, Math.min(0.85F, c.beaconOuterDensity / 100.0F));
 
+		// =========================================================================
+		// PASS 1: Strict Depth-Tested World Geometry FIRST (prevents GL4ES depth-bleed!)
+		// =========================================================================
+		boolean pathActiveNow = nav.pathfinderEnabled && tracker.isInCrystalHollows() && pathfinder != null
+			&& pathfinder.isActive() && !pathfinder.getCurrentPath().isEmpty();
+
+		if (nav.pathfinderEnabled && tracker.isInCrystalHollows() && pathfinder != null && pathfinder.isActive()) {
+			boolean strictDepth = !nav.tracerThroughWalls;
+			renderVisualPathfinder(strictDepth, nav.pathfinderColorIndex, camX, camY, camZ);
+		}
+
+		if (nav.waypointsEnabled && nav.tracerEnabled && !pathActiveNow && navTarget != null) {
+			double tDist = McQueenCrystalTracker.distance3D(camX, camY, camZ, navTarget.x + 0.5, navTarget.y + 0.5, navTarget.z + 0.5);
+			if (tDist > 8.0 && nav.tracerThroughWalls) {
+				float[] prgb = getPathfinderColor(nav.tracerColorIndex);
+				Vec3 look = view.getLook(pt);
+				drawSingleLine(look.xCoord * 1.5, view.getEyeHeight() + look.yCoord * 1.5, look.zCoord * 1.5,
+					(navTarget.x + 0.5) - camX, (navTarget.y + 1.0) - camY, (navTarget.z + 0.5) - camZ,
+					prgb[0], prgb[1], prgb[2], 0.72F, 1.5F, !nav.tracerThroughWalls);
+			}
+		}
+
+		List<BlockPos> chests = tracker.getHighlightedChests();
+		for (int i = 0; i < chests.size(); i++) {
+			BlockPos cp = chests.get(i);
+			drawFilledBox(cp.getX() - camX, cp.getY() - camY, cp.getZ() - camZ, 1.0, 1.0F, 0.78F, 0.12F, 0.22F, true);
+			drawBoxOutline(cp.getX() - camX, cp.getY() - camY, cp.getZ() - camZ, 1.0, 1.0F, 0.88F, 0.20F, 0.95F, 2.4F, true);
+		}
+
+		if (routes.isRecording()) {
+			renderRecordingPath(mc, routes.getRecordingRoute(), camX, camY, camZ, sizeMult, cleanPill);
+		}
+
+		McQueenRoutesConfig rc = rCfg();
+		if (rc != null && rc.routesRenderEnabled) {
+			McQueenRoutes.SavedRoute activeRoute = routes.getActiveRoute();
+			if (activeRoute != null && !activeRoute.nodes.isEmpty()) {
+				boolean allow = (activeRoute.scope == McQueenRoutes.RouteScope.SKYBLOCK)
+					|| (activeRoute.scope == McQueenRoutes.RouteScope.GARDEN)
+					|| tracker.isInCrystalHollows();
+				if (allow) {
+					renderLoadedRoute(mc, c, rc, activeRoute, routes.getActiveNodeIndex(), routes.isActiveReversed(), camX, camY, camZ, sizeMult, cleanPill, pt);
+				}
+			}
+		}
+
+		// =========================================================================
+		// PASS 2: Full-ESP Animated 2-Layer Vanilla Beacons, Boxes & Floating Labels
+		// =========================================================================
 		if (nav.waypointsEnabled || c.beaconsEnabled) {
 			for (int i = 0; i < active.size(); i++) {
 				McQueenCrystalTracker.Waypoint wp = active.get(i);
@@ -143,8 +197,11 @@ public class McQueenRenderer {
 				boolean isNavTarget = (navTarget != null && wp.name != null && wp.name.equalsIgnoreCase(navTarget.name));
 
 				if ((wp.manual || c.beaconsEnabled) && !(c.hideNearEnabled && dist < 8.0)) {
-					float radius = c.slimBeam ? 0.12F : 0.26F;
-					drawBeam(wx - camX, 0.0 - camY, wz - camZ, 256.0, radius, rgb[0], rgb[1], rgb[2], isNavTarget ? 0.42F : 0.26F);
+					float innerRad = c.slimBeam ? 0.14F : 0.20F;
+					float outerRad = c.slimBeam ? 0.22F : 0.30F;
+					float targetBoost = isNavTarget ? 1.0F : 0.90F;
+					drawVanillaBeaconBeam(mc, wx - camX, 0.0 - camY, wz - camZ, 256.0, innerRad, outerRad,
+						rgb[0], rgb[1], rgb[2], Math.min(1.0F, coreAlpha * targetBoost), outerAlpha, pt);
 					drawBoxOutline(wp.x - camX, wp.y - camY, wp.z - camZ, 1.0, rgb[0], rgb[1], rgb[2], isNavTarget ? 0.96F : 0.78F, isNavTarget ? 2.4F : 1.7F, false);
 				}
 
@@ -169,62 +226,37 @@ public class McQueenRenderer {
 			}
 		}
 
-		// Through-Walls Shortcut Tracer ONLY when user explicitly turns Through-Walls Shortcut ON!
-		boolean pathActiveNow = nav.pathfinderEnabled && tracker.isInCrystalHollows() && pathfinder != null
-			&& pathfinder.isActive() && !pathfinder.getCurrentPath().isEmpty();
-		if (nav.waypointsEnabled && nav.tracerThroughWalls && nav.tracerEnabled && !pathActiveNow && navTarget != null) {
-			double tDist = McQueenCrystalTracker.distance3D(camX, camY, camZ, navTarget.x + 0.5, navTarget.y + 0.5, navTarget.z + 0.5);
-			if (tDist > 8.0) {
-				float[] prgb = getPathfinderColor(nav.tracerColorIndex);
-				Vec3 look = view.getLook(pt);
-				drawSingleLine(look.xCoord * 1.5, view.getEyeHeight() + look.yCoord * 1.5, look.zCoord * 1.5,
-					(navTarget.x + 0.5) - camX, (navTarget.y + 1.0) - camY, (navTarget.z + 0.5) - camZ,
-					prgb[0], prgb[1], prgb[2], 0.72F, 1.5F);
-			}
-		}
+		// NEU-Style Metal Detector Multi-Guess ESP Beacons (Guess A/B, Treasure?, Treasure!)
+		List<BlockPos> mdGuesses = tracker.getMetalDetectorGuesses();
+		if (!mdGuesses.isEmpty()) {
+			boolean confirmed = tracker.isMetalDetectorConfirmed();
+			float[] mdRgb = getMetalDetectorColor(c.metalDetectorColorIndex);
+			float bigLabelScale = Math.max(sizeMult * 1.45F, 1.15F);
+			for (int i = 0; i < mdGuesses.size(); i++) {
+				BlockPos gp = mdGuesses.get(i);
+				double tx = gp.getX() + 0.5, ty = gp.getY() + 0.5, tz = gp.getZ() + 0.5;
+				double dist = McQueenCrystalTracker.distance3D(camX, camY, camZ, tx, ty, tz);
+				float innerRad = c.slimBeam ? 0.16F : 0.20F;
+				float outerRad = c.slimBeam ? 0.24F : 0.30F;
+				drawVanillaBeaconBeam(mc, tx - camX, gp.getY() - camY, tz - camZ, 256.0, innerRad, outerRad,
+					mdRgb[0], mdRgb[1], mdRgb[2], coreAlpha, outerAlpha, pt);
+				drawFilledBox(gp.getX() - camX, gp.getY() - camY, gp.getZ() - camZ, 1.0, mdRgb[0], mdRgb[1], mdRgb[2], 0.20F, false);
+				drawBoxOutline(gp.getX() - camX, gp.getY() - camY, gp.getZ() - camZ, 1.0, mdRgb[0], mdRgb[1], mdRgb[2], 0.96F, 2.5F, false);
 
-		// Strictly Open-Cave 3D Pathfinder (Through-Walls OFF = strict hardware GL_DEPTH_TEST!)
-		if (nav.pathfinderEnabled && tracker.isInCrystalHollows() && pathfinder != null && pathfinder.isActive()) {
-			boolean strictDepth = !nav.tracerThroughWalls;
-			renderVisualPathfinder(strictDepth, nav.pathfinderColorIndex, camX, camY, camZ);
-		}
-
-		BlockPos treasure = tracker.getSolvedTreasurePos();
-		if (treasure != null) {
-			double tx = treasure.getX() + 0.5, ty = treasure.getY() + 0.5, tz = treasure.getZ() + 0.5;
-			double dist = McQueenCrystalTracker.distance3D(camX, camY, camZ, tx, ty, tz);
-			drawBeam(tx - camX, treasure.getY() - camY, tz - camZ, 24.0, 0.12F, 1.0F, 0.85F, 0.1F, 0.42F);
-			drawFilledBox(treasure.getX() - camX, treasure.getY() - camY, treasure.getZ() - camZ, 1.0, 1.0F, 0.85F, 0.1F, 0.25F, false);
-			drawBoxOutline(treasure.getX() - camX, treasure.getY() - camY, treasure.getZ() - camZ, 1.0, 1.0F, 0.92F, 0.2F, 0.95F, 2.5F, false);
-			if (cleanPill) {
-				drawOutlinedPillLabel(mc, EnumChatFormatting.GOLD + "Treasure! " + EnumChatFormatting.WHITE + (int) Math.round(dist) + "m", "",
-					tx - camX, (treasure.getY() + 1.6) - camY, tz - camZ, dist, sizeMult, 1.0F, 0.85F, 0.15F, 0xFFFFD700);
-			} else {
-				drawCleanFloatingLabel(mc, "Treasure!", (int) Math.round(dist) + "m", tx - camX, (treasure.getY() + 1.6) - camY, tz - camZ, dist, sizeMult, 0xFFFFD700);
-			}
-		}
-
-		List<BlockPos> chests = tracker.getHighlightedChests();
-		for (int i = 0; i < chests.size(); i++) {
-			BlockPos cp = chests.get(i);
-			drawFilledBox(cp.getX() - camX, cp.getY() - camY, cp.getZ() - camZ, 1.0, 1.0F, 0.78F, 0.12F, 0.22F, true);
-			drawBoxOutline(cp.getX() - camX, cp.getY() - camY, cp.getZ() - camZ, 1.0, 1.0F, 0.88F, 0.20F, 0.95F, 2.4F, true);
-		}
-
-		if (routes.isRecording()) {
-			renderRecordingPath(mc, routes.getRecordingRoute(), camX, camY, camZ, sizeMult, cleanPill);
-		}
-
-		McQueenRoutesConfig rc = rCfg();
-		if (rc != null && rc.routesRenderEnabled) {
-			McQueenRoutes.SavedRoute activeRoute = routes.getActiveRoute();
-			if (activeRoute != null && !activeRoute.nodes.isEmpty()) {
-				boolean allow = (activeRoute.scope == McQueenRoutes.RouteScope.SKYBLOCK)
-					|| (activeRoute.scope == McQueenRoutes.RouteScope.GARDEN)
-					|| tracker.isInCrystalHollows();
-				if (allow) {
-					renderLoadedRoute(mc, c, rc, activeRoute, routes.getActiveNodeIndex(), routes.isActiveReversed(), camX, camY, camZ, sizeMult, cleanPill);
+				String title;
+				int titleColor;
+				if (mdGuesses.size() > 1) {
+					title = "Guess " + (char) ('A' + Math.min(i, 25));
+					titleColor = 0xFFFFFFFF;
+				} else if (confirmed) {
+					title = "Treasure!";
+					titleColor = rgbToInt(mdRgb[0], mdRgb[1], mdRgb[2]);
+				} else {
+					title = "Treasure?";
+					titleColor = 0xFFFFFF55;
 				}
+				drawCleanFloatingLabel(mc, title, (int) Math.round(dist) + "m",
+					tx - camX, (gp.getY() + 2.4) - camY, tz - camZ, dist, bigLabelScale, titleColor);
 			}
 		}
 	}
@@ -250,6 +282,7 @@ public class McQueenRenderer {
 		GlStateManager.disableLighting();
 		if (depthTest) {
 			GlStateManager.enableDepth();
+			GlStateManager.depthFunc(GL11.GL_LEQUAL);
 			GL11.glEnable(GL11.GL_DEPTH_TEST);
 			GL11.glDepthFunc(GL11.GL_LEQUAL);
 		} else {
@@ -796,7 +829,7 @@ public class McQueenRenderer {
 		}
 	}
 
-	private void renderLoadedRoute(Minecraft mc, McQueenHollowsConfig hc, McQueenRoutesConfig rc, McQueenRoutes.SavedRoute route, int activeIdx, boolean reversed, double camX, double camY, double camZ, float sizeMult, boolean cleanPill) {
+	private void renderLoadedRoute(Minecraft mc, McQueenHollowsConfig hc, McQueenRoutesConfig rc, McQueenRoutes.SavedRoute route, int activeIdx, boolean reversed, double camX, double camY, double camZ, float sizeMult, boolean cleanPill, float pt) {
 		List<McQueenRoutes.PathNode> nodes = route.nodes;
 		int size = nodes.size();
 		if (size == 0) return;
@@ -828,7 +861,9 @@ public class McQueenRenderer {
 			if (isCur) {
 				drawBoxOutline((n.x - 0.5) - camX, n.y - camY, (n.z - 0.5) - camZ, 1.0, 0.15F, 1.0F, 0.45F, 0.95F, 2.5F, false);
 				if (!(hc.hideNearEnabled && dist < 5.0)) {
-					drawBeam(n.x - camX, n.y - camY, n.z - camZ, 18.0, 0.10F, 0.15F, 1.0F, 0.45F, 0.30F);
+					float coreA = Math.max(0.15F, Math.min(1.0F, hc.beaconCoreDensity / 100.0F));
+					float outerA = Math.max(0.0F, Math.min(0.85F, hc.beaconOuterDensity / 100.0F));
+					drawVanillaBeaconBeam(mc, n.x - camX, n.y - camY, n.z - camZ, 24.0, 0.12F, 0.20F, 0.15F, 1.0F, 0.45F, coreA, outerA, pt);
 				}
 				if (cleanPill) drawOutlinedPillLabel(mc, route.name + " #" + (i + 1) + " " + (int) Math.round(dist) + "m", "", n.x - camX, (n.y + 1.6) - camY, n.z - camZ, dist, sizeMult, 0.20F, 1.0F, 0.45F, 0xFF33FF77);
 				else drawCleanFloatingLabel(mc, route.name + " #" + (i + 1), (int) Math.round(dist) + "m", n.x - camX, (n.y + 1.6) - camY, n.z - camZ, dist, sizeMult, 0xFF33FF77);
@@ -857,6 +892,7 @@ public class McQueenRenderer {
 		GlStateManager.disableLighting();
 		if (depthTestLine) {
 			GlStateManager.enableDepth();
+			GlStateManager.depthFunc(GL11.GL_LEQUAL);
 			GL11.glEnable(GL11.GL_DEPTH_TEST);
 			GL11.glDepthFunc(GL11.GL_LEQUAL);
 		} else {
@@ -935,6 +971,17 @@ public class McQueenRenderer {
 				return new float[]{((col >> 16) & 255) / 255.0F, ((col >> 8) & 255) / 255.0F, (col & 255) / 255.0F};
 			}
 			default: return new float[]{0.15F, 0.90F, 1.0F};
+		}
+	}
+
+	private static float[] getMetalDetectorColor(int idx) {
+		switch (idx) {
+			case 1: return new float[]{0.15F, 0.95F, 1.00F}; // Cyan
+			case 2: return new float[]{1.00F, 0.25F, 0.95F}; // Magenta
+			case 3: return new float[]{1.00F, 0.85F, 0.12F}; // Gold
+			case 4: return new float[]{1.00F, 0.22F, 0.22F}; // Red
+			case 5: return new float[]{0.96F, 0.96F, 1.00F}; // White
+			default: return new float[]{0.12F, 1.00F, 0.28F}; // Neon Green (high contrast vs Divan gold!)
 		}
 	}
 
@@ -1083,44 +1130,73 @@ public class McQueenRenderer {
 		GlStateManager.popMatrix();
 	}
 
-	private void drawBeam(double x, double y, double z, double height, float radius, float r, float g, float b, float a) {
+	/**
+	 * Renders a true animated 2-layer vanilla Minecraft beacon beam (dense rotating inner core
+	 * + softer transparent outer glow sleeve + continuous upward scroll) with full through-wall ESP.
+	 * 100% GL4ES Plus safe (uses built-in textures/entity/beacon_beam.png, zero custom shaders).
+	 */
+	private void drawVanillaBeaconBeam(
+		Minecraft mc, double x, double y, double z, double height,
+		float coreRadius, float outerRadius,
+		float r, float g, float b, float coreAlpha, float outerAlpha, float partialTicks
+	) {
+		if (mc == null || mc.theWorld == null) return;
+		double totalTime = (double) mc.theWorld.getTotalWorldTime() + (double) partialTicks;
+		double scrollRaw = -totalTime * 0.2D;
+		double vOffset = scrollRaw - Math.floor(scrollRaw);
+
 		GlStateManager.pushMatrix();
-		GlStateManager.disableTexture2D();
+		GlStateManager.translate(x, y, z);
+		GlStateManager.enableTexture2D();
+		mc.getTextureManager().bindTexture(BEACON_BEAM_TEX);
+		GL11.glTexParameterf(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_REPEAT);
+		GL11.glTexParameterf(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_REPEAT);
 		GlStateManager.disableLighting();
 		GlStateManager.disableCull();
 		GlStateManager.disableDepth();
+		GL11.glDisable(GL11.GL_DEPTH_TEST);
 		GlStateManager.depthMask(false);
 		GlStateManager.enableBlend();
 		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
 
 		Tessellator tess = Tessellator.getInstance();
 		WorldRenderer wr = tess.getWorldRenderer();
-		double minX = x - radius, maxX = x + radius, minZ = z - radius, maxZ = z + radius, maxY = y + height;
 
-		wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-		wr.pos(minX, y, minZ).color(r, g, b, a).endVertex();
-		wr.pos(maxX, y, minZ).color(r, g, b, a).endVertex();
-		wr.pos(maxX, maxY, minZ).color(r, g, b, a).endVertex();
-		wr.pos(minX, maxY, minZ).color(r, g, b, a).endVertex();
+		// Layer 1: Dense Rotating Inner Core
+		double angle = (totalTime * 2.25D) * Math.PI / 180.0D;
+		double cosA = Math.cos(angle);
+		double sinA = Math.sin(angle);
+		double cr = coreRadius;
+		double x1 = -cr * cosA + cr * sinA, z1 = -cr * sinA - cr * cosA;
+		double x2 =  cr * cosA + cr * sinA, z2 =  cr * sinA - cr * cosA;
+		double x3 =  cr * cosA - cr * sinA, z3 =  cr * sinA + cr * cosA;
+		double x4 = -cr * cosA - cr * sinA, z4 = -cr * sinA + cr * cosA;
 
-		wr.pos(maxX, y, maxZ).color(r, g, b, a).endVertex();
-		wr.pos(minX, y, maxZ).color(r, g, b, a).endVertex();
-		wr.pos(minX, maxY, maxZ).color(r, g, b, a).endVertex();
-		wr.pos(maxX, maxY, maxZ).color(r, g, b, a).endVertex();
+		double v1 = -1.0D + vOffset;
+		double v2Core = height * (0.5D / Math.max(0.05D, cr)) + v1;
 
-		wr.pos(minX, y, maxZ).color(r, g, b, a).endVertex();
-		wr.pos(minX, y, minZ).color(r, g, b, a).endVertex();
-		wr.pos(minX, maxY, minZ).color(r, g, b, a).endVertex();
-		wr.pos(minX, maxY, maxZ).color(r, g, b, a).endVertex();
-
-		wr.pos(maxX, y, minZ).color(r, g, b, a).endVertex();
-		wr.pos(maxX, y, maxZ).color(r, g, b, a).endVertex();
-		wr.pos(maxX, maxY, maxZ).color(r, g, b, a).endVertex();
-		wr.pos(maxX, maxY, minZ).color(r, g, b, a).endVertex();
+		wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+		addBeaconQuad(wr, x1, z1, x2, z2, 0.0D, height, v1, v2Core, r, g, b, coreAlpha);
+		addBeaconQuad(wr, x2, z2, x3, z3, 0.0D, height, v1, v2Core, r, g, b, coreAlpha);
+		addBeaconQuad(wr, x3, z3, x4, z4, 0.0D, height, v1, v2Core, r, g, b, coreAlpha);
+		addBeaconQuad(wr, x4, z4, x1, z1, 0.0D, height, v1, v2Core, r, g, b, coreAlpha);
 		tess.draw();
+
+		// Layer 2: Soft Transparent Outer Glow Sleeve (user-adjustable density, 0% hides outer sleeve)
+		if (outerAlpha > 0.01F && outerRadius > coreRadius) {
+			double or = outerRadius;
+			double v2Outer = height + v1;
+			wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+			addBeaconQuad(wr, -or, -or,  or, -or, 0.0D, height, v1, v2Outer, r, g, b, outerAlpha);
+			addBeaconQuad(wr,  or, -or,  or,  or, 0.0D, height, v1, v2Outer, r, g, b, outerAlpha);
+			addBeaconQuad(wr,  or,  or, -or,  or, 0.0D, height, v1, v2Outer, r, g, b, outerAlpha);
+			addBeaconQuad(wr, -or,  or, -or, -or, 0.0D, height, v1, v2Outer, r, g, b, outerAlpha);
+			tess.draw();
+		}
 
 		GlStateManager.depthMask(true);
 		GlStateManager.enableDepth();
+		GlStateManager.depthFunc(GL11.GL_LEQUAL);
 		GL11.glEnable(GL11.GL_DEPTH_TEST);
 		GL11.glDepthFunc(GL11.GL_LEQUAL);
 		GlStateManager.enableCull();
@@ -1128,6 +1204,17 @@ public class McQueenRenderer {
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		GlStateManager.popMatrix();
+	}
+
+	private static void addBeaconQuad(
+		WorldRenderer wr, double ax, double az, double bx, double bz,
+		double minY, double maxY, double vStart, double vEnd,
+		float r, float g, float b, float a
+	) {
+		wr.pos(ax, maxY, az).tex(1.0D, vEnd).color(r, g, b, a).endVertex();
+		wr.pos(ax, minY, az).tex(1.0D, vStart).color(r, g, b, a).endVertex();
+		wr.pos(bx, minY, bz).tex(0.0D, vStart).color(r, g, b, a).endVertex();
+		wr.pos(bx, maxY, bz).tex(0.0D, vEnd).color(r, g, b, a).endVertex();
 	}
 
 	private void drawFilledBox(double x, double y, double z, double size, float r, float g, float b, float a, boolean useDepth) {
@@ -1197,11 +1284,19 @@ public class McQueenRenderer {
 		GlStateManager.popMatrix();
 	}
 
-	private void drawSingleLine(double x1, double y1, double z1, double x2, double y2, double z2, float r, float g, float b, float a, float width) {
+	private void drawSingleLine(double x1, double y1, double z1, double x2, double y2, double z2, float r, float g, float b, float a, float width, boolean useDepth) {
 		GlStateManager.pushMatrix();
 		GlStateManager.disableTexture2D();
 		GlStateManager.disableLighting();
-		GlStateManager.disableDepth();
+		if (useDepth) {
+			GlStateManager.enableDepth();
+			GlStateManager.depthFunc(GL11.GL_LEQUAL);
+			GL11.glEnable(GL11.GL_DEPTH_TEST);
+			GL11.glDepthFunc(GL11.GL_LEQUAL);
+		} else {
+			GlStateManager.disableDepth();
+			GL11.glDisable(GL11.GL_DEPTH_TEST);
+		}
 		GlStateManager.depthMask(false);
 		GlStateManager.enableBlend();
 		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);

@@ -761,6 +761,7 @@ public class McQueenGemstoneRoute {
 			GL11.glDisable(GL11.GL_DEPTH_TEST);
 		} else {
 			GlStateManager.enableDepth();
+			GlStateManager.depthFunc(GL11.GL_LEQUAL);
 			GL11.glEnable(GL11.GL_DEPTH_TEST);
 			GL11.glDepthFunc(GL11.GL_LEQUAL);
 		}
@@ -839,6 +840,7 @@ public class McQueenGemstoneRoute {
 			GL11.glLineWidth(1.0f);
 			GlStateManager.depthMask(true);
 			GlStateManager.enableDepth();
+			GlStateManager.depthFunc(GL11.GL_LEQUAL);
 			GL11.glEnable(GL11.GL_DEPTH_TEST);
 			GL11.glDepthFunc(GL11.GL_LEQUAL);
 			GlStateManager.enableCull();
