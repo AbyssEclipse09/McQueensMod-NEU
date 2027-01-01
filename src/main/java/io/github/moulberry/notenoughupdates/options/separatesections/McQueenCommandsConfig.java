@@ -35,16 +35,16 @@ public class McQueenCommandsConfig {
 
 	@ConfigOption(
 		name = "Print Full Command List in Chat (/mq help)",
-		desc = "Prints the complete McQueen's mod [Fakepixel] v1.2.2 command reference directly into your chat"
+		desc = "Prints the complete McQueen's mod [Fakepixel] v1.2.3 command reference directly into your chat"
 	)
 	@ConfigEditorButton(buttonText = "Print Help")
 	public Runnable printHelpBtn = () -> McQueenManager.getInstance().printHelpToChat();
 
-	// --- 1. AI Companion & Romantic Chat ---
+	// --- 1. AI Companion ---
 
 	@ConfigOption(
-		name = "1. AI Companion & 18+ Romantic Chat",
-		desc = "Private companion chat, 18+ romantic check-ins, profile scanner, and live self-repair tools"
+		name = "1. AI Companion",
+		desc = "Private SkyBlock co-op companion chat, profile scanner, and live self-repair tools"
 	)
 	@ConfigEditorAccordion(id = 1)
 	public boolean aiAccordion = true;
@@ -75,14 +75,9 @@ public class McQueenCommandsConfig {
 	public Runnable cmdDirectChat = () -> McQueenManager.getInstance().getAssistant().toggleDirectChatMode();
 
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "/mq quiet [minutes | off]", desc = "Pause romantic check-ins and ambient banter while keeping Mega Rare Drop & critical alerts active")
+	@ConfigOption(name = "/mq quiet [minutes | off]", desc = "Pause ambient co-op banter while keeping Mega Rare Drop & critical alerts active")
 	@ConfigEditorButton(buttonText = "Quiet 30m")
 	public Runnable cmdQuiet = () -> McQueenManager.getInstance().getAssistant().toggleQuietMode();
-
-	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "/mq romantic [test | mode]", desc = "Toggle 18+ Romantic Check-Ins ON/OFF, send an immediate test message, or switch between Offline Deck and Live Gemini AI")
-	@ConfigEditorButton(buttonText = "Test Now")
-	public Runnable cmdRomanticTest = () -> McQueenManager.getInstance().getAssistant().sendRomanticCheckInNow();
 
 	@ConfigAccordionId(id = 1)
 	@ConfigOption(name = "/mq bugdump [reason]", desc = "Export a clean diagnostic report to config/notenoughupdates/mcqueen_bug_report.txt")
@@ -99,12 +94,12 @@ public class McQueenCommandsConfig {
 	public boolean hollowsAccordion = false;
 
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(name = "/mq wp [list | cn | pause | stop | reset]  (or V key)", desc = "Open Radial Waypoint Selector wheel, switch to Waypoint List, or target Crystal Nucleus")
+	@ConfigOption(name = "/wp [l | list | cn | pause | stop | reset]  (or /mq wp, V key)", desc = "Shortcut to open Radial Waypoint Selector wheel, jump to Waypoint List (/wp l), or target Crystal Nucleus")
 	@ConfigEditorButton(buttonText = "Open Wheel")
 	public Runnable cmdWpWheel = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenWaypointWheelGui();
 
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(name = "/mq wp list  (alias: /mq nav list)", desc = "Open the full Waypoint List and quick visual toggles panel")
+	@ConfigOption(name = "/wp l  |  /mq wp list", desc = "Open the full Waypoint List and quick visual toggles panel directly")
 	@ConfigEditorButton(buttonText = "Open List")
 	public Runnable cmdWpList = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenWaypointListGui();
 
@@ -265,7 +260,12 @@ public class McQueenCommandsConfig {
 	public Runnable cmdGlint = () -> copyCommand("/mq glint");
 
 	@ConfigAccordionId(id = 6)
-	@ConfigOption(name = "/mq inv  |  /mq cust  |  /mq ench  |  /mq slotlock", desc = "Open Inventory Button Editor, Item Customizer, Custom Enchant Colors, or Slot Locking")
+	@ConfigOption(name = "/sl [1-9 | 1-36 | list | clear | on | off | key]  (alias: /mq slotlock)", desc = "Instantly lock/unlock held hotbar slot or any slot by number — reliable backup for mobile Slot Locking")
+	@ConfigEditorButton(buttonText = "Copy /sl")
+	public Runnable cmdSlotLock = () -> copyCommand("/sl");
+
+	@ConfigAccordionId(id = 6)
+	@ConfigOption(name = "/mq inv  |  /mq cust  |  /mq ench", desc = "Open Inventory Button Editor, Item Customizer, or Custom Enchant Colors")
 	@ConfigEditorButton(buttonText = "Copy /mq cust")
 	public Runnable cmdNeuTools = () -> copyCommand("/mq cust");
 

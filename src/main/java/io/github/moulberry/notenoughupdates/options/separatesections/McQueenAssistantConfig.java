@@ -29,7 +29,7 @@ public class McQueenAssistantConfig {
 
 	// --- Subsection 1: Companion Identity & Chat Mode ---
 
-	@ConfigOption(name = "Companion Identity & Chat Mode", desc = "Customize your companion name (/mq ai name), personality, language, Direct Chat (/mq chat), and banter")
+	@ConfigOption(name = "Companion Identity & Chat Mode", desc = "Customize your companion name (/mq ai name), personality, language, Direct Chat (/mq chat), and co-op banter")
 	@ConfigEditorAccordion(id = 1)
 	public boolean personaAccordion = true;
 
@@ -42,8 +42,8 @@ public class McQueenAssistantConfig {
 	@Expose
 	@ConfigAccordionId(id = 1)
 	@ConfigOption(name = "Companion Personality", desc = "Choose how she talks to you in private chat, reactions, and /c replies")
-	@ConfigEditorDropdown(values = {"Sweet & Devoted", "Bold & Seductive", "Calm & Alluring"})
-	public int vibeIndex = 1;
+	@ConfigEditorDropdown(values = {"Cute & Teasing", "Helpful Co-op", "Calm Strategist"})
+	public int vibeIndex = 0;
 
 	@Expose
 	@ConfigAccordionId(id = 1)
@@ -69,65 +69,42 @@ public class McQueenAssistantConfig {
 	@ConfigEditorBoolean
 	public boolean autoGreetOnJoin = true;
 
-	// --- Subsection 2: 18+ Romantic Check-In Messages ---
-
-	@ConfigOption(name = "18+ Romantic Check-In Messages", desc = "Non-repeating 18+ romantic messages every 2-5 minutes in English or Hinglish (pauses automatically in /mq quiet)")
-	@ConfigEditorAccordion(id = 2)
-	public boolean romanticAccordion = true;
-
-	@Expose
-	@ConfigAccordionId(id = 2)
-	@ConfigOption(name = "Enable 18+ Romantic Check-In Messages", desc = "Sends bold, intimate, non-repeating 18+ romantic check-in messages every 2-5 minutes")
-	@ConfigEditorBoolean
-	public boolean romanticMessagesEnabled = true;
-
-	@Expose
-	@ConfigAccordionId(id = 2)
-	@ConfigOption(name = "Romantic Message Source", desc = "Offline Non-Repeating Deck uses a disk-saved shuffled 18+ deck (0 quota); Live Gemini AI generates fresh unique messages using your API key")
-	@ConfigEditorDropdown(values = {"Offline Non-Repeating Deck (0 Quota)", "Live Gemini AI (Uses Quota)"})
-	public int romanticMessageMode = 0;
-
-	@ConfigAccordionId(id = 2)
-	@ConfigOption(name = "Send Romantic Check-In Now (/mq romantic test)", desc = "Trigger one immediate 18+ romantic check-in message in chat to test your active source and language")
-	@ConfigEditorButton(buttonText = "Send Now")
-	public Runnable testRomanticBtn = () -> McQueenManager.getInstance().getAssistant().sendRomanticCheckInNow();
-
-	// --- Subsection 3: Live Gemini API & Self-Repair ---
+	// --- Subsection 2: Live Gemini API & Self-Repair ---
 
 	@ConfigOption(name = "Live Gemini API & Self-Repair Settings", desc = "Works offline by default. Paste a free Google AI Studio key for live conversation and in-game self-repair")
-	@ConfigEditorAccordion(id = 3)
+	@ConfigEditorAccordion(id = 2)
 	public boolean apiAccordion = false;
 
 	@Expose
-	@ConfigAccordionId(id = 3)
+	@ConfigAccordionId(id = 2)
 	@ConfigOption(name = "Gemini API Key (Optional)", desc = "Paste your free Google AI Studio API key (leave blank for Offline Smart Planner)")
 	@ConfigEditorText
 	public String geminiApiKey = "";
 
 	@Expose
-	@ConfigAccordionId(id = 3)
+	@ConfigAccordionId(id = 2)
 	@ConfigOption(name = "Gemini Model Identifier", desc = "Exact model name tried first (free tier: gemini-helium, gemini-3.8-flash, gemini-3.5-flash-lite, gemini-3.1-flash-lite)")
 	@ConfigEditorText
 	public String geminiModel = "gemini-helium";
 
 	@Expose
-	@ConfigAccordionId(id = 3)
+	@ConfigAccordionId(id = 2)
 	@ConfigOption(name = "Automatic Model Failover", desc = "OFF = strictly use ONLY the Model Identifier above; ON = automatically fall back to backup Flash models if rate-limited or unavailable")
 	@ConfigEditorBoolean
 	public boolean autoModelFailover = true;
 
 	@Expose
-	@ConfigAccordionId(id = 3)
+	@ConfigAccordionId(id = 2)
 	@ConfigOption(name = "Live Web Search Grounding (Paid Tier Only)", desc = "OFF recommended for Free API Keys (Google Search grounding is paid-tier on Gemini 3+/Helium and can trigger quota/400 errors)")
 	@ConfigEditorBoolean
 	public boolean webSearchEnabled = false;
 
-	@ConfigAccordionId(id = 3)
+	@ConfigAccordionId(id = 2)
 	@ConfigOption(name = "Reset Current Profile Snapshot", desc = "Clear cached Skills, Bank, and Menus for this profile so she scans fresh")
 	@ConfigEditorButton(buttonText = "Reset Profile")
 	public Runnable resetProfileBtn = () -> McQueenManager.getInstance().getAssistant().resetCurrentProfileSnapshot();
 
-	@ConfigAccordionId(id = 3)
+	@ConfigAccordionId(id = 2)
 	@ConfigOption(name = "Reset Live Self-Repair Rules", desc = "Restore default drop filters, chat triggers, and live repair overrides")
 	@ConfigEditorButton(buttonText = "Reset Rules")
 	public Runnable resetRulesBtn = () -> McQueenManager.getInstance().getAssistant().resetLiveRules(true);

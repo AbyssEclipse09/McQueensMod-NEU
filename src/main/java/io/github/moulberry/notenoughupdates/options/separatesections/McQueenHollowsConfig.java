@@ -63,8 +63,20 @@ public class McQueenHollowsConfig {
 	@Expose
 	@ConfigAccordionId(id = 1)
 	@ConfigOption(name = "Manual Beam Color", desc = "Fallback beacon color used when Automatic Color by Structure is turned OFF")
-	@ConfigEditorDropdown(values = {"Cyan", "Gold", "Green", "Pink", "Red", "White"})
+	@ConfigEditorDropdown(values = {"Cyan", "Green", "Gold", "Red", "Purple", "Pink", "White", "Rainbow"})
 	public int beamColorIndex = 0;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Beacon Inner Core Density (%)", desc = "Opacity/density of the rotating inner core on EVERY beacon (Structures, Waypoints, Metal Detector & Routes)")
+	@ConfigEditorSlider(minValue = 20, maxValue = 100, minStep = 5)
+	public int beaconCoreDensity = 90;
+
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Beacon Outer Glow Density (%)", desc = "Transparency/density of the outer glow sleeve on EVERY beacon (0% hides outer sleeve for a razor-thin core)")
+	@ConfigEditorSlider(minValue = 0, maxValue = 80, minStep = 5)
+	public int beaconOuterDensity = 28;
 
 	@Expose
 	@ConfigAccordionId(id = 1)
@@ -114,9 +126,15 @@ public class McQueenHollowsConfig {
 
 	@Expose
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(name = "Metal Detector Solver", desc = "Solve Mines of Divan treasure chest locations from Metal Detector distance readings")
+	@ConfigOption(name = "Metal Detector Solver", desc = "Solve Mines of Divan treasure chest locations with NEU-style Guess A/B, Treasure?, and Treasure! ESP beacons")
 	@ConfigEditorBoolean
 	public boolean metalDetectorEnabled = true;
+
+	@Expose
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "Metal Detector Beacon Color", desc = "Color for Metal Detector Treasure & Guess beacons (Neon Green stands out clearly over Mines of Divan gold floors)")
+	@ConfigEditorDropdown(values = {"Neon Green", "Cyan", "Magenta", "Gold", "Red", "White"})
+	public int metalDetectorColorIndex = 0;
 
 	@Expose
 	@ConfigAccordionId(id = 2)

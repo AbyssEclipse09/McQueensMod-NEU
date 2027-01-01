@@ -43,7 +43,7 @@ public class SlotLocking {
 		desc = "Allows you to lock slots and create slot bindings"
 	)
 	@ConfigEditorBoolean
-	public boolean enableSlotLocking = false;
+	public boolean enableSlotLocking = true;
 
 	@Expose
 	@ConfigOption(
