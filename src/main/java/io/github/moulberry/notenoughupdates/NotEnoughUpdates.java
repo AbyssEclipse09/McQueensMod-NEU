@@ -579,6 +579,7 @@ public class NotEnoughUpdates {
 		if (config.mcqueenQol.customizer == null) config.mcqueenQol.customizer = new McQueenCustomizerConfig();
 		if (config.mcqueenCommands == null) config.mcqueenCommands = new McQueenCommandsConfig();
 		migrateMcQueenConfigToV122();
+		migrateMcQueenConfigToV123();
 		// Disable all heavy unused NEU GUIs, overlays, blur shaders, and updaters for mobile FPS
 		config.about.autoUpdates = false;
 		config.apiData.autoupdate_new = false;
@@ -741,6 +742,25 @@ public class NotEnoughUpdates {
 			config.mcqueenAssistant.webSearchEnabled = false;
 		}
 		config.mcqueenHud.configSchemaVersion = 122;
+		saveConfig();
+	}
+
+	/**
+	 * One-time migration to McQueen v1.2.3: ensures Slot Locking is enabled by default,
+	 * keeps wall-respecting tracers, and resets companion personality cleanly to Cute & Teasing.
+	 */
+	private void migrateMcQueenConfigToV123() {
+		if (config == null || config.mcqueenHud == null || config.mcqueenHud.configSchemaVersion >= 123) return;
+		if (config.slotLocking != null) {
+			config.slotLocking.enableSlotLocking = true;
+		}
+		if (config.mcqueenAssistant != null) {
+			config.mcqueenAssistant.vibeIndex = 0;
+		}
+		if (config.mcqueenHollows != null && config.mcqueenHollows.navigation != null) {
+			config.mcqueenHollows.navigation.tracerThroughWalls = false;
+		}
+		config.mcqueenHud.configSchemaVersion = 123;
 		saveConfig();
 	}
 
