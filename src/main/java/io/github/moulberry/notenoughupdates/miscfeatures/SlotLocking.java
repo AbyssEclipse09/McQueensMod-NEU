@@ -63,7 +63,9 @@ import org.lwjgl.util.vector.Vector2f;
 
 import java.io.File;
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -220,6 +222,7 @@ public class SlotLocking {
 
 	private Slot lastHoveredPlayerSlot = null;
 	private long lastHoveredSlotMs = 0L;
+	private long lastLockToggleMs = 0L;
 	private static java.lang.reflect.Field mcqueenSlotField = null;
 	private static boolean mcqueenSlotFieldInit = false;
 
@@ -262,7 +265,7 @@ public class SlotLocking {
 		if (fallback != null && fallback.inventory == Minecraft.getMinecraft().thePlayer.inventory) {
 			return fallback;
 		}
-		if (lastHoveredPlayerSlot != null && (System.currentTimeMillis() - lastHoveredSlotMs) < 1200L) {
+		if (lastHoveredPlayerSlot != null && (System.currentTimeMillis() - lastHoveredSlotMs) < 3500L) {
 			return lastHoveredPlayerSlot;
 		}
 		return null;
@@ -345,6 +348,21 @@ public class SlotLocking {
 		return false;
 	}
 
+	private boolean isLockKeyPressedReliable(int key) {
+		if (key <= 0) return false;
+		if (KeybindHelper.isKeyPressed(key)) return true;
+		// Android / Zalith Launcher virtual button fallback: synthetic events can arrive with eventKey == 0 + eventChar
+		if (Keyboard.getEventKeyState() && Keyboard.getEventKey() == 0) {
+			char ch = Keyboard.getEventCharacter();
+			String keyName = Keyboard.getKeyName(key);
+			if (ch != 0 && keyName != null && keyName.length() == 1
+				&& Character.toUpperCase(ch) == Character.toUpperCase(keyName.charAt(0))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	@SubscribeEvent(priority = EventPriority.HIGH)
 	public void keyboardInput(GuiScreenEvent.KeyboardInputEvent.Pre event) {
 		if (!NotEnoughUpdates.INSTANCE.hasSkyblockScoreboard() ||
@@ -362,16 +380,19 @@ public class SlotLocking {
 		int key = NotEnoughUpdates.INSTANCE.config.slotLocking.slotLockKey;
 		if (key <= 0) return; // Mouse button bindings are handled in mouseEvent()
 
-		if (!KeybindHelper.isKeyDown(key)) {
+		boolean downNow = KeybindHelper.isKeyDown(key);
+		if (!downNow) {
 			lockKeyHeld = false;
 			pairingSlot = null;
 		}
-		if (!lockKeyHeld && KeybindHelper.isKeyPressed(key) && !Keyboard.isRepeatEvent()) {
+		long now = System.currentTimeMillis();
+		if (isLockKeyPressedReliable(key) && !Keyboard.isRepeatEvent() && (now - lastLockToggleMs) >= 160L) {
+			lastLockToggleMs = now;
 			if (tryHandleLockTrigger(container, key)) {
 				event.setCanceled(true);
 			}
 		}
-		lockKeyHeld = KeybindHelper.isKeyDown(key);
+		lockKeyHeld = downNow;
 		if (!lockKeyHeld) {
 			pairingSlot = null;
 		}
@@ -874,6 +895,12 @@ public class SlotLocking {
 	public void afterRenderInventory(GuiScreenEvent.DrawScreenEvent.Post event) {
 		if (!(event.gui instanceof GuiContainer)) return;
 		var gui = (GuiContainer) event.gui;
+		Slot hoveredNow = ((AccessorGuiContainer) gui).doGetSlotAtPosition(event.mouseX, event.mouseY);
+		if (hoveredNow != null && Minecraft.getMinecraft().thePlayer != null
+			&& hoveredNow.inventory == Minecraft.getMinecraft().thePlayer.inventory) {
+			lastHoveredPlayerSlot = hoveredNow;
+			lastHoveredSlotMs = System.currentTimeMillis();
+		}
 		var slot = getFocusedSlot(gui);
 		if (slot == null || !shouldShowBarrier(slot.getSlotIndex(), slot.inventory))
 			return;
@@ -915,12 +942,34 @@ public class SlotLocking {
 		return false;
 	}
 
+	public boolean toggleLockAndGetState(int lockIndex) {
+		if (lockIndex < 0 || lockIndex > 39 || lockIndex == 8) return false;
+		if (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null && NotEnoughUpdates.INSTANCE.config.slotLocking != null) {
+			NotEnoughUpdates.INSTANCE.config.slotLocking.enableSlotLocking = true;
+		}
+		toggleLock(lockIndex);
+		return isSlotIndexLocked(lockIndex);
+	}
+
+	public List<Integer> getLockedSlotIndices() {
+		List<Integer> out = new ArrayList<Integer>();
+		LockedSlot[] lockedSlots = getDataForProfile();
+		if (lockedSlots == null) return out;
+		for (int i = 0; i < lockedSlots.length; i++) {
+			if (lockedSlots[i] != null && lockedSlots[i].locked) {
+				out.add(i);
+			}
+		}
+		return out;
+	}
+
 	public void resetSlotLocking() {
 		String profileName = SBInfo.getInstance().currentProfile;
 		if (profileName == null) profileName = "generic";
 		SlotLockProfile slotLockProfile = config.profileData.get(profileName);
 		if (slotLockProfile != null) {
 			slotLockProfile.slotLockData[0] = new SlotLockData();
+			saveSlotLocksNow();
 		}
 	}
 }
