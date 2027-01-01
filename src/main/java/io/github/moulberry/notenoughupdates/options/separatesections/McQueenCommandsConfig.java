@@ -15,384 +15,267 @@ import io.github.moulberry.notenoughupdates.mcqueen.McQueenRouteBrowserGui;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenWaypointListGui;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenWaypointWheelGui;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.util.EnumChatFormatting;
-import net.minecraftforge.client.ClientCommandHandler;
 
 public class McQueenCommandsConfig {
 
+	private static void prefillChat(String text) {
+		Minecraft mc = Minecraft.getMinecraft();
+		if (mc != null) {
+			mc.addScheduledTask(() -> mc.displayGuiScreen(new GuiChat(text)));
+		}
+	}
+
+	private static void copyCommand(String text) {
+		GuiScreen.setClipboardString(text);
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Copied command: " + EnumChatFormatting.AQUA + text);
+	}
+
 	@ConfigOption(
 		name = "Print Full Command List in Chat (/mq help)",
-		desc = "Sends the compact command cheat-sheet into your Minecraft chat. Every command below also has a 1-tap Copy or Run button!"
+		desc = "Prints the complete McQueen's mod [Fakepixel] v1.2.1 command reference directly into your chat"
 	)
-	@ConfigEditorButton(buttonText = "Print All")
-	public Runnable printHelpBtn = () -> runClientCmd("/mq help");
+	@ConfigEditorButton(buttonText = "Print Help")
+	public Runnable printHelpBtn = () -> McQueenManager.getInstance().printHelpToChat();
 
-	// --- Accordion 1: AI Companion & Direct Chat ---
+	// --- 1. AI Companion & Romantic Chat ---
 
 	@ConfigOption(
-		name = "1. AI Companion & Direct Chat",
-		desc = "Private chat, @mention, instant offline scanners, Focus/Quiet mode, Romantic check-ins & bugdump"
+		name = "1. AI Companion & 18+ Romantic Chat",
+		desc = "Private companion chat, 18+ romantic check-ins, profile scanner, and live self-repair tools"
 	)
 	@ConfigEditorAccordion(id = 1)
 	public boolean aiAccordion = true;
 
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(
-		name = "/c <message>  (alias: /talk)",
-		desc = "Chat privately with your AI companion (server never sees it). Run /c alone with no message to toggle Direct Chat Mode."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdChatShort = () -> copyCmd("/c ");
+	@ConfigOption(name = "/c <message>  (alias: /talk)", desc = "Chat privately with your companion without ever sending to public server chat")
+	@ConfigEditorButton(buttonText = "Type /c")
+	public Runnable cmdChatShort = () -> prefillChat("/c ");
 
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(
-		name = "@<Name> <message>",
-		desc = "Type @YourCompanionName in normal chat (e.g. @Aria check my HotM) to talk privately without sending to server chat."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdMention = () -> {
-		String n = (McQueenManager.getInstance().getAssistant() != null)
-			? McQueenManager.getInstance().getAssistant().getAiName() : "Aria";
-		copyCmd("@" + n + " ");
-	};
+	@ConfigOption(name = "@<Name> <message>", desc = "Start any normal chat message with @YourCompanionName to talk privately with her")
+	@ConfigEditorButton(buttonText = "Copy @Name")
+	public Runnable cmdMention = () -> copyCommand("@" + McQueenManager.getInstance().getAssistant().getAiName() + " ");
 
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(
-		name = "/mq ai [name <Name> | suggest | reset]",
-		desc = "Open the AI Companion GUI. Subcommands: 'name <Name>' renames her, 'suggest' gives next priority, 'reset' clears saved profile snapshot."
-	)
-	@ConfigEditorButton(buttonText = "Open")
+	@ConfigOption(name = "/mq ai [name <Name> | suggest | reset]", desc = "Open Assistant Panel, rename your companion, request advice, or reset the current profile snapshot")
+	@ConfigEditorButton(buttonText = "Open Panel")
 	public Runnable cmdAiGui = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenAssistantGui();
 
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(
-		name = "/mq ask <question | local tool>",
-		desc = "Ask anything or run zero-API tools: hotm, minions, dupes, find <item>, price <item>, compare, status, notes, remember <note>, undo."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdAsk = () -> copyCmd("/mq ask ");
+	@ConfigOption(name = "/mq ask <question | local tool>", desc = "Ask any question or run instant offline tools: hotm, minions, dupes, find <item>, price <item>, compare")
+	@ConfigEditorButton(buttonText = "Type /mq ask")
+	public Runnable cmdAsk = () -> prefillChat("/mq ask ");
 
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(
-		name = "/mq chat [on | off]",
-		desc = "Toggle Direct Chat Mode (all normal chat messages go privately to your companion; slash commands still work normally)."
-	)
-	@ConfigEditorButton(buttonText = "Toggle")
-	public Runnable cmdDirectChat = () -> runClientCmd("/mq chat");
+	@ConfigOption(name = "/mq chat [on | off]", desc = "Toggle True Direct Chat Mode so normal messages route straight to your companion")
+	@ConfigEditorButton(buttonText = "Toggle Mode")
+	public Runnable cmdDirectChat = () -> McQueenManager.getInstance().getAssistant().toggleDirectChatMode();
 
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(
-		name = "/mq quiet [minutes | off]",
-		desc = "Toggle Focus/Quiet Mode (default 30m, e.g. /mq quiet 60). Mutes banter while keeping Mega RNG, Powder Ghast & low God Pot alerts."
-	)
-	@ConfigEditorButton(buttonText = "Toggle")
-	public Runnable cmdQuiet = () -> runClientCmd("/mq quiet");
+	@ConfigOption(name = "/mq quiet [minutes | off]", desc = "Pause romantic check-ins and ambient banter while keeping Mega Rare Drop & critical alerts active")
+	@ConfigEditorButton(buttonText = "Quiet 30m")
+	public Runnable cmdQuiet = () -> McQueenManager.getInstance().getAssistant().toggleQuietMode();
 
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(
-		name = "/mq romantic [test | mode]",
-		desc = "Toggle 2-5 min waifu check-ins ON/OFF, run 'test' to preview one line now, or run 'mode' to switch Offline Pool <-> Live AI."
-	)
-	@ConfigEditorButton(buttonText = "Test")
-	public Runnable cmdRomanticTest = () -> runClientCmd("/mq romantic test");
+	@ConfigOption(name = "/mq romantic [test | mode]", desc = "Toggle 18+ Romantic Check-Ins ON/OFF, send an immediate test message, or switch between Offline Deck and Live Gemini AI")
+	@ConfigEditorButton(buttonText = "Test Now")
+	public Runnable cmdRomanticTest = () -> McQueenManager.getInstance().getAssistant().sendRomanticCheckInNow();
 
 	@ConfigAccordionId(id = 1)
-	@ConfigOption(
-		name = "/mq romantic mode",
-		desc = "1-tap switch for romantic check-in source between Offline Pool (0 API quota) and Live AI (Gemini)."
-	)
-	@ConfigEditorButton(buttonText = "Switch")
-	public Runnable cmdRomanticMode = () -> runClientCmd("/mq romantic mode");
+	@ConfigOption(name = "/mq bugdump [reason]", desc = "Export a clean diagnostic report to config/notenoughupdates/mcqueen_bug_report.txt")
+	@ConfigEditorButton(buttonText = "Run Dump")
+	public Runnable cmdBugdump = () -> McQueenManager.getInstance().getAssistant().dumpBugReport("Manual settings dump", true);
 
-	@ConfigAccordionId(id = 1)
-	@ConfigOption(
-		name = "/mq bugdump [reason]",
-		desc = "Saves open menu NBT, live rules, and recent server chat into mcqueen_bug_report.txt inside your NEU config folder."
-	)
-	@ConfigEditorButton(buttonText = "Run")
-	public Runnable cmdBugdump = () -> runClientCmd("/mq bugdump");
-
-	// --- Accordion 2: Crystal Hollows, Waypoints & 3D Pathfinder ---
+	// --- 2. Crystal Hollows, Waypoints & 3D Visual Pathfinder ---
 
 	@ConfigOption(
-		name = "2. Crystal Hollows, Waypoints & 3D Path",
-		desc = "Radial wheel, Waypoint list (Nav/Off, Safe Share, Hide/Show, Del), 3D cave pathfinder & beacons"
+		name = "2. Crystal Hollows, Waypoints & 3D Pathfinder",
+		desc = "Radial waypoint selector, structure beacons, manual waypoints, and open-cave 3D pathfinding"
 	)
 	@ConfigEditorAccordion(id = 2)
-	public boolean chAccordion = true;
+	public boolean hollowsAccordion = false;
 
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(
-		name = "/mq wp [list | cn | pause | stop | reset]  (or V key)",
-		desc = "Open Radial Waypoint Wheel. Subcommands: 'list' (panel), 'cn' (Nucleus), 'pause', 'stop' (disable nav), 'reset' (current lobby)."
-	)
-	@ConfigEditorButton(buttonText = "Wheel")
+	@ConfigOption(name = "/mq wp [list | cn | pause | stop | reset]  (or V key)", desc = "Open Radial Waypoint Selector wheel, switch to Waypoint List, or target Crystal Nucleus")
+	@ConfigEditorButton(buttonText = "Open Wheel")
 	public Runnable cmdWpWheel = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenWaypointWheelGui();
 
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(
-		name = "/mq wp list  (alias: /mq nav list)",
-		desc = "Open Waypoints & Settings GUI: toggle Nav On/Off, Safe Copy/Chat coords, Hide/Show, Del, Through-Walls Line, Path Color & Size."
-	)
-	@ConfigEditorButton(buttonText = "Open")
+	@ConfigOption(name = "/mq wp list  (alias: /mq nav list)", desc = "Open the full Waypoint List and quick visual toggles panel")
+	@ConfigEditorButton(buttonText = "Open List")
 	public Runnable cmdWpList = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenWaypointListGui();
 
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(
-		name = "/mq path [cn | other | next | <name> | recalc | off]",
-		desc = "Control the smooth 3D cave pathfinder: 'cn' paths to nearest Nucleus gate, 'other' unlocks custom targets, 'off' clears the line."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdPath = () -> copyCmd("/mq path ");
+	@ConfigOption(name = "/mq path [cn | other | next | <name> | recalc | off]", desc = "Control the 3D Visual Pathfinder to Crystal Nucleus Gate, structures, or waypoints")
+	@ConfigEditorButton(buttonText = "Type /mq path")
+	public Runnable cmdPath = () -> prefillChat("/mq path ");
 
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(
-		name = "/mq a <name>  (alias: /mq add)",
-		desc = "Add a custom waypoint beacon at your current position (saved per CH lobby)."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdAddWp = () -> copyCmd("/mq a ");
+	@ConfigOption(name = "/mq a <name>  (alias: /mq add)", desc = "Save a personal manual waypoint at your current location")
+	@ConfigEditorButton(buttonText = "Type /mq a")
+	public Runnable cmdAddWp = () -> prefillChat("/mq a ");
 
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(
-		name = "/mq s [label]  (alias: /mq share)",
-		desc = "Send your current standing X, Y, Z coordinates to chat with an optional label."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdSharePos = () -> copyCmd("/mq s ");
+	@ConfigOption(name = "/mq s [label]  (alias: /mq share)", desc = "Share your current coordinates cleanly in chat")
+	@ConfigEditorButton(buttonText = "Share Coords")
+	public Runnable cmdSharePos = () -> McQueenManager.getInstance().getTracker().shareToChat("");
 
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(
-		name = "/mq c  (alias: /mq clear)",
-		desc = "Reset all beacons and CH routes for ONLY the current lobby without touching other saved lobbies."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdClearLobby = () -> copyCmd("/mq c");
+	@ConfigOption(name = "/mq c  (alias: /mq clear)", desc = "Reset all lobby beacons and waypoints for the current server")
+	@ConfigEditorButton(buttonText = "Reset Lobby")
+	public Runnable cmdClearLobby = () -> McQueenManager.getInstance().getTracker().resetCurrentLobby(true);
 
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(
-		name = "/mq n  |  /mq coords  |  /mq autohide",
-		desc = "Quick toggles: '/mq n' = Nucleus beacon, '/mq coords' = XYZ inside labels, '/mq autohide' = hide finished crystal beacons."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdChToggles = () -> copyCmd("/mq autohide");
+	@ConfigOption(name = "/mq n  |  /mq coords  |  /mq autohide", desc = "Quickly toggle Crystal Nucleus Beacon, Waypoint Coordinates, or Auto-Hide Finished Crystals")
+	@ConfigEditorButton(buttonText = "Copy Commands")
+	public Runnable cmdChToggles = () -> copyCommand("/mq autohide");
 
 	@ConfigAccordionId(id = 2)
-	@ConfigOption(
-		name = "/mq t  |  /mq d",
-		desc = "'/mq t' spawns a 15m test beacon to preview style/size; '/mq d' toggles Wishing Compass packet & lobby clock debug logs."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdTestDebug = () -> copyCmd("/mq t");
+	@ConfigOption(name = "/mq t  |  /mq d", desc = "Spawn a Test Beacon 12 blocks ahead (/mq t) or toggle Debug Packet Logs (/mq d)")
+	@ConfigEditorButton(buttonText = "Test Beacon")
+	public Runnable cmdTestDebug = () -> McQueenManager.getInstance().getTracker().spawnTestBeacon();
 
-	// --- Accordion 3: Permanent Gemstone Routes (/mq gr & /gr) ---
+	// --- 3. Permanent Gemstone Mining Routes ---
 
 	@ConfigOption(
-		name = "3. Permanent Gemstone Routes (/mq gr & /gr)",
-		desc = "Permanent Ruby/Gemstone Etherwarp loops saved across all lobbies with Skytils/Coleweight/Soopy import"
+		name = "3. Permanent Gemstone Mining Routes (/mq gr & /gr)",
+		desc = "Clipboard-imported Ruby, Sapphire, Topaz & Jasper routes saved permanently across all lobbies"
 	)
 	@ConfigEditorAccordion(id = 3)
-	public boolean grAccordion = false;
+	public boolean gemstoneRouteAccordion = false;
 
 	@ConfigAccordionId(id = 3)
-	@ConfigOption(
-		name = "/mq gr  (alias: /gr, /gemstoneroute)",
-		desc = "Open the Permanent Gemstone Route GUI to paste, load, add pads, export, or toggle your saved mining loops."
-	)
-	@ConfigEditorButton(buttonText = "Open")
+	@ConfigOption(name = "/mq gr  (aliases: /gr, /gemstoneroute)", desc = "Open the Permanent Gemstone Route Manager panel")
+	@ConfigEditorButton(buttonText = "Open Manager")
 	public Runnable cmdGrGui = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenGemstoneRouteGui();
 
 	@ConfigAccordionId(id = 3)
-	@ConfigOption(
-		name = "/mq gr paste <name>",
-		desc = "Import & permanently save a route from clipboard (supports Skytils V1, Coleweight/Soopy JSON, Base64, and plain XYZ coords)."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdGrPaste = () -> copyCmd("/mq gr paste ");
+	@ConfigOption(name = "/mq gr paste <name>", desc = "Import a route directly from your clipboard and save it permanently")
+	@ConfigEditorButton(buttonText = "Type Paste")
+	public Runnable cmdGrPaste = () -> prefillChat("/mq gr paste ");
 
 	@ConfigAccordionId(id = 3)
-	@ConfigOption(
-		name = "/mq gr load <name>  |  list  |  off",
-		desc = "Load a saved Gemstone Route ('load <name>'), list all saved routes ('list'), or hide the active route ('off')."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdGrLoad = () -> copyCmd("/mq gr load ");
+	@ConfigOption(name = "/mq gr load <name>  |  list  |  off", desc = "Load a saved Gemstone Route, list all saved routes, or toggle the overlay OFF")
+	@ConfigEditorButton(buttonText = "Type Load")
+	public Runnable cmdGrLoad = () -> prefillChat("/mq gr load ");
 
 	@ConfigAccordionId(id = 3)
-	@ConfigOption(
-		name = "/mq gr add  |  undo  |  next  |  prev  |  nearest",
-		desc = "Build & navigate loops live: 'add' saves the block you stand on as next pad, 'undo' removes last pad, 'nearest' jumps to closest pad."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdGrAdd = () -> copyCmd("/mq gr add");
+	@ConfigOption(name = "/mq gr add  |  undo  |  next  |  prev  |  nearest", desc = "Add your standing pad, undo last pad, step forward or back, or snap to the nearest pad")
+	@ConfigEditorButton(buttonText = "Copy Command")
+	public Runnable cmdGrAdd = () -> copyCommand("/mq gr add");
 
 	@ConfigAccordionId(id = 3)
-	@ConfigOption(
-		name = "/mq gr export  |  hud",
-		desc = "'export' copies your active route JSON to clipboard for backup/sharing; 'hud' toggles the Gemstone Route HUD."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdGrExport = () -> copyCmd("/mq gr export");
+	@ConfigOption(name = "/mq gr export  |  hud", desc = "Export the active Gemstone Route to clipboard or toggle the Gemstone Route Display")
+	@ConfigEditorButton(buttonText = "Copy Export")
+	public Runnable cmdGrExport = () -> copyCommand("/mq gr export");
 
-	// --- Accordion 4: Manual Path Recorder (/mq r) ---
+	// --- 4. Manual Path Recorder ---
 
 	@ConfigOption(
 		name = "4. Manual Path Recorder (/mq r)",
-		desc = "Record, load, reverse, and share custom walking paths for Crystal Hollows, SkyBlock, and Garden"
+		desc = "Walk-record custom paths for Crystal Hollows, SkyBlock, or The Garden"
 	)
 	@ConfigEditorAccordion(id = 4)
-	public boolean routesAccordion = false;
+	public boolean manualRoutesAccordion = false;
 
 	@ConfigAccordionId(id = 4)
-	@ConfigOption(
-		name = "/mq r  (alias: /mq r gui)",
-		desc = "Open the Manual Route Browser GUI to manage recorded CH, SkyBlock, and Garden routes."
-	)
-	@ConfigEditorButton(buttonText = "Open")
+	@ConfigOption(name = "/mq r  (alias: /mq r gui)", desc = "Open the Saved Paths Manager for walk-recorded paths")
+	@ConfigEditorButton(buttonText = "Open Manager")
 	public Runnable cmdRouteGui = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenRouteBrowserGui();
 
 	@ConfigAccordionId(id = 4)
-	@ConfigOption(
-		name = "/mq r start [ch|sb|garden] <name>",
-		desc = "Start recording a route. Controls while recording: '/mq r mark' (stop point), 'pause', 'stop' (save), or 'cancel' (discard)."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdRouteStart = () -> copyCmd("/mq r start ");
+	@ConfigOption(name = "/mq r start [ch | sb | garden] <name>", desc = "Start recording a new manual path (pair with /mq r mark, pause, stop, cancel)")
+	@ConfigEditorButton(buttonText = "Type Start")
+	public Runnable cmdRouteStart = () -> prefillChat("/mq r start ");
 
 	@ConfigAccordionId(id = 4)
-	@ConfigOption(
-		name = "/mq r load <name> | cycle | rev | unload | export | import",
-		desc = "Load, cycle, reverse, hide, or share recorded routes via clipboard ('/mq r list' prints all saved routes)."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdRouteLoad = () -> copyCmd("/mq r load ");
+	@ConfigOption(name = "/mq r load <name> | cycle | rev | unload | export | import", desc = "Load, cycle, reverse, unload, export, or import walk-recorded paths")
+	@ConfigEditorButton(buttonText = "Type Load")
+	public Runnable cmdRouteLoad = () -> prefillChat("/mq r load ");
 
-	// --- Accordion 5: HUDs, Mining, Goals & Garden ---
+	// --- 5. Heads-Up Displays, Presets, Mining, Goals & Garden ---
 
 	@ConfigOption(
-		name = "5. HUDs, Mining, Goals & Garden",
-		desc = "Touch HUD Editor, Mining Speed tick table, Craft Goals, RNG Journal, Farming/Powder counters & Battery Saver"
+		name = "5. Heads-Up Displays, Presets, Goals & Garden",
+		desc = "Touch Layout Editor, 1-tap activity presets, mining ticks, craft goals, rare drop journal, and session resets"
 	)
 	@ConfigEditorAccordion(id = 5)
-	public boolean hudAccordion = false;
+	public boolean hudExtrasAccordion = false;
 
 	@ConfigAccordionId(id = 5)
-	@ConfigOption(
-		name = "/mq hud  (alias: /mq move)",
-		desc = "Open the Touch HUD Editor to drag, resize (50-200%), 2px-nudge, toggle, or reset all 11 HUDs and the 4-Quadrant CH Map."
-	)
-	@ConfigEditorButton(buttonText = "Open")
+	@ConfigOption(name = "/mq hud  (alias: /mq move)", desc = "Open the Touch Layout Editor to drag, resize, toggle, or reset every display")
+	@ConfigEditorButton(buttonText = "Open Editor")
 	public Runnable cmdHud = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenHudEditorGui();
 
 	@ConfigAccordionId(id = 5)
-	@ConfigOption(
-		name = "/mq ticks  (alias: /mq ms)",
-		desc = "Prints your live Mining Speed tick breakpoints for Gemstones and Mithril directly in chat."
-	)
-	@ConfigEditorButton(buttonText = "Run")
-	public Runnable cmdTicks = () -> runClientCmd("/mq ticks");
+	@ConfigOption(name = "/mq preset [mining | garden | minimal]", desc = "Instantly apply a 1-tap display preset for Crystal Hollows Mining, Garden Farming, or Clean Minimal")
+	@ConfigEditorButton(buttonText = "Type Preset")
+	public Runnable cmdPreset = () -> prefillChat("/mq preset ");
 
 	@ConfigAccordionId(id = 5)
-	@ConfigOption(
-		name = "/mq goal [preset <id> | set <Name> | <Item>:<Qty> | clear]",
-		desc = "Pin a craft material tracker HUD. Presets: divan, x655, gauntlet, juju, term. Example: '/mq goal preset gauntlet'."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdGoal = () -> copyCmd("/mq goal preset ");
+	@ConfigOption(name = "/mq ticks  (alias: /mq ms)", desc = "Show your exact Gemstone Mining Speed tick breakpoints in chat")
+	@ConfigEditorButton(buttonText = "Check Ticks")
+	public Runnable cmdTicks = () -> McQueenManager.getInstance().getExtras().printMiningTickTableToChat();
 
 	@ConfigAccordionId(id = 5)
-	@ConfigOption(
-		name = "/mq rng [clear]",
-		desc = "Open the RNG Drop Journal GUI to view logged rare drops, or run '/mq rng clear' to wipe the log."
-	)
-	@ConfigEditorButton(buttonText = "Open")
+	@ConfigOption(name = "/mq goal [preset <id> | set <Name> | <Item>:<Qty> | clear]", desc = "Pin a Craft & Upgrade Goal to your screen (presets: gauntlet, 655, divan, juju, gs)")
+	@ConfigEditorButton(buttonText = "Type Goal")
+	public Runnable cmdGoal = () -> prefillChat("/mq goal preset ");
+
+	@ConfigAccordionId(id = 5)
+	@ConfigOption(name = "/mq rng [clear]", desc = "Open your Personal Rare Drop Journal or clear saved entries")
+	@ConfigEditorButton(buttonText = "Open Journal")
 	public Runnable cmdRng = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenRngGui();
 
 	@ConfigAccordionId(id = 5)
-	@ConfigOption(
-		name = "/mq farm [reset]  |  /mq powder [reset]",
-		desc = "View or reset your live Garden crop rate (blk/s & coins/hr) or Crystal Hollows powder chest session stats."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdFarmPowder = () -> copyCmd("/mq powder");
+	@ConfigOption(name = "/mq farm [reset]  |  /mq powder [reset]", desc = "Inspect or reset your active Garden Farming Profit or Powder Grinding session")
+	@ConfigEditorButton(buttonText = "Copy Command")
+	public Runnable cmdFarmPowder = () -> copyCommand("/mq powder reset");
 
 	@ConfigAccordionId(id = 5)
-	@ConfigOption(
-		name = "/mq fps  (alias: /mq saver)",
-		desc = "Toggle 20 FPS Battery Saver mode to reduce phone heat and battery drain during long grinds."
-	)
-	@ConfigEditorButton(buttonText = "Toggle")
-	public Runnable cmdFps = () -> runClientCmd("/mq fps");
+	@ConfigOption(name = "/mq fps  (alias: /mq saver)", desc = "Toggle Battery Saver Mode (20 frames-per-second cap)")
+	@ConfigEditorButton(buttonText = "Toggle Saver")
+	public Runnable cmdFps = () -> McQueenManager.getInstance().getGarden().toggleBatterySaver();
 
-	// --- Accordion 6: QoL, NEU Tools & Quick Warps ---
+	// --- 6. Visuals, Tools & Quick Warps ---
 
 	@ConfigOption(
-		name = "6. QoL, NEU Tools & Quick Warps",
-		desc = "Chat keyword pings, Glint toggle, NEU Customizer/Enchants/Buttons/SlotLock, Repo Sync & 1-word warps"
+		name = "6. Visuals, Tools & Quick Warps",
+		desc = "Main settings menu, chat pings, global glint, item tools, repository sync, and quick warps"
 	)
 	@ConfigEditorAccordion(id = 6)
 	public boolean qolAccordion = false;
 
 	@ConfigAccordionId(id = 6)
-	@ConfigOption(
-		name = "/mq  (alias: /mcqueen)",
-		desc = "Open this McQueen's Mod v1.2.0 Settings GUI. Run '/mq b' to master-toggle McQueen Utilities ON/OFF."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdMainGui = () -> copyCmd("/mq");
+	@ConfigOption(name = "/mq  (alias: /mcqueen)", desc = "Open this McQueen's mod [Fakepixel] settings menu")
+	@ConfigEditorButton(buttonText = "Copy /mq")
+	public Runnable cmdMainGui = () -> copyCommand("/mq");
 
 	@ConfigAccordionId(id = 6)
-	@ConfigOption(
-		name = "/mq ping [add <word> | del <word>]",
-		desc = "Add, remove, or list custom chat keyword ping alerts (plays a sound & banner when matched)."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdPing = () -> copyCmd("/mq ping add ");
+	@ConfigOption(name = "/mq ping [add <word> | del <word>]", desc = "Add, remove, or list custom chat keyword ping triggers")
+	@ConfigEditorButton(buttonText = "Type Ping")
+	public Runnable cmdPing = () -> prefillChat("/mq ping ");
 
 	@ConfigAccordionId(id = 6)
-	@ConfigOption(
-		name = "/mq glint",
-		desc = "Toggle Global Enchantment Glint ON/OFF (reduces GPU lag on mobile)."
-	)
-	@ConfigEditorButton(buttonText = "Toggle")
-	public Runnable cmdGlint = () -> runClientCmd("/mq glint");
+	@ConfigOption(name = "/mq glint", desc = "Quickly toggle Global Enchantment Glint ON or OFF")
+	@ConfigEditorButton(buttonText = "Copy Command")
+	public Runnable cmdGlint = () -> copyCommand("/mq glint");
 
 	@ConfigAccordionId(id = 6)
-	@ConfigOption(
-		name = "/mq inv  |  /mq cust  |  /mq ench  |  /mq slotlock",
-		desc = "NEU tools: 'inv' = Inventory Buttons, 'cust' = Customize held item, 'ench' = Enchant Colors, 'slotlock' = Lock current hotbar slot."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdNeuTools = () -> copyCmd("/mq slotlock");
+	@ConfigOption(name = "/mq inv  |  /mq cust  |  /mq ench  |  /mq slotlock", desc = "Open Inventory Button Editor, Item Customizer, Custom Enchant Colors, or Slot Locking")
+	@ConfigEditorButton(buttonText = "Copy /mq cust")
+	public Runnable cmdNeuTools = () -> copyCommand("/mq cust");
 
 	@ConfigAccordionId(id = 6)
-	@ConfigOption(
-		name = "/mq sync",
-		desc = "Reloads the classic 1.8.9 NotEnoughUpdates-REPO item database."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdSync = () -> copyCmd("/mq sync");
+	@ConfigOption(name = "/mq sync", desc = "Refresh the offline SkyBlock item and recipe repository")
+	@ConfigEditorButton(buttonText = "Copy /mq sync")
+	public Runnable cmdSync = () -> copyCommand("/mq sync");
 
 	@ConfigAccordionId(id = 6)
-	@ConfigOption(
-		name = "/mq g | ch | hub | is | bz | ah | ec",
-		desc = "1-word shortcuts: g (Garden), ch (Crystal Hollows), hub (Hub), is (Island), bz (Bazaar), ah (Auction House), ec (Ender Chest)."
-	)
-	@ConfigEditorButton(buttonText = "Copy")
-	public Runnable cmdWarps = () -> copyCmd("/mq ch");
-
-	private static void copyCmd(String cmd) {
-		try {
-			GuiScreen.setClipboardString(cmd);
-		} catch (Throwable ignored) {}
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Copied command: " + EnumChatFormatting.AQUA + cmd);
-	}
-
-	private static void runClientCmd(String cmd) {
-		Minecraft mc = Minecraft.getMinecraft();
-		if (mc == null || mc.thePlayer == null) return;
-		mc.displayGuiScreen(null);
-		ClientCommandHandler.instance.executeCommand(mc.thePlayer, cmd);
-	}
+	@ConfigOption(name = "/mq g | ch | hub | is | bz | ah | ec", desc = "1-word quick shortcuts for Garden, Crystal Hollows, Hub, Island, Bazaar, Auction House, and Ender Chest")
+	@ConfigEditorButton(buttonText = "Copy /mq ch")
+	public Runnable cmdWarps = () -> copyCommand("/mq ch");
 }

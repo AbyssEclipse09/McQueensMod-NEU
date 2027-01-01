@@ -30,7 +30,7 @@ import io.github.moulberry.notenoughupdates.options.customtypes.ConfigVersionDis
 import io.github.moulberry.notenoughupdates.util.Utils;
 
 public class About {
-	@ConfigOption(name = "McQueen's mod [Fakepixel]", desc = "Lightweight NEU Edition by LightningMcQueen & AbyssEclipse (Based on NEU 2.6.0, LGPL-3.0)")
+	@ConfigOption(name = "McQueen's mod [Fakepixel]", desc = "McQueen's mod [Fakepixel] v1.2.1 — Lightweight NotEnoughUpdates Edition by LightningMcQueen & AbyssEclipse (LGPL-3.0)")
 	@ConfigVersionDisplay
 	public transient Void currentVersion = null;
 

@@ -1,123 +1,141 @@
 package io.github.moulberry.notenoughupdates.options.separatesections;
 
 import com.google.gson.annotations.Expose;
+import io.github.moulberry.moulconfig.annotations.ConfigAccordionId;
+import io.github.moulberry.moulconfig.annotations.ConfigEditorAccordion;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorBoolean;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorButton;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorSlider;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorText;
 import io.github.moulberry.moulconfig.annotations.ConfigOption;
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
-import io.github.moulberry.notenoughupdates.mcqueen.McQueenGemstoneRoute;
-import io.github.moulberry.notenoughupdates.mcqueen.McQueenGemstoneRouteGui;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenRouteBrowserGui;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenRoutes;
 
 public class McQueenRoutesConfig {
 
-	@ConfigOption(name = "Gemstone Route Manager (/mq gr)", desc = "Open Permanent Gemstone Route GUI: 1-tap Clipboard Paste (Skytils/Coleweight/Soopy/Coords), 2-Pad Lookahead & Clean Pill Pads")
-	@ConfigEditorButton(buttonText = "Gemstone Route")
-	public Runnable openGemstoneRouteBtn = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenGemstoneRouteGui();
+	// --- Subsection 1: Manual Path Display & Playback ---
 
-	@ConfigOption(name = "Toggle Gemstone Route Overlay", desc = "Quickly show or hide your active permanent Gemstone Route pads and lines")
-	@ConfigEditorButton(buttonText = "ON / OFF")
-	public Runnable toggleGemstoneRouteBtn = () -> {
-		McQueenGemstoneRoute.getInstance().toggleEnabled();
-	};
-
-	@ConfigOption(name = "Paste Gemstone Route From Clipboard", desc = "Instantly import a route from your phone clipboard and save it permanently")
-	@ConfigEditorButton(buttonText = "Paste Now")
-	public Runnable pasteGemstoneRouteBtn = () -> {
-		McQueenGemstoneRoute.getInstance().importFromClipboard("", true);
-	};
-
-	@ConfigOption(name = "Saved Routes Manager (/mq r gui)", desc = "View ALL saved CH, SkyBlock & Garden visual routes with 1-tap Load, Unload, Export, Import & Delete")
-	@ConfigEditorButton(buttonText = "Open GUI")
-	public Runnable openRouteBrowser = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenRouteBrowserGui();
+	@ConfigOption(name = "Manual Path Display & Playback (/mq r)", desc = "Render walk-recorded custom paths, browse saved paths, reverse direction, or cycle paths")
+	@ConfigEditorAccordion(id = 1)
+	public boolean playbackAccordion = true;
 
 	@Expose
-	@ConfigOption(name = "Render Loaded Route", desc = "Show 3D visual guide lines & next-point markers for your active route")
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Enable Manual Path Rendering", desc = "Independent master switch for showing 3D guide lines and next-node markers of your loaded manual path")
 	@ConfigEditorBoolean
 	public boolean routesRenderEnabled = true;
 
 	@Expose
-	@ConfigOption(name = "Show Connecting Lines", desc = "Draw smooth batched 3D lines connecting each node in the route")
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Show Connecting Path Lines", desc = "Draw smooth 3D connecting lines between recorded manual path nodes")
 	@ConfigEditorBoolean
 	public boolean routeShowLines = true;
 
 	@Expose
-	@ConfigOption(name = "Loop Recorded Routes", desc = "Automatically connect the last point back to the first point")
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Loop Recorded Paths by Default", desc = "Connect the final recorded node back to Node #1 for endless loop farming or mining")
 	@ConfigEditorBoolean
 	public boolean routeLoopDefault = true;
 
-	@Expose
-	@ConfigOption(name = "Auto-Record Node Spacing", desc = "Distance (blocks) between automatic path points while recording")
-	@ConfigEditorSlider(minValue = 2.0f, maxValue = 8.0f, minStep = 1.0f)
-	public float routeRecordSpacing = 3.0f;
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Open Saved Paths Manager (/mq r gui)", desc = "View all saved Crystal Hollows, SkyBlock, and Garden manual paths with Load, Export, Import, and Delete")
+	@ConfigEditorButton(buttonText = "Open Manager")
+	public Runnable openRouteBrowser = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenRouteBrowserGui();
 
-	@Expose
-	@ConfigOption(name = "New Route Name", desc = "Optional name for the next recorded route (leave blank for auto name)")
-	@ConfigEditorText
-	public String nextRouteName = "";
-
-	@ConfigOption(name = "Record CH Lobby Route", desc = "Crystal Hollows route: survives net disconnects in the same lobby, auto-clears on new/reset lobby")
-	@ConfigEditorButton(buttonText = "Start CH")
-	public Runnable startChRec = () -> {
-		McQueenManager.getInstance().getRoutes().startRecording(nextRouteName, McQueenRoutes.RouteScope.CRYSTAL_HOLLOWS);
-		nextRouteName = "";
-	};
-
-	@ConfigOption(name = "Record SkyBlock Permanent Route", desc = "Anywhere in SkyBlock: saved permanently across lobby hops")
-	@ConfigEditorButton(buttonText = "Start SB")
-	public Runnable startSbRec = () -> {
-		McQueenManager.getInstance().getRoutes().startRecording(nextRouteName, McQueenRoutes.RouteScope.SKYBLOCK);
-		nextRouteName = "";
-	};
-
-	@ConfigOption(name = "Record Garden Visual Route", desc = "Saves a visual-only Garden lane guide permanently in mcqueen_garden_routes.json")
-	@ConfigEditorButton(buttonText = "Start GDN")
-	public Runnable startGardenRec = () -> {
-		McQueenManager.getInstance().getRoutes().startRecording(nextRouteName, McQueenRoutes.RouteScope.GARDEN);
-		nextRouteName = "";
-	};
-
-	@ConfigOption(name = "Mark Vein / Stop Point", desc = "Mark your exact standing spot as a highlighted stop (/mq r mark)")
-	@ConfigEditorButton(buttonText = "+ Mark")
-	public Runnable markStopBtn = () -> McQueenManager.getInstance().getRoutes().markStopPoint();
-
-	@ConfigOption(name = "Pause / Resume Recording", desc = "Temporarily pause auto path recording (/mq r pause)")
-	@ConfigEditorButton(buttonText = "Pause")
-	public Runnable pauseRecBtn = () -> McQueenManager.getInstance().getRoutes().togglePauseRecording();
-
-	@ConfigOption(name = "Stop & Save Route", desc = "Finish recording, save path, and load it immediately (/mq r stop)")
-	@ConfigEditorButton(buttonText = "Save")
-	public Runnable stopSaveBtn = () -> McQueenManager.getInstance().getRoutes().stopRecording(true);
-
-	@ConfigOption(name = "Cancel Recording", desc = "Discard current recording without saving (/mq r cancel)")
-	@ConfigEditorButton(buttonText = "Cancel")
-	public Runnable cancelRecBtn = () -> McQueenManager.getInstance().getRoutes().stopRecording(false);
-
-	@ConfigOption(name = "Export Active Route (/mq r export)", desc = "Copy the currently loaded route to clipboard as a compact share/backup string")
-	@ConfigEditorButton(buttonText = "Export")
-	public Runnable exportRouteBtn = () -> McQueenManager.getInstance().getRoutes().exportActiveRouteToClipboard();
-
-	@ConfigOption(name = "Import Route (/mq r import)", desc = "Import a route string (MQROUTE1:...) directly from your clipboard")
-	@ConfigEditorButton(buttonText = "Import")
-	public Runnable importRouteBtn = () -> McQueenManager.getInstance().getRoutes().importRouteFromClipboard();
-
-	@ConfigOption(name = "Cycle / Load Next Route", desc = "Switch between your saved CH, SkyBlock & Garden routes (/mq r cycle)")
-	@ConfigEditorButton(buttonText = "Cycle")
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Cycle / Load Next Saved Path", desc = "Switch to the next saved manual path in your list")
+	@ConfigEditorButton(buttonText = "Next Path")
 	public Runnable cycleRouteBtn = () -> McQueenManager.getInstance().getRoutes().cycleSavedRoute();
 
-	@ConfigOption(name = "Reverse Active Route", desc = "Flip route direction forward / backward (/mq r rev)")
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Reverse Active Path Direction", desc = "Follow the currently loaded manual path backwards from end to start")
 	@ConfigEditorButton(buttonText = "Reverse")
 	public Runnable reverseRouteBtn = () -> McQueenManager.getInstance().getRoutes().toggleActiveReversed();
 
-	@ConfigOption(name = "Unload Active Route", desc = "Hide the currently loaded route (/mq r unload)")
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Unload Active Path", desc = "Stop rendering the currently loaded manual path without deleting it")
 	@ConfigEditorButton(buttonText = "Unload")
 	public Runnable unloadRouteBtn = () -> McQueenManager.getInstance().getRoutes().unloadRoute();
 
-	@ConfigOption(name = "List All Saved Routes", desc = "Print CH Lobby, SkyBlock Permanent & Garden routes to chat (/mq r list)")
-	@ConfigEditorButton(buttonText = "List")
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "List All Saved Paths in Chat", desc = "Print all saved manual path names and node counts into chat")
+	@ConfigEditorButton(buttonText = "List Paths")
 	public Runnable listRoutesBtn = () -> McQueenManager.getInstance().getRoutes().printRouteListToChat();
+
+	// --- Subsection 2: Manual Path Recording & Sharing ---
+
+	@ConfigOption(name = "Manual Path Recording & Sharing", desc = "Walk-record new custom paths, drop stop points, and share paths via clipboard")
+	@ConfigEditorAccordion(id = 2)
+	public boolean recordingAccordion = false;
+
+	@Expose
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "New Path Name", desc = "Optional custom name used when starting a new manual path recording")
+	@ConfigEditorText
+	public String nextRouteName = "";
+
+	@Expose
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "Auto-Record Node Spacing (Blocks)", desc = "Distance in blocks you must walk before recording the next path node automatically")
+	@ConfigEditorSlider(minValue = 1.0f, maxValue = 10.0f, minStep = 0.5f)
+	public float routeRecordSpacing = 3.0f;
+
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "Record Crystal Hollows Lobby Path", desc = "Start recording a manual path tied to the current Crystal Hollows lobby")
+	@ConfigEditorButton(buttonText = "Record Hollows")
+	public Runnable startChRec = () -> {
+		String name = nextRouteName != null ? nextRouteName.trim() : "";
+		nextRouteName = "";
+		McQueenManager.getInstance().getRoutes().startRecording(name, McQueenRoutes.RouteScope.CRYSTAL_HOLLOWS);
+	};
+
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "Record SkyBlock Permanent Path", desc = "Start recording a permanent manual path usable across any SkyBlock island")
+	@ConfigEditorButton(buttonText = "Record SkyBlock")
+	public Runnable startSbRec = () -> {
+		String name = nextRouteName != null ? nextRouteName.trim() : "";
+		nextRouteName = "";
+		McQueenManager.getInstance().getRoutes().startRecording(name, McQueenRoutes.RouteScope.SKYBLOCK);
+	};
+
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "Record Garden Visual Path", desc = "Start recording a permanent visual path saved for The Garden")
+	@ConfigEditorButton(buttonText = "Record Garden")
+	public Runnable startGardenRec = () -> {
+		String name = nextRouteName != null ? nextRouteName.trim() : "";
+		nextRouteName = "";
+		McQueenManager.getInstance().getRoutes().startRecording(name, McQueenRoutes.RouteScope.GARDEN);
+	};
+
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "Mark Vein / Stop Point", desc = "Pin your exact standing spot as a highlighted stop point while recording")
+	@ConfigEditorButton(buttonText = "Mark Stop")
+	public Runnable markStopBtn = () -> McQueenManager.getInstance().getRoutes().markStopPoint();
+
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "Pause / Resume Recording", desc = "Temporarily pause or resume adding nodes to your active recording")
+	@ConfigEditorButton(buttonText = "Pause / Resume")
+	public Runnable pauseRecBtn = () -> McQueenManager.getInstance().getRoutes().togglePauseRecording();
+
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "Stop & Save Path", desc = "Finish the active manual path recording and save it")
+	@ConfigEditorButton(buttonText = "Stop & Save")
+	public Runnable stopSaveBtn = () -> McQueenManager.getInstance().getRoutes().stopRecording(true);
+
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "Cancel Active Recording", desc = "Discard the current unsaved recording immediately")
+	@ConfigEditorButton(buttonText = "Cancel")
+	public Runnable cancelRecBtn = () -> McQueenManager.getInstance().getRoutes().stopRecording(false);
+
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "Export Active Path to Clipboard", desc = "Copy your active manual path as a shareable text code")
+	@ConfigEditorButton(buttonText = "Export")
+	public Runnable exportRouteBtn = () -> McQueenManager.getInstance().getRoutes().exportActiveRouteToClipboard();
+
+	@ConfigAccordionId(id = 2)
+	@ConfigOption(name = "Import Path From Clipboard", desc = "Load and save a shared manual path copied to your clipboard")
+	@ConfigEditorButton(buttonText = "Import")
+	public Runnable importRouteBtn = () -> McQueenManager.getInstance().getRoutes().importRouteFromClipboard();
 }
