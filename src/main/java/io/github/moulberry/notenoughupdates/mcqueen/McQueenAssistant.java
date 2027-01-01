@@ -3564,7 +3564,7 @@ public class McQueenAssistant {
 		return "HTTP " + httpCode;
 	}
 
-	private static String shortException(Exception ex) {
+	private static String shortException(Throwable ex) {
 		if (ex == null) return "Unknown error";
 		String cls = ex.getClass().getSimpleName();
 		String msg = ex.getMessage();
