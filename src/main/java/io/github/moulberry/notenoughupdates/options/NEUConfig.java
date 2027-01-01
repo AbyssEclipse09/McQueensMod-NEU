@@ -41,17 +41,12 @@ import io.github.moulberry.notenoughupdates.options.customtypes.NEUDebugFlag;
 import io.github.moulberry.notenoughupdates.options.separatesections.AHGraph;
 import io.github.moulberry.notenoughupdates.options.separatesections.AHTweaks;
 import io.github.moulberry.notenoughupdates.options.separatesections.About;
-import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAlertsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAssistantConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCommandsConfig;
-import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCustomizerConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenGardenConfig;
-import io.github.moulberry.notenoughupdates.options.separatesections.McQueenGemstoneRoutesConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
-import io.github.moulberry.notenoughupdates.options.separatesections.McQueenNavigationConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
-import io.github.moulberry.notenoughupdates.options.separatesections.McQueenRoutesConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.AccessoryBag;
 import io.github.moulberry.notenoughupdates.options.separatesections.ApiData;
 import io.github.moulberry.notenoughupdates.options.separatesections.BazaarTweaks;
@@ -161,7 +156,7 @@ public class NEUConfig extends Config {
 
 	@Override
 	public String getTitle() {
-		return "§6McQueen's mod §b[Fakepixel] §ev1.2.1";
+		return "§6McQueen's mod §b[Fakepixel] §ev1.2.2";
 	}
 
 	@Override
@@ -265,31 +260,10 @@ public class NEUConfig extends Config {
 
 	@Expose
 	@Category(
-		name = "Mining & Crystal Hollows",
-		desc = "Crystal Hollows Beacons, Wishing Compass, Metal Detector, Scanners, 4-Quadrant Map, Checklist & Powder Trackers"
+		name = "Mining",
+		desc = "Crystal Hollows Beacons, Wishing Compass, Metal Detector, Scanners, Displays & Nested Waypoints / Routes"
 	)
 	public McQueenHollowsConfig mcqueenHollows = new McQueenHollowsConfig();
-
-	@Expose
-	@Category(
-		name = "Navigation & Waypoints",
-		desc = "Waypoints, Target Tracer Line & Open-Cave 3D Visual Pathfinder"
-	)
-	public McQueenNavigationConfig mcqueenNavigation = new McQueenNavigationConfig();
-
-	@Expose
-	@Category(
-		name = "Gemstone Mining Routes",
-		desc = "Permanent Clipboard-Imported Gemstone Mining Routes (/mq gr & /gr)"
-	)
-	public McQueenGemstoneRoutesConfig mcqueenGemstoneRoutes = new McQueenGemstoneRoutesConfig();
-
-	@Expose
-	@Category(
-		name = "Manual Path Recorder",
-		desc = "Walk-Recorded Custom Paths for Crystal Hollows, SkyBlock & The Garden (/mq r)"
-	)
-	public McQueenRoutesConfig mcqueenRoutes = new McQueenRoutesConfig();
 
 	@Expose
 	@Category(
@@ -314,29 +288,15 @@ public class NEUConfig extends Config {
 
 	@Expose
 	@Category(
-		name = "Visuals & Performance",
-		desc = "Global Enchantment Glint, Android Tooltips, Low-Fire, Block Outline, Time/Weather, Sound Muter & Battery Saver"
+		name = "Visuals & Alerts",
+		desc = "Global Glint, Android Tooltips, World Visuals, Sound Muter, Battery Saver & Nested Alerts / Customizer"
 	)
 	public McQueenQolConfig mcqueenQol = new McQueenQolConfig();
 
 	@Expose
 	@Category(
-		name = "Alerts, Chat & Drop Journal",
-		desc = "Custom Chat Keyword Pings, Chat Spam Compactor, Compact Damage Numbers & Personal Rare Drop Journal"
-	)
-	public McQueenAlertsConfig mcqueenAlerts = new McQueenAlertsConfig();
-
-	@Expose
-	@Category(
-		name = "Item Customizer & Tools",
-		desc = "Item Customizer (/mq cust), Custom Enchantment Colors (/neuec), Potion Effect Hider & Recipe Repository Sync"
-	)
-	public McQueenCustomizerConfig mcqueenCustomizer = new McQueenCustomizerConfig();
-
-	@Expose
-	@Category(
 		name = "Commands Reference",
-		desc = "All McQueen's mod [Fakepixel] v1.2.1 commands with usage and 1-tap Copy or Run buttons"
+		desc = "All McQueen's mod [Fakepixel] v1.2.2 commands with usage and 1-tap Copy or Run buttons"
 	)
 	public McQueenCommandsConfig mcqueenCommands = new McQueenCommandsConfig();
 
