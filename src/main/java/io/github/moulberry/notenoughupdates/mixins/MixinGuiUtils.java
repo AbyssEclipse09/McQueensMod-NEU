@@ -45,9 +45,9 @@ public class MixinGuiUtils {
 			? NotEnoughUpdates.INSTANCE.config.mcqueenQol : null;
 		if (q != null && (q.androidTooltipScale < 0.99f || q.tooltipStartAtTop) &&
 			!NotEnoughUpdates.INSTANCE.config.tooltipTweaks.customTooltips) {
-			List<String> scrolled = TooltipTextScrolling.handleTextLineRendering(textLines);
+			// textLines is already scrolled once by @ModifyVariable(onDrawHoveringText) at HEAD; do not scroll twice!
 			McQueenQolUtil.drawAndroidScaledTooltip(
-				scrolled, mouseX, mouseY, screenWidth, screenHeight, maxTextWidth, font,
+				textLines, mouseX, mouseY, screenWidth, screenHeight, maxTextWidth, font,
 				q.androidTooltipScale, q.tooltipStartAtTop
 			);
 			ci.cancel();
