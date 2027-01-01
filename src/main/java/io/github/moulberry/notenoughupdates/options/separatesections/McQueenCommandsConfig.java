@@ -35,7 +35,7 @@ public class McQueenCommandsConfig {
 
 	@ConfigOption(
 		name = "Print Full Command List in Chat (/mq help)",
-		desc = "Prints the complete McQueen's mod [Fakepixel] v1.2.1 command reference directly into your chat"
+		desc = "Prints the complete McQueen's mod [Fakepixel] v1.2.2 command reference directly into your chat"
 	)
 	@ConfigEditorButton(buttonText = "Print Help")
 	public Runnable printHelpBtn = () -> McQueenManager.getInstance().printHelpToChat();

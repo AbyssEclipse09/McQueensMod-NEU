@@ -106,9 +106,9 @@ public class McQueenAssistantConfig {
 
 	@Expose
 	@ConfigAccordionId(id = 3)
-	@ConfigOption(name = "Gemini Model Identifier", desc = "Exact model name tried first (example: gemini-3.8-flash, gemini-3.7-flash, gemini-2.5-flash)")
+	@ConfigOption(name = "Gemini Model Identifier", desc = "Exact model name tried first (free tier: gemini-helium, gemini-3.8-flash, gemini-3.5-flash-lite, gemini-3.1-flash-lite)")
 	@ConfigEditorText
-	public String geminiModel = "gemini-3.8-flash";
+	public String geminiModel = "gemini-helium";
 
 	@Expose
 	@ConfigAccordionId(id = 3)
@@ -118,9 +118,9 @@ public class McQueenAssistantConfig {
 
 	@Expose
 	@ConfigAccordionId(id = 3)
-	@ConfigOption(name = "Live Web Search Grounding", desc = "ON = lets Gemini search Google live for exact drop rates, wikis, and general facts")
+	@ConfigOption(name = "Live Web Search Grounding (Paid Tier Only)", desc = "OFF recommended for Free API Keys (Google Search grounding is paid-tier on Gemini 3+/Helium and can trigger quota/400 errors)")
 	@ConfigEditorBoolean
-	public boolean webSearchEnabled = true;
+	public boolean webSearchEnabled = false;
 
 	@ConfigAccordionId(id = 3)
 	@ConfigOption(name = "Reset Current Profile Snapshot", desc = "Clear cached Skills, Bank, and Menus for this profile so she scans fresh")

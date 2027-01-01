@@ -1,6 +1,7 @@
 package io.github.moulberry.notenoughupdates.options.separatesections;
 
 import com.google.gson.annotations.Expose;
+import io.github.moulberry.moulconfig.annotations.Category;
 import io.github.moulberry.moulconfig.annotations.ConfigAccordionId;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorAccordion;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorBoolean;
@@ -9,6 +10,22 @@ import io.github.moulberry.moulconfig.annotations.ConfigEditorSlider;
 import io.github.moulberry.moulconfig.annotations.ConfigOption;
 
 public class McQueenQolConfig {
+
+	// --- Nested Sidebar Sub-Categories Under Visuals & Alerts (NEF Style) ---
+
+	@Expose
+	@Category(
+		name = "Alerts, Chat & Drop Journal",
+		desc = "Custom Chat Keyword Pings, Chat Spam Compactor, Compact Damage Numbers & Personal Rare Drop Journal"
+	)
+	public McQueenAlertsConfig alerts = new McQueenAlertsConfig();
+
+	@Expose
+	@Category(
+		name = "Item Customizer & Tools",
+		desc = "Item Customizer (/mq cust), Custom Enchantment Colors (/neuec), Potion Effect Hider & Recipe Repository Sync"
+	)
+	public McQueenCustomizerConfig customizer = new McQueenCustomizerConfig();
 
 	// --- Subsection 1: Global Enchantment Glint ---
 

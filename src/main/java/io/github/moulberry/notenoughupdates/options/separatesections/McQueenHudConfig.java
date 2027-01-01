@@ -149,7 +149,7 @@ public class McQueenHudConfig {
 		if (NotEnoughUpdates.INSTANCE == null || NotEnoughUpdates.INSTANCE.config == null) return;
 		McQueenHollowsConfig hc = NotEnoughUpdates.INSTANCE.config.mcqueenHollows;
 		McQueenGardenConfig gc = NotEnoughUpdates.INSTANCE.config.mcqueenGarden;
-		McQueenGemstoneRoutesConfig gr = NotEnoughUpdates.INSTANCE.config.mcqueenGemstoneRoutes;
+		McQueenGemstoneRoutesConfig gr = (hc != null ? hc.gemstoneRoutes : null);
 
 		enabled = true;
 		topBarEnabled = true;
@@ -182,7 +182,7 @@ public class McQueenHudConfig {
 		if (NotEnoughUpdates.INSTANCE == null || NotEnoughUpdates.INSTANCE.config == null) return;
 		McQueenHollowsConfig hc = NotEnoughUpdates.INSTANCE.config.mcqueenHollows;
 		McQueenGardenConfig gc = NotEnoughUpdates.INSTANCE.config.mcqueenGarden;
-		McQueenGemstoneRoutesConfig gr = NotEnoughUpdates.INSTANCE.config.mcqueenGemstoneRoutes;
+		McQueenGemstoneRoutesConfig gr = (hc != null ? hc.gemstoneRoutes : null);
 
 		enabled = true;
 		topBarEnabled = true;
@@ -213,7 +213,7 @@ public class McQueenHudConfig {
 		if (NotEnoughUpdates.INSTANCE == null || NotEnoughUpdates.INSTANCE.config == null) return;
 		McQueenHollowsConfig hc = NotEnoughUpdates.INSTANCE.config.mcqueenHollows;
 		McQueenGardenConfig gc = NotEnoughUpdates.INSTANCE.config.mcqueenGarden;
-		McQueenGemstoneRoutesConfig gr = NotEnoughUpdates.INSTANCE.config.mcqueenGemstoneRoutes;
+		McQueenGemstoneRoutesConfig gr = (hc != null ? hc.gemstoneRoutes : null);
 
 		enabled = true;
 		topBarEnabled = true;

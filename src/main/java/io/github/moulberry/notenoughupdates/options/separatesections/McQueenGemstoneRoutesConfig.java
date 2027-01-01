@@ -28,6 +28,12 @@ public class McQueenGemstoneRoutesConfig {
 	@ConfigEditorBoolean
 	public boolean grHudEnabled = true;
 
+	@Expose
+	@ConfigAccordionId(id = 1)
+	@ConfigOption(name = "Through-Walls Route Lines", desc = "OFF (Recommended) = Route lines stop behind solid cave walls; ON = Draw route lines straight through walls")
+	@ConfigEditorBoolean
+	public boolean routeThroughWalls = false;
+
 	@ConfigAccordionId(id = 1)
 	@ConfigOption(name = "Open Gemstone Route Manager (/mq gr)", desc = "Manage saved routes, paste from clipboard, edit pads, and toggle lookahead visuals")
 	@ConfigEditorButton(buttonText = "Open Manager")

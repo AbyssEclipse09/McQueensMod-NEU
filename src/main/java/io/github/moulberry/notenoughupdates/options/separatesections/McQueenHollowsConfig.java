@@ -1,6 +1,7 @@
 package io.github.moulberry.notenoughupdates.options.separatesections;
 
 import com.google.gson.annotations.Expose;
+import io.github.moulberry.moulconfig.annotations.Category;
 import io.github.moulberry.moulconfig.annotations.ConfigAccordionId;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorAccordion;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorBoolean;
@@ -11,6 +12,29 @@ import io.github.moulberry.moulconfig.annotations.ConfigOption;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
 
 public class McQueenHollowsConfig {
+
+	// --- Nested Sidebar Sub-Categories Under Mining (NEF Style) ---
+
+	@Expose
+	@Category(
+		name = "Waypoints & 3D Pathfinder",
+		desc = "Manual Waypoints, Floating Labels, Target Tracer Line & Open-Cave 3D Visual Pathfinder"
+	)
+	public McQueenNavigationConfig navigation = new McQueenNavigationConfig();
+
+	@Expose
+	@Category(
+		name = "Gemstone Mining Routes",
+		desc = "Permanent Clipboard-Imported Gemstone Mining Routes (/mq gr & /gr)"
+	)
+	public McQueenGemstoneRoutesConfig gemstoneRoutes = new McQueenGemstoneRoutesConfig();
+
+	@Expose
+	@Category(
+		name = "Manual Path Recorder",
+		desc = "Walk-Recorded Custom Paths for Crystal Hollows, SkyBlock & The Garden (/mq r)"
+	)
+	public McQueenRoutesConfig manualRoutes = new McQueenRoutesConfig();
 
 	// --- Subsection 1: Crystal Hollows Beacons & Beams ---
 
