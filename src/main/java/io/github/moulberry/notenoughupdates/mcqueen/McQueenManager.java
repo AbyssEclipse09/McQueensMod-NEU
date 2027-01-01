@@ -70,7 +70,7 @@ public class McQueenManager {
 	public McQueenAssistant getAssistant() { return assistant; }
 
 	public void printHelpToChat() {
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "=== McQueen's mod [Fakepixel] v1.2.1 Commands ===");
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "=== McQueen's mod [Fakepixel] v1.2.2 Commands ===");
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.LIGHT_PURPLE + "[AI Companion] " + EnumChatFormatting.WHITE
 			+ "/c <msg>, @" + (assistant != null ? assistant.getAiName() : "Aria") + " <msg>, /mq ai [name|suggest|reset], /mq ask <q|hotm|minions|dupes|find|price>, /mq chat [on|off], /mq quiet [mins|off], /mq romantic [test|mode], /mq bugdump");
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "[Mining & Waypoints] " + EnumChatFormatting.WHITE
@@ -108,7 +108,7 @@ public class McQueenManager {
 		ClientCommandHandler.instance.registerCommand(new MqNeuCommand());
 		ClientCommandHandler.instance.registerCommand(new McQueenChatCommand());
 		try {
-			this.keyWaypointWheel = new KeyBinding("Waypoint Quick-Nav Wheel", Keyboard.KEY_V, "McQueen's Mod v1.2.1");
+			this.keyWaypointWheel = new KeyBinding("Waypoint Quick-Nav Wheel", Keyboard.KEY_V, "McQueen's Mod v1.2.2");
 			ClientRegistry.registerKeyBinding(this.keyWaypointWheel);
 		} catch (Throwable ignored) {}
 	}
@@ -274,7 +274,7 @@ public class McQueenManager {
 
 			String sub = args[0].toLowerCase(Locale.US);
 			McQueenHollowsConfig hc = neu.config.mcqueenHollows;
-			McQueenNavigationConfig nav = neu.config.mcqueenNavigation;
+			McQueenNavigationConfig nav = (hc != null) ? hc.navigation : null;
 			McQueenHudConfig hud = neu.config.mcqueenHud;
 			McQueenQolConfig qc = neu.config.mcqueenQol;
 
@@ -556,7 +556,7 @@ public class McQueenManager {
 		}
 
 		private void handleRouteCmd(String[] args) {
-			McQueenRoutesConfig rc = neu.config.mcqueenRoutes;
+			McQueenRoutesConfig rc = (neu.config.mcqueenHollows != null) ? neu.config.mcqueenHollows.manualRoutes : null;
 			if (args.length < 2) {
 				neu.openGui = new McQueenRouteBrowserGui();
 				return;

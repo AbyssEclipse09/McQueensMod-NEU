@@ -24,6 +24,8 @@ import net.minecraft.scoreboard.ScoreObjective;
 import net.minecraft.scoreboard.ScorePlayerTeam;
 import net.minecraft.scoreboard.Scoreboard;
 import net.minecraft.util.BlockPos;
+import java.util.Arrays;
+import net.minecraft.util.Vec3i;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.MathHelper;
@@ -158,6 +160,22 @@ public class McQueenCrystalTracker {
 
 	private final List<DetectorSample> detectorSamples = new ArrayList<DetectorSample>();
 	private BlockPos solvedTreasurePos = null;
+	private Vec3i divanMinesCenter = null;
+	private final Set<BlockPos> mdCandidates = new HashSet<BlockPos>();
+	private double mdPrevX = Double.NaN, mdPrevY = Double.NaN, mdPrevZ = Double.NaN, mdPrevDist = -1.0;
+	private double mdLastEvalX = Double.NaN, mdLastEvalY = Double.NaN, mdLastEvalZ = Double.NaN;
+	private long mdLastChestFoundMs = 0L;
+	private static final Set<Long> DIVAN_KNOWN_OFFSETS = new HashSet<Long>(Arrays.asList(
+		-10171958951910L, 10718829084646L, -10721714765806L, -10996458455018L, -1100920913904L,
+		11268584898530L, -11271269253148L, -11546281377832L, 11818542038999L, 12093285728240L,
+		-1409286164L, 1922736062492L, 2197613969419L, 2197613969430L, -3024999153708L,
+		3571936395295L, 3572003504106L, 3572003504135L, 3572070612949L, -3574822076373L,
+		-3574822076394L, -4399455797228L, -5224156626944L, 548346527764L, 5496081743901L,
+		5770959650816L, 5771093868518L, -6048790347736L, 6320849682418L, -6323668254708L,
+		6595593371674L, 6595660480473L, 6870471278619L, 7145349185553L, 8244995030996L,
+		-8247679385612L, -8247679385640L, 8519872937959L, -8522557292584L, -9622068920278L,
+		-9896946827278L, -9896946827286L
+	));
 
 	private final CopyOnWriteArrayList<BlockPos> spawnedChests = new CopyOnWriteArrayList<BlockPos>();
 	private final Set<BlockPos> announcedChests = new HashSet<BlockPos>();
@@ -183,8 +201,8 @@ public class McQueenCrystalTracker {
 	}
 
 	private McQueenNavigationConfig navCfg() {
-		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenNavigation : null;
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null && NotEnoughUpdates.INSTANCE.config.mcqueenHollows != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows.navigation : null;
 	}
 
 	public boolean isInCrystalHollows() { return inCrystalHollows; }
@@ -1442,8 +1460,8 @@ public class McQueenCrystalTracker {
 		}
 
 		if (clean.contains("you found") && clean.contains("with your metal detector")) {
-			detectorSamples.clear();
-			solvedTreasurePos = null;
+			resetMetalDetectorState(false);
+			mdLastChestFoundMs = System.currentTimeMillis();
 			return;
 		}
 
@@ -1479,80 +1497,179 @@ public class McQueenCrystalTracker {
 		return null;
 	}
 
+	private void resetMetalDetectorState(boolean clearCenter) {
+		detectorSamples.clear();
+		mdCandidates.clear();
+		solvedTreasurePos = null;
+		mdLastEvalX = Double.NaN;
+		mdLastEvalY = Double.NaN;
+		mdLastEvalZ = Double.NaN;
+		if (clearCenter) divanMinesCenter = null;
+	}
+
+	private void locateDivanCenterFromKeepers(Minecraft mc) {
+		if (divanMinesCenter != null || mc == null || mc.theWorld == null) return;
+		for (Object obj : mc.theWorld.loadedEntityList) {
+			if (!(obj instanceof EntityArmorStand)) continue;
+			EntityArmorStand stand = (EntityArmorStand) obj;
+			if (!stand.hasCustomName()) continue;
+			String name = stripClean(stand.getCustomNameTag());
+			if (!name.contains("keeper of ")) continue;
+			int ox = 0, oz = 0;
+			if (name.contains("diamond")) { ox = 33; oz = 3; }
+			else if (name.contains("lapis")) { ox = -33; oz = -3; }
+			else if (name.contains("emerald")) { ox = -3; oz = 33; }
+			else if (name.contains("gold")) { ox = 3; oz = -33; }
+			else continue;
+			BlockPos kp = stand.getPosition();
+			divanMinesCenter = new Vec3i(kp.getX() + ox, kp.getY(), kp.getZ() + oz);
+			return;
+		}
+	}
+
+	private static boolean isDivanTreasureFloorBlock(Minecraft mc, BlockPos pos) {
+		if (mc == null || mc.theWorld == null) return false;
+		if (!mc.theWorld.isBlockLoaded(pos)) return false;
+		net.minecraft.block.Block above = mc.theWorld.getBlockState(pos.up()).getBlock();
+		if (above != null && above != Blocks.air && above.getMaterial().blocksMovement()) return false;
+		net.minecraft.block.Block b = mc.theWorld.getBlockState(pos).getBlock();
+		if (b == null || b == Blocks.air) return false;
+		return b == Blocks.gold_block || b == Blocks.prismarine || b == Blocks.chest
+			|| b == Blocks.stained_glass || b == Blocks.stained_glass_pane
+			|| b == Blocks.wool || b == Blocks.stained_hardened_clay
+			|| b == Blocks.stone || b == Blocks.cobblestone
+			|| b == Blocks.emerald_block || b == Blocks.diamond_block || b == Blocks.lapis_block;
+	}
+
+	private static double distMatchesReading(double px, double py, double pz, BlockPos pos, double reading) {
+		double d1 = Math.abs(distance3D(px, py, pz, pos.getX(), pos.getY() + 1.0, pos.getZ()) - reading);
+		double d2 = Math.abs(distance3D(px, py, pz, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) - reading);
+		return Math.min(d1, d2);
+	}
+
 	private void recordMetalDetectorReading(double dist) {
 		Minecraft mc = Minecraft.getMinecraft();
-		if (mc.thePlayer == null) return;
+		if (mc == null || mc.thePlayer == null || mc.theWorld == null) return;
+		long now = System.currentTimeMillis();
+		if ((now - mdLastChestFoundMs) < 1200L && dist < 6.0) return;
+
+		locateDivanCenterFromKeepers(mc);
+
 		double px = mc.thePlayer.posX;
-		double py = mc.thePlayer.posY;
+		double py = mc.thePlayer.posY + (mc.thePlayer.getEyeHeight() - mc.thePlayer.getDefaultEyeHeight());
 		double pz = mc.thePlayer.posZ;
 
-		if (!detectorSamples.isEmpty()) {
-			DetectorSample last = detectorSamples.get(detectorSamples.size() - 1);
-			if (distance3D(px, py, pz, last.x, last.y, last.z) < 2.2) return;
+		if (solvedTreasurePos != null) {
+			double errNow = distMatchesReading(px, py, pz, solvedTreasurePos, dist);
+			if (errNow > 4.5) {
+				resetMetalDetectorState(false);
+			} else {
+				return;
+			}
 		}
-		detectorSamples.add(new DetectorSample(px, py, pz, dist));
-		if (detectorSamples.size() > 6) detectorSamples.remove(0);
 
-		if (detectorSamples.size() >= 3) {
-			solveTreasureFromSamples(px, py, pz);
+		// Stand-Still Ping Filter: eliminates 250-350ms mobile ping drift!
+		boolean standingStill = !Double.isNaN(mdPrevX)
+			&& distance3D(px, py, pz, mdPrevX, mdPrevY, mdPrevZ) <= 0.14
+			&& Math.abs(mdPrevDist - dist) <= 0.18;
+		mdPrevX = px;
+		mdPrevY = py;
+		mdPrevZ = pz;
+		mdPrevDist = dist;
+		if (!standingStill) return;
+
+		if (!Double.isNaN(mdLastEvalX) && distance3D(px, py, pz, mdLastEvalX, mdLastEvalY, mdLastEvalZ) < 1.2) {
+			return;
 		}
-	}
+		mdLastEvalX = px;
+		mdLastEvalY = py;
+		mdLastEvalZ = pz;
 
-	private void solveTreasureFromSamples(double px, double py, double pz) {
-		int bestX = 0, bestY = 0, bestZ = 0;
-		double bestErr = Double.MAX_VALUE;
-		int cx = (int) Math.floor(px);
-		int cy = (int) Math.floor(py);
-		int cz = (int) Math.floor(pz);
-		int r = 38;
+		// Step 1: Fast 1-pause solve using Mines of Divan Keeper center + 42 verified chest offsets
+		if (divanMinesCenter != null && mdCandidates.isEmpty()) {
+			List<BlockPos> knownHits = new ArrayList<BlockPos>();
+			for (Long off : DIVAN_KNOWN_OFFSETS) {
+				BlockPos rel = BlockPos.fromLong(off);
+				BlockPos cand = new BlockPos(
+					divanMinesCenter.getX() + rel.getX(),
+					divanMinesCenter.getY() + rel.getY(),
+					divanMinesCenter.getZ() + rel.getZ()
+				);
+				if (distMatchesReading(px, py, pz, cand, dist) <= 0.22) {
+					knownHits.add(cand);
+				}
+			}
+			if (knownHits.size() == 1) {
+				lockSolvedTreasureSilently(mc, knownHits.get(0));
+				return;
+			}
+		}
 
-		for (int x = cx - r; x <= cx + r; x += 2) {
-			for (int z = cz - r; z <= cz + r; z += 2) {
-				for (int y = Math.max(60, cy - 8); y <= Math.min(115, cy + 4); y += 2) {
-					double err = calcSampleError(x + 0.5, y + 0.5, z + 0.5);
-					if (err < bestErr) {
-						bestErr = err;
-						bestX = x;
-						bestY = y;
-						bestZ = z;
+		// Step 2: Exact candidate intersection across Mines of Divan floor blocks (Fakepixel-safe fallback!)
+		if (mdCandidates.isEmpty()) {
+			int cx = (int) Math.floor(px);
+			int cz = (int) Math.floor(pz);
+			int minY = Math.max(60, (int) Math.floor(py) - 10);
+			int maxY = Math.min(90, (int) Math.floor(py) + 3);
+			int rad = Math.min(60, (int) Math.ceil(dist) + 2);
+			for (int dx = -rad; dx <= rad; dx++) {
+				for (int dz = -rad; dz <= rad; dz++) {
+					double horizSq = (double) dx * dx + (double) dz * dz;
+					if (horizSq > (dist + 3.0) * (dist + 3.0)) continue;
+					for (int y = minY; y <= maxY; y++) {
+						BlockPos bp = new BlockPos(cx + dx, y, cz + dz);
+						if (distMatchesReading(px, py, pz, bp, dist) <= 0.16 && isDivanTreasureFloorBlock(mc, bp)) {
+							mdCandidates.add(bp);
+						}
 					}
 				}
 			}
-		}
-
-		for (int x = bestX - 2; x <= bestX + 2; x++) {
-			for (int z = bestZ - 2; z <= bestZ + 2; z++) {
-				for (int y = bestY - 2; y <= bestY + 2; y++) {
-					double err = calcSampleError(x + 0.5, y + 0.5, z + 0.5);
-					if (err < bestErr) {
-						bestErr = err;
-						bestX = x;
-						bestY = y;
-						bestZ = z;
-					}
+		} else {
+			Set<BlockPos> narrowed = new HashSet<BlockPos>();
+			for (BlockPos bp : mdCandidates) {
+				if (distMatchesReading(px, py, pz, bp, dist) <= 0.18) {
+					narrowed.add(bp);
 				}
 			}
+			mdCandidates.clear();
+			mdCandidates.addAll(narrowed);
 		}
 
-		if (bestErr < 1.6) {
-			BlockPos solved = new BlockPos(bestX, bestY, bestZ);
-			if (solvedTreasurePos == null || !solvedTreasurePos.equals(solved)) {
-				solvedTreasurePos = solved;
-				sendChat(EnumChatFormatting.GOLD + "Metal Detector Solved! " + EnumChatFormatting.YELLOW
-					+ bestX + ", " + bestY + ", " + bestZ);
+		if (divanMinesCenter != null && mdCandidates.size() > 1) {
+			List<BlockPos> knownMatches = new ArrayList<BlockPos>();
+			for (BlockPos bp : mdCandidates) {
+				BlockPos rel = new BlockPos(bp.getX() - divanMinesCenter.getX(), bp.getY() - divanMinesCenter.getY(), bp.getZ() - divanMinesCenter.getZ());
+				if (DIVAN_KNOWN_OFFSETS.contains(rel.toLong())) knownMatches.add(bp);
 			}
+			if (knownMatches.size() == 1) {
+				lockSolvedTreasureSilently(mc, knownMatches.get(0));
+				return;
+			}
+		}
+
+		if (mdCandidates.size() == 1) {
+			lockSolvedTreasureSilently(mc, mdCandidates.iterator().next());
+		} else if (mdCandidates.size() > 1 && mdCandidates.size() <= 3) {
+			BlockPos first = mdCandidates.iterator().next();
+			boolean tight = true;
+			for (BlockPos bp : mdCandidates) {
+				if (distance3D(first.getX(), first.getY(), first.getZ(), bp.getX(), bp.getY(), bp.getZ()) > 2.2) {
+					tight = false;
+					break;
+				}
+			}
+			if (tight) lockSolvedTreasureSilently(mc, first);
 		}
 	}
 
-	private double calcSampleError(double tx, double ty, double tz) {
-		double sum = 0.0;
-		for (int i = 0; i < detectorSamples.size(); i++) {
-			DetectorSample s = detectorSamples.get(i);
-			double d = distance3D(s.x, s.y, s.z, tx, ty, tz);
-			double diff = d - s.dist;
-			sum += diff * diff;
+	private void lockSolvedTreasureSilently(Minecraft mc, BlockPos solved) {
+		// ZERO chat spam: highlight cleanly in 3D with gold box + beacon + floating label and one subtle chime!
+		boolean isNew = (solvedTreasurePos == null || !solvedTreasurePos.equals(solved));
+		solvedTreasurePos = solved;
+		mdCandidates.clear();
+		if (isNew && mc != null && mc.thePlayer != null) {
+			mc.thePlayer.playSound("random.orb", 0.7F, 1.35F);
 		}
-		return Math.sqrt(sum / detectorSamples.size());
 	}
 
 	public void onClientTick(Minecraft mc) {
@@ -1586,8 +1703,7 @@ public class McQueenCrystalTracker {
 				}
 			} else {
 				spawnedChests.clear();
-				solvedTreasurePos = null;
-				detectorSamples.clear();
+				resetMetalDetectorState(true);
 			}
 		}
 

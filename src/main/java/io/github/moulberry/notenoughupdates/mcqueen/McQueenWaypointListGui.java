@@ -44,8 +44,8 @@ public class McQueenWaypointListGui extends GuiScreen {
 	}
 
 	private McQueenNavigationConfig navCfg() {
-		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenNavigation : null;
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null && NotEnoughUpdates.INSTANCE.config.mcqueenHollows != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows.navigation : null;
 	}
 
 	@Override

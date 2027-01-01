@@ -59,8 +59,8 @@ public class McQueenHudEditorGui extends GuiScreen {
 	}
 
 	private McQueenGemstoneRoutesConfig grCfg() {
-		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenGemstoneRoutes : null;
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null && NotEnoughUpdates.INSTANCE.config.mcqueenHollows != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows.gemstoneRoutes : null;
 	}
 
 	@Override

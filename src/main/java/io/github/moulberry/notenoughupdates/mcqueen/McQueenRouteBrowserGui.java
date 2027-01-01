@@ -213,11 +213,11 @@ public class McQueenRouteBrowserGui extends GuiScreen {
 	}
 
 	private void startWithConfigName(McQueenRoutes routes, McQueenRoutes.RouteScope scope) {
-		String name = (NotEnoughUpdates.INSTANCE.config.mcqueenRoutes != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenRoutes.nextRouteName : "";
+		String name = (NotEnoughUpdates.INSTANCE.config.mcqueenHollows.manualRoutes != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows.manualRoutes.nextRouteName : "";
 		routes.startRecording(name, scope);
-		if (NotEnoughUpdates.INSTANCE.config.mcqueenRoutes != null) {
-			NotEnoughUpdates.INSTANCE.config.mcqueenRoutes.nextRouteName = "";
+		if (NotEnoughUpdates.INSTANCE.config.mcqueenHollows.manualRoutes != null) {
+			NotEnoughUpdates.INSTANCE.config.mcqueenHollows.manualRoutes.nextRouteName = "";
 		}
 		this.mc.displayGuiScreen(null);
 	}

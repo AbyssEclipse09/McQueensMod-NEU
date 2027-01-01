@@ -18,6 +18,7 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.entity.boss.BossStatus;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.Entity;
@@ -159,13 +160,13 @@ public class McQueenGemstoneRoute {
 	}
 
 	private McQueenNavigationConfig navCfg() {
-		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenNavigation : null;
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null && NotEnoughUpdates.INSTANCE.config.mcqueenHollows != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows.navigation : null;
 	}
 
 	private McQueenGemstoneRoutesConfig grCfg() {
-		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenGemstoneRoutes : null;
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null && NotEnoughUpdates.INSTANCE.config.mcqueenHollows != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows.gemstoneRoutes : null;
 	}
 
 	private McQueenHudConfig hudCfg() {
@@ -695,6 +696,10 @@ public class McQueenGemstoneRoute {
 		int hx = (hc != null) ? hc.grHudX : 160;
 		int hy = (hc != null) ? hc.grHudY : 30;
 		float sc = (hc != null) ? (Math.max(50, Math.min(200, hc.grHudScale)) / 100.0f) : 0.95f;
+		boolean bossActive = (BossStatus.bossName != null && BossStatus.statusBarTime > 0);
+		if (bossActive && hy < 22) {
+			hy = 22;
+		}
 
 		GlStateManager.pushMatrix();
 		GlStateManager.translate(hx, hy, 0.0f);
@@ -742,13 +747,23 @@ public class McQueenGemstoneRoute {
 		int look2Idx = (curIdx + 2) % n;
 		int prevIdx = (curIdx - 1 + n) % n;
 
+		McQueenGemstoneRoutesConfig grc = grCfg();
+		boolean routeThroughWalls = (grc != null && grc.routeThroughWalls);
+
 		GlStateManager.pushMatrix();
 		GlStateManager.disableTexture2D();
 		GlStateManager.enableBlend();
 		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
 		GlStateManager.disableLighting();
 		GlStateManager.disableCull();
-		GlStateManager.disableDepth();
+		if (routeThroughWalls) {
+			GlStateManager.disableDepth();
+			GL11.glDisable(GL11.GL_DEPTH_TEST);
+		} else {
+			GlStateManager.enableDepth();
+			GL11.glEnable(GL11.GL_DEPTH_TEST);
+			GL11.glDepthFunc(GL11.GL_LEQUAL);
+		}
 		GlStateManager.depthMask(false);
 
 		try {
@@ -824,6 +839,8 @@ public class McQueenGemstoneRoute {
 			GL11.glLineWidth(1.0f);
 			GlStateManager.depthMask(true);
 			GlStateManager.enableDepth();
+			GL11.glEnable(GL11.GL_DEPTH_TEST);
+			GL11.glDepthFunc(GL11.GL_LEQUAL);
 			GlStateManager.enableCull();
 			GlStateManager.enableTexture2D();
 			GlStateManager.disableBlend();
@@ -967,6 +984,8 @@ public class McQueenGemstoneRoute {
 
 		GlStateManager.depthMask(true);
 		GlStateManager.enableDepth();
+		GL11.glEnable(GL11.GL_DEPTH_TEST);
+		GL11.glDepthFunc(GL11.GL_LEQUAL);
 		GlStateManager.disableBlend();
 		GlStateManager.color(1f, 1f, 1f, 1f);
 		GlStateManager.popMatrix();

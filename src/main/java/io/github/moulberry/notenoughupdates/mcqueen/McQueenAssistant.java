@@ -302,12 +302,9 @@ public class McQueenAssistant {
 	private static final int MAX_CHAT_TURNS = 15;
 	private static final int MAX_RECENT_SERVER_LINES = 40;
 	private static final String[] FAILOVER_MODELS = new String[]{
+		"gemini-helium",
 		"gemini-3.8-flash",
-		"gemini-3.7-flash",
-		"gemini-3.6-flash",
 		"gemini-3.5-flash-lite",
-		"gemini-2.5-flash",
-		"gemini-2.5-flash-lite",
 		"gemini-3.1-flash-lite"
 	};
 
@@ -511,6 +508,7 @@ public class McQueenAssistant {
 	private String lastAlertedEvent = "";
 	private long last2xPowderAlertMs = 0L;
 	private String lastApiDiagnostic = "";
+	private long lastApiErrorChatMs = 0L;
 	private boolean godPotWarnedThisSession = false;
 	private long worldJoinedMs = 0L;
 	private long lastActionBarMs = 0L;
@@ -2424,7 +2422,7 @@ public class McQueenAssistant {
 		Minecraft mc = Minecraft.getMinecraft();
 		ProfileSnapshot s = getCurrentSnapshot();
 		StringBuilder sb = new StringBuilder();
-		sb.append("=== McQueen's mod [Fakepixel] v1.2.1 Bug Report ===\n");
+		sb.append("=== McQueen's mod [Fakepixel] v1.2.2 Bug Report ===\n");
 		sb.append("Time (UTC): ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())).append("\n");
 		sb.append("Reason: ").append((reason == null || reason.trim().isEmpty()) ? "(manual dump)" : reason.trim()).append("\n");
 		sb.append("Profile: ").append(s.profileName).append(" | Ironman=").append(s.ironman)
@@ -2854,10 +2852,10 @@ public class McQueenAssistant {
 	}
 
 	private static String sanitizeModelId(String raw) {
-		if (raw == null || raw.trim().isEmpty()) return "gemini-3.8-flash";
+		if (raw == null || raw.trim().isEmpty()) return "gemini-helium";
 		String s = raw.trim().replace("\r", "").replace("\n", "").replace(" ", "");
 		if (s.startsWith("models/")) s = s.substring("models/".length());
-		return s.isEmpty() ? "gemini-3.8-flash" : s;
+		return s.isEmpty() ? "gemini-helium" : s;
 	}
 
 	private static List<String> buildModelChain(String primaryModel, boolean allowFailover) {
@@ -2914,12 +2912,12 @@ public class McQueenAssistant {
 		final List<ChatTurn> historyCopy;
 		synchronized (this) { historyCopy = new ArrayList<ChatTurn>(getCurrentHistoryList()); }
 		final boolean allowFailover = (c == null) || c.autoModelFailover;
-		final boolean wantWebSearch = (c == null) || c.webSearchEnabled;
+		final boolean wantWebSearch = (c != null) && c.webSearchEnabled;
+		final boolean isCasual = isCasualMessage(q.toLowerCase(Locale.US));
 		final boolean isRepairIntent = isModToolIntent(q.toLowerCase(Locale.US));
 		final List<String> modelChain = buildModelChain(primaryModel, allowFailover);
 		final JsonArray toolsOnly = buildToolDeclarations(false);
 		final JsonArray toolsWithSearch = buildToolDeclarations(true);
-		final JsonArray searchOnly = buildSearchOnlyDeclarations();
 
 		aiExecutor.submit(new Runnable() {
 			@Override
@@ -2931,19 +2929,14 @@ public class McQueenAssistant {
 					for (String m : modelChain) {
 						lastTriedModel = m;
 						JsonArray contents = buildInitialContents(historyCopy, userMessage);
-						JsonArray initialTools = (wantWebSearch && !isRepairIntent) ? toolsWithSearch : toolsOnly;
-						boolean hasFnDecls = true;
+						// Casual/romantic chat sends ZERO tools & ZERO web search (faster, 75% less quota, no HTTP 400 retries!)
+						JsonArray initialTools = isCasual ? null : ((wantWebSearch && !isRepairIntent) ? toolsWithSearch : toolsOnly);
+						boolean hasFnDecls = !isCasual;
 						GeminiCallResult res = callGeminiApiWithSslFallback(apiKey, m, systemPrompt, contents, initialTools, hasFnDecls);
 
-						// Auto-fallback if a model rejects combining google_search + functionDeclarations (HTTP 400):
-						if (res != null && res.httpCode == 400 && wantWebSearch && !isRepairIntent) {
-							GeminiCallResult searchRes = callGeminiApiWithSslFallback(apiKey, m, systemPrompt, contents, searchOnly, false);
-							if (searchRes != null && ((searchRes.text != null && !searchRes.text.trim().isEmpty()) || searchRes.safetyBlocked)) {
-								res = searchRes;
-								hasFnDecls = false;
-							} else {
-								res = callGeminiApiWithSslFallback(apiKey, m, systemPrompt, contents, toolsOnly, true);
-							}
+						// If paid-only web search caused HTTP 400 on a free key, retry ONCE cleanly without web search
+						if (!isCasual && res != null && res.httpCode == 400 && wantWebSearch && !isRepairIntent) {
+							res = callGeminiApiWithSslFallback(apiKey, m, systemPrompt, contents, toolsOnly, true);
 						}
 						finalRes = res;
 
@@ -3014,10 +3007,8 @@ public class McQueenAssistant {
 					lastApiDiagnostic = lastTriedModel + ": " + finalRes.errorReason;
 				}
 
-				final String errTag = (!success && finalRes != null && finalRes.errorReason != null && !finalRes.errorReason.isEmpty()) ? (" [" + finalRes.errorReason + "]") : "";
-				final String finalAnswer = success
-					? displayReply
-					: (generateOfflineAnswer(q) + (isHinglish() ? (" (Offline backup" + errTag + ")") : (" (Offline fallback" + errTag + ")")));
+				// Clean reply with ZERO ugly "[Offline backup HTTP 429]" spam appended inside her romantic/casual message!
+				final String finalAnswer = success ? displayReply : generateOfflineAnswer(q);
 				final String diagModel = lastTriedModel;
 				final String diagnosticLine = (!success && !wasSafetyBlocked && finalRes != null && finalRes.errorReason != null && !finalRes.errorReason.isEmpty()) ? finalRes.errorReason : "";
 				final List<String> fixLogCopy = new ArrayList<String>(appliedFixLogs);
@@ -3026,8 +3017,11 @@ public class McQueenAssistant {
 				Minecraft.getMinecraft().addScheduledTask(new Runnable() {
 					@Override
 					public void run() {
-						if (!diagnosticLine.isEmpty()) {
-							McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "AI Live Error (" + diagModel + "): " + EnumChatFormatting.YELLOW + diagnosticLine);
+						// Throttle API quota error notices to max once every 5 minutes so chat stays clean!
+						long nowErr = System.currentTimeMillis();
+						if (!diagnosticLine.isEmpty() && (nowErr - lastApiErrorChatMs) >= 300_000L) {
+							lastApiErrorChatMs = nowErr;
+							McQueenCrystalTracker.sendChat(EnumChatFormatting.GRAY + "AI Quota/API (" + diagModel + "): " + EnumChatFormatting.YELLOW + diagnosticLine + EnumChatFormatting.GRAY + " — using offline mode.");
 						}
 						for (String fLog : fixLogCopy) {
 							McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Live Fix Applied: " + EnumChatFormatting.AQUA + fLog);
@@ -3579,6 +3573,11 @@ public class McQueenAssistant {
 		boolean hi = isHinglish();
 		String mode = s.ironman ? "Ironman" : "Normal";
 
+		// Private / casual / romantic talk (like "batao", "aur bolo", "miss you"): NEVER dump SkyBlock goals!
+		if (isCasualMessage(q)) {
+			return pickNonRepeatingRomanticLine();
+		}
+
 		if (q.contains("buy this") || q.contains("worth") || q.contains("compare") || q.contains("deal")) {
 			if (economyTracker != null && economyTracker.getLastInspectedAuction() != null) return economyTracker.formatLastAuctionSummary(hi, s.ironman);
 		}
@@ -4053,8 +4052,12 @@ public class McQueenAssistant {
 							@Override
 							public void run() {
 								if (usedFallback) {
-									McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Live Romantic AI failed (" + errModel
-										+ (errInfo.isEmpty() ? "" : (": " + errInfo)) + ") — sent Offline 18+ Deck line.");
+									long nowErr = System.currentTimeMillis();
+									if ((nowErr - lastApiErrorChatMs) >= 300_000L) {
+										lastApiErrorChatMs = nowErr;
+										McQueenCrystalTracker.sendChat(EnumChatFormatting.GRAY + "Live Romantic AI (" + errModel
+											+ (errInfo.isEmpty() ? "" : (": " + errInfo)) + ") — using Offline 18+ Deck.");
+									}
 								}
 								sendAiChat(EnumChatFormatting.LIGHT_PURPLE + "\u2665 " + EnumChatFormatting.WHITE + msg);
 							}

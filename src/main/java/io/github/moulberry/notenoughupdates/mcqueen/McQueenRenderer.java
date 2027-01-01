@@ -63,8 +63,8 @@ public class McQueenRenderer {
 	}
 
 	private McQueenHollowsConfig hCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenHollows; }
-	private McQueenNavigationConfig navCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenNavigation; }
-	private McQueenRoutesConfig rCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenRoutes; }
+	private McQueenNavigationConfig navCfg() { return (NotEnoughUpdates.INSTANCE.config.mcqueenHollows != null) ? NotEnoughUpdates.INSTANCE.config.mcqueenHollows.navigation : null; }
+	private McQueenRoutesConfig rCfg() { return (NotEnoughUpdates.INSTANCE.config.mcqueenHollows != null) ? NotEnoughUpdates.INSTANCE.config.mcqueenHollows.manualRoutes : null; }
 	private McQueenGardenConfig gCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenGarden; }
 	private McQueenHudConfig hudCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenHud; }
 	private McQueenQolConfig qCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenQol; }
@@ -293,7 +293,7 @@ public class McQueenRenderer {
 	}
 
 	// =========================================================================
-	// v1.2.1 Clean Phone UI & All Individually Movable / Scalable HUDs
+	// v1.2.2 Clean Phone UI & All Individually Movable / Scalable HUDs
 	// =========================================================================
 
 	@SubscribeEvent
@@ -1036,6 +1036,8 @@ public class McQueenRenderer {
 
 		GlStateManager.depthMask(true);
 		GlStateManager.enableDepth();
+		GL11.glEnable(GL11.GL_DEPTH_TEST);
+		GL11.glDepthFunc(GL11.GL_LEQUAL);
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		GlStateManager.popMatrix();
@@ -1074,6 +1076,8 @@ public class McQueenRenderer {
 
 		GlStateManager.depthMask(true);
 		GlStateManager.enableDepth();
+		GL11.glEnable(GL11.GL_DEPTH_TEST);
+		GL11.glDepthFunc(GL11.GL_LEQUAL);
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		GlStateManager.popMatrix();
@@ -1117,6 +1121,8 @@ public class McQueenRenderer {
 
 		GlStateManager.depthMask(true);
 		GlStateManager.enableDepth();
+		GL11.glEnable(GL11.GL_DEPTH_TEST);
+		GL11.glDepthFunc(GL11.GL_LEQUAL);
 		GlStateManager.enableCull();
 		GlStateManager.enableTexture2D();
 		GlStateManager.disableBlend();
@@ -1149,6 +1155,8 @@ public class McQueenRenderer {
 
 		GlStateManager.depthMask(true);
 		GlStateManager.enableDepth();
+		GL11.glEnable(GL11.GL_DEPTH_TEST);
+		GL11.glDepthFunc(GL11.GL_LEQUAL);
 		GlStateManager.enableCull();
 		GlStateManager.enableTexture2D();
 		GlStateManager.disableBlend();
@@ -1181,6 +1189,8 @@ public class McQueenRenderer {
 		GL11.glLineWidth(1.0F);
 		GlStateManager.depthMask(true);
 		GlStateManager.enableDepth();
+		GL11.glEnable(GL11.GL_DEPTH_TEST);
+		GL11.glDepthFunc(GL11.GL_LEQUAL);
 		GlStateManager.enableTexture2D();
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
@@ -1206,6 +1216,8 @@ public class McQueenRenderer {
 		GL11.glLineWidth(1.0F);
 		GlStateManager.depthMask(true);
 		GlStateManager.enableDepth();
+		GL11.glEnable(GL11.GL_DEPTH_TEST);
+		GL11.glDepthFunc(GL11.GL_LEQUAL);
 		GlStateManager.enableTexture2D();
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);

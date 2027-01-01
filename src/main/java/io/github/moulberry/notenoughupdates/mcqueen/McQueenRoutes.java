@@ -95,8 +95,8 @@ public class McQueenRoutes {
 	}
 
 	private McQueenRoutesConfig cfg() {
-		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenRoutes : null;
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null && NotEnoughUpdates.INSTANCE.config.mcqueenHollows != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows.manualRoutes : null;
 	}
 
 	public List<SavedRoute> getCrystalHollowsRoutes() { return chRoutes; }

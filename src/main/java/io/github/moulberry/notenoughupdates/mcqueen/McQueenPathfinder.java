@@ -25,7 +25,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * McQueen v1.2.1 Crystal Hollows Smooth 3D Visual Pathfinder:
+ * McQueen v1.2.2 Crystal Hollows Smooth 3D Visual Pathfinder:
  * - 100% visual-only, async background thread, zero packets/automation.
  * - Directly syncs with /mq wp Radial Wheel and /mq wp list waypoint selection.
  * - 3D Line-of-Sight String-Pulling + Catmull-Rom Spline Curves for a smooth Video 1 flowing ribbon.
@@ -134,8 +134,8 @@ public class McQueenPathfinder {
 	}
 
 	private McQueenNavigationConfig cfg() {
-		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenNavigation : null;
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null && NotEnoughUpdates.INSTANCE.config.mcqueenHollows != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows.navigation : null;
 	}
 
 	public List<PathStep> getCurrentPath() { return currentPath; }

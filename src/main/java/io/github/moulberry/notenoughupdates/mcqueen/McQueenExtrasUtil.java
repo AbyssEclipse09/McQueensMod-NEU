@@ -163,8 +163,8 @@ public class McQueenExtrasUtil {
 	}
 
 	private McQueenAlertsConfig aCfg() {
-		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenAlerts : null;
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null && NotEnoughUpdates.INSTANCE.config.mcqueenQol != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenQol.alerts : null;
 	}
 
 	public String getActiveProfileKey() {

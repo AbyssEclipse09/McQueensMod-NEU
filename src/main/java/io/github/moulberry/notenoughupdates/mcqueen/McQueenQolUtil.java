@@ -73,8 +73,8 @@ public class McQueenQolUtil {
 	}
 
 	private McQueenAlertsConfig alertsCfg() {
-		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenAlerts : null;
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null && NotEnoughUpdates.INSTANCE.config.mcqueenQol != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenQol.alerts : null;
 	}
 
 	private McQueenHudConfig hudCfg() {
