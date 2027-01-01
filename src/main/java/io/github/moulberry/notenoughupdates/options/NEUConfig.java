@@ -41,11 +41,15 @@ import io.github.moulberry.notenoughupdates.options.customtypes.NEUDebugFlag;
 import io.github.moulberry.notenoughupdates.options.separatesections.AHGraph;
 import io.github.moulberry.notenoughupdates.options.separatesections.AHTweaks;
 import io.github.moulberry.notenoughupdates.options.separatesections.About;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAlertsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAssistantConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCommandsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCustomizerConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenGardenConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenGemstoneRoutesConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenNavigationConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenRoutesConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.AccessoryBag;
@@ -157,7 +161,7 @@ public class NEUConfig extends Config {
 
 	@Override
 	public String getTitle() {
-		return "§6McQueen's mod §b[Fakepixel] §ev1.2.0";
+		return "§6McQueen's mod §b[Fakepixel] §ev1.2.1";
 	}
 
 	@Override
@@ -261,52 +265,80 @@ public class NEUConfig extends Config {
 
 	@Expose
 	@Category(
-		name = "Commands",
-		desc = "All McQueen's Mod v1.2.0 commands with usage & 1-tap Copy / Run buttons"
-	)
-	public McQueenCommandsConfig mcqueenCommands = new McQueenCommandsConfig();
-
-	@Expose
-	@Category(
-		name = "AI Assistant",
-		desc = "Personal SkyBlock Companion (/mq ai, /mq ask): Custom Name, Per-Profile Scanner, Mayor Advice & Gemini Hybrid"
-	)
-	public McQueenAssistantConfig mcqueenAssistant = new McQueenAssistantConfig();
-
-	@Expose
-	@Category(
-		name = "Hollows & Beacons",
-		desc = "Wishing Compass Tracker, Nucleus-Gate 3D Pathfinder, Beacons, Grotto, Metal Detector & Full-Block Panes"
+		name = "Mining & Crystal Hollows",
+		desc = "Crystal Hollows Beacons, Wishing Compass, Metal Detector, Scanners, 4-Quadrant Map, Checklist & Powder Trackers"
 	)
 	public McQueenHollowsConfig mcqueenHollows = new McQueenHollowsConfig();
 
 	@Expose
 	@Category(
-		name = "Mining Routes",
-		desc = "Manual Path Recorder (CH Lobby-Cached, SkyBlock & Garden Permanent) + Route Share/Import"
+		name = "Navigation & Waypoints",
+		desc = "Waypoints, Target Tracer Line & Open-Cave 3D Visual Pathfinder"
+	)
+	public McQueenNavigationConfig mcqueenNavigation = new McQueenNavigationConfig();
+
+	@Expose
+	@Category(
+		name = "Gemstone Mining Routes",
+		desc = "Permanent Clipboard-Imported Gemstone Mining Routes (/mq gr & /gr)"
+	)
+	public McQueenGemstoneRoutesConfig mcqueenGemstoneRoutes = new McQueenGemstoneRoutesConfig();
+
+	@Expose
+	@Category(
+		name = "Manual Path Recorder",
+		desc = "Walk-Recorded Custom Paths for Crystal Hollows, SkyBlock & The Garden (/mq r)"
 	)
 	public McQueenRoutesConfig mcqueenRoutes = new McQueenRoutesConfig();
 
 	@Expose
 	@Category(
-		name = "McQueen HUDs",
-		desc = "Touch HUD Editor (/mq hud), Live TPS, Nucleus Run Timer, Mining Ticks, Goal Tracker & Checklists"
+		name = "Farming & Garden",
+		desc = "Garden Yaw & Pitch Display, All-Crop Profit Tracker & Pest/Visitor/Limbo Alarms"
+	)
+	public McQueenGardenConfig mcqueenGarden = new McQueenGardenConfig();
+
+	@Expose
+	@Category(
+		name = "Heads-Up Displays & Layout",
+		desc = "Touch Layout Editor (/mq hud), 1-Tap Activity Presets, Status Bars, Craft Goals & Pickup Log"
 	)
 	public McQueenHudConfig mcqueenHud = new McQueenHudConfig();
 
 	@Expose
 	@Category(
-		name = "McQueen QoL",
-		desc = "Global Glint ON/OFF + Opacity, Android Tooltips, Low-Fire, Block Outline, Time/Weather, Pings & RNG Journal"
+		name = "AI Companion & Romantic Chat",
+		desc = "Personal Companion (/c, /mq ai), 18+ Non-Repeating Romantic Messages, Profile Scanner & Live Gemini AI"
+	)
+	public McQueenAssistantConfig mcqueenAssistant = new McQueenAssistantConfig();
+
+	@Expose
+	@Category(
+		name = "Visuals & Performance",
+		desc = "Global Enchantment Glint, Android Tooltips, Low-Fire, Block Outline, Time/Weather, Sound Muter & Battery Saver"
 	)
 	public McQueenQolConfig mcqueenQol = new McQueenQolConfig();
 
 	@Expose
 	@Category(
-		name = "Customizer & Enchants",
-		desc = "Real NEU Item Customizer (/mq cust), Enchant Colors (/neuec) & Inventory Buttons (/mq inv)"
+		name = "Alerts, Chat & Drop Journal",
+		desc = "Custom Chat Keyword Pings, Chat Spam Compactor, Compact Damage Numbers & Personal Rare Drop Journal"
+	)
+	public McQueenAlertsConfig mcqueenAlerts = new McQueenAlertsConfig();
+
+	@Expose
+	@Category(
+		name = "Item Customizer & Tools",
+		desc = "Item Customizer (/mq cust), Custom Enchantment Colors (/neuec), Potion Effect Hider & Recipe Repository Sync"
 	)
 	public McQueenCustomizerConfig mcqueenCustomizer = new McQueenCustomizerConfig();
+
+	@Expose
+	@Category(
+		name = "Commands Reference",
+		desc = "All McQueen's mod [Fakepixel] v1.2.1 commands with usage and 1-tap Copy or Run buttons"
+	)
+	public McQueenCommandsConfig mcqueenCommands = new McQueenCommandsConfig();
 
 	@Expose
 	public Misc misc = new Misc();
