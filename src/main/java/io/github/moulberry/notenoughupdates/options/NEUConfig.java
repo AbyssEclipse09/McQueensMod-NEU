@@ -156,7 +156,7 @@ public class NEUConfig extends Config {
 
 	@Override
 	public String getTitle() {
-		return "§6McQueen's mod §b[Fakepixel] §ev1.2.2";
+		return "§6McQueen's mod §b[Fakepixel] §ev1.2.3";
 	}
 
 	@Override
@@ -281,8 +281,8 @@ public class NEUConfig extends Config {
 
 	@Expose
 	@Category(
-		name = "AI Companion & Romantic Chat",
-		desc = "Personal Companion (/c, /mq ai), 18+ Non-Repeating Romantic Messages, Profile Scanner & Live Gemini AI"
+		name = "AI Companion",
+		desc = "Personal SkyBlock Co-op Companion (/c, /mq ai), Profile Scanner, Live Gemini AI & Self-Repair"
 	)
 	public McQueenAssistantConfig mcqueenAssistant = new McQueenAssistantConfig();
 
@@ -296,7 +296,7 @@ public class NEUConfig extends Config {
 	@Expose
 	@Category(
 		name = "Commands Reference",
-		desc = "All McQueen's mod [Fakepixel] v1.2.2 commands with usage and 1-tap Copy or Run buttons"
+		desc = "All McQueen's mod [Fakepixel] v1.2.3 commands with usage and 1-tap Copy or Run buttons"
 	)
 	public McQueenCommandsConfig mcqueenCommands = new McQueenCommandsConfig();
 
