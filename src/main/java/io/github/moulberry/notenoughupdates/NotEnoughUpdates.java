@@ -54,10 +54,15 @@ import io.github.moulberry.notenoughupdates.overlays.OverlayManager;
 import io.github.moulberry.notenoughupdates.profileviewer.ProfileViewer;
 import io.github.moulberry.notenoughupdates.recipes.RecipeGenerator;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAlertsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAssistantConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCommandsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCustomizerConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenGardenConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenGemstoneRoutesConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenNavigationConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenRoutesConfig;
 import io.github.moulberry.notenoughupdates.util.SBInfo;
@@ -94,6 +99,10 @@ import org.apache.logging.log4j.Logger;
 
 import java.awt.*;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.io.InputStreamReader;
+import java.io.FileInputStream;
+import java.io.BufferedReader;
 import io.github.moulberry.notenoughupdates.miscgui.GuiInvButtonEditor;
 import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraftforge.client.event.GuiOpenEvent;
@@ -560,10 +569,16 @@ public class NotEnoughUpdates {
 		if (config == null) return;
 		if (config.mcqueenAssistant == null) config.mcqueenAssistant = new McQueenAssistantConfig();
 		if (config.mcqueenHollows == null) config.mcqueenHollows = new McQueenHollowsConfig();
+		if (config.mcqueenNavigation == null) config.mcqueenNavigation = new McQueenNavigationConfig();
+		if (config.mcqueenGemstoneRoutes == null) config.mcqueenGemstoneRoutes = new McQueenGemstoneRoutesConfig();
 		if (config.mcqueenRoutes == null) config.mcqueenRoutes = new McQueenRoutesConfig();
+		if (config.mcqueenGarden == null) config.mcqueenGarden = new McQueenGardenConfig();
 		if (config.mcqueenHud == null) config.mcqueenHud = new McQueenHudConfig();
 		if (config.mcqueenQol == null) config.mcqueenQol = new McQueenQolConfig();
+		if (config.mcqueenAlerts == null) config.mcqueenAlerts = new McQueenAlertsConfig();
 		if (config.mcqueenCustomizer == null) config.mcqueenCustomizer = new McQueenCustomizerConfig();
+		if (config.mcqueenCommands == null) config.mcqueenCommands = new McQueenCommandsConfig();
+		migrateMcQueenConfigToV121();
 		// Disable all heavy unused NEU GUIs, overlays, blur shaders, and updaters for mobile FPS
 		config.about.autoUpdates = false;
 		config.apiData.autoupdate_new = false;
@@ -611,6 +626,81 @@ public class NotEnoughUpdates {
 			config.toolbar.quickCommands = true;
 			config.misc.hidePotionEffect = true;
 		}
+	}
+
+
+	/**
+	 * One-time zero-data-loss migration from McQueen v1.2.0 flat config sections to v1.2.1 separated sections.
+	 */
+	private void migrateMcQueenConfigToV121() {
+		if (config == null || config.mcqueenHud == null || config.mcqueenHud.configSchemaVersion >= 121) return;
+		try {
+			if (configFile != null && configFile.exists()) {
+				JsonObject root = null;
+				try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(configFile), StandardCharsets.UTF_8))) {
+					root = gson.fromJson(br, JsonObject.class);
+				}
+				if (root != null) {
+					JsonObject oldHol = root.has("mcqueenHollows") && root.get("mcqueenHollows").isJsonObject()
+						? root.getAsJsonObject("mcqueenHollows") : null;
+					JsonObject oldHud = root.has("mcqueenHud") && root.get("mcqueenHud").isJsonObject()
+						? root.getAsJsonObject("mcqueenHud") : null;
+					JsonObject oldQol = root.has("mcqueenQol") && root.get("mcqueenQol").isJsonObject()
+						? root.getAsJsonObject("mcqueenQol") : null;
+
+					if (oldHol != null) {
+						if (oldHol.has("enabled") && !oldHol.has("beaconsEnabled")) {
+							boolean oldEn = oldHol.get("enabled").getAsBoolean();
+							config.mcqueenHollows.beaconsEnabled = oldEn;
+							config.mcqueenNavigation.waypointsEnabled = oldEn;
+						}
+						if (oldHol.has("cleanPillWaypoints")) config.mcqueenNavigation.cleanPillWaypoints = oldHol.get("cleanPillWaypoints").getAsBoolean();
+						if (oldHol.has("waypointSizePercent")) config.mcqueenNavigation.waypointSizePercent = oldHol.get("waypointSizePercent").getAsInt();
+						if (oldHol.has("showCoords")) config.mcqueenNavigation.showCoords = oldHol.get("showCoords").getAsBoolean();
+						if (oldHol.has("tracerEnabled")) config.mcqueenNavigation.tracerEnabled = oldHol.get("tracerEnabled").getAsBoolean();
+						if (oldHol.has("tracerThroughWalls")) config.mcqueenNavigation.tracerThroughWalls = oldHol.get("tracerThroughWalls").getAsBoolean();
+						if (oldHol.has("pathfinderEnabled")) config.mcqueenNavigation.pathfinderEnabled = oldHol.get("pathfinderEnabled").getAsBoolean();
+						if (oldHol.has("pathfinderAutoNucleus")) config.mcqueenNavigation.pathfinderAutoNucleus = oldHol.get("pathfinderAutoNucleus").getAsBoolean();
+						if (oldHol.has("pathfinderAllowOtherTargets")) config.mcqueenNavigation.pathfinderAllowOtherTargets = oldHol.get("pathfinderAllowOtherTargets").getAsBoolean();
+						if (oldHol.has("pathfinderColorIndex")) {
+							int pCol = oldHol.get("pathfinderColorIndex").getAsInt();
+							config.mcqueenNavigation.pathfinderColorIndex = pCol;
+							config.mcqueenNavigation.tracerColorIndex = pCol;
+						}
+					}
+					if (oldHud != null) {
+						if (oldHud.has("chMapEnabled")) config.mcqueenHollows.chMapEnabled = oldHud.get("chMapEnabled").getAsBoolean();
+						if (oldHud.has("chMapHideOutsideCh")) config.mcqueenHollows.chMapHideOutsideCh = oldHud.get("chMapHideOutsideCh").getAsBoolean();
+						if (oldHud.has("chMapScale")) config.mcqueenHollows.chMapScale = oldHud.get("chMapScale").getAsInt();
+						if (oldHud.has("timerHudEnabled")) config.mcqueenHollows.timerHudEnabled = oldHud.get("timerHudEnabled").getAsBoolean();
+						if (oldHud.has("checklistHudEnabled")) config.mcqueenHollows.checklistHudEnabled = oldHud.get("checklistHudEnabled").getAsBoolean();
+						if (oldHud.has("lobbyDayEnabled")) config.mcqueenHollows.lobbyDayEnabled = oldHud.get("lobbyDayEnabled").getAsBoolean();
+						if (oldHud.has("nucleusRunHudEnabled")) config.mcqueenHollows.nucleusRunHudEnabled = oldHud.get("nucleusRunHudEnabled").getAsBoolean();
+						if (oldHud.has("hideNeuDuplicateChOverlay")) config.mcqueenHollows.hideNeuDuplicateChOverlay = oldHud.get("hideNeuDuplicateChOverlay").getAsBoolean();
+						if (oldHud.has("autoPushMiningBelowChecklist")) config.mcqueenHollows.autoPushMiningBelowChecklist = oldHud.get("autoPushMiningBelowChecklist").getAsBoolean();
+						if (oldHud.has("miningHudEnabled")) config.mcqueenHollows.miningHudEnabled = oldHud.get("miningHudEnabled").getAsBoolean();
+						if (oldHud.has("miningTicksHudEnabled")) config.mcqueenHollows.miningTicksHudEnabled = oldHud.get("miningTicksHudEnabled").getAsBoolean();
+						if (oldHud.has("miningAbilityHudEnabled")) config.mcqueenHollows.miningAbilityHudEnabled = oldHud.get("miningAbilityHudEnabled").getAsBoolean();
+						if (oldHud.has("powderHudEnabled")) config.mcqueenHollows.powderHudEnabled = oldHud.get("powderHudEnabled").getAsBoolean();
+						if (oldHud.has("angleHudEnabled")) config.mcqueenGarden.angleHudEnabled = oldHud.get("angleHudEnabled").getAsBoolean();
+						if (oldHud.has("farmingHudEnabled")) config.mcqueenGarden.farmingHudEnabled = oldHud.get("farmingHudEnabled").getAsBoolean();
+						if (oldHud.has("cropNpcCoinsPerBlock")) config.mcqueenGarden.cropNpcCoinsPerBlock = oldHud.get("cropNpcCoinsPerBlock").getAsInt();
+						if (oldHud.has("gardenAlertsEnabled")) config.mcqueenGarden.gardenAlertsEnabled = oldHud.get("gardenAlertsEnabled").getAsBoolean();
+						if (oldHud.has("grHudEnabled")) config.mcqueenGemstoneRoutes.grHudEnabled = oldHud.get("grHudEnabled").getAsBoolean();
+					}
+					if (oldQol != null) {
+						if (oldQol.has("pickupLogEnabled")) config.mcqueenHud.pickupLogEnabled = oldQol.get("pickupLogEnabled").getAsBoolean();
+						if (oldQol.has("keywordPingsEnabled")) config.mcqueenAlerts.keywordPingsEnabled = oldQol.get("keywordPingsEnabled").getAsBoolean();
+						if (oldQol.has("pingKeywords")) config.mcqueenAlerts.pingKeywords = oldQol.get("pingKeywords").getAsString();
+						if (oldQol.has("rngJournalEnabled")) config.mcqueenAlerts.rngJournalEnabled = oldQol.get("rngJournalEnabled").getAsBoolean();
+						if (oldQol.has("chatCompactorEnabled")) config.mcqueenAlerts.chatCompactorEnabled = oldQol.get("chatCompactorEnabled").getAsBoolean();
+						if (oldQol.has("compactDamageNumbers")) config.mcqueenAlerts.compactDamageNumbers = oldQol.get("compactDamageNumbers").getAsBoolean();
+					}
+				}
+			}
+		} catch (Throwable ignored) {}
+		config.mcqueenHud.configSchemaVersion = 121;
+		saveConfig();
 	}
 
 	public void updateSkyblockScoreboard() {
