@@ -50,8 +50,8 @@ apply<NEUBuildFlags>()
 group = "io.github.moulberry"
 
 setVersionFromEnvironment()
-val baseVersion = "1.2.0"
-version = "1.2.0"
+val baseVersion = "1.2.1"
+version = "1.2.1"
 
 // Minecraft configuration:
 loom {
