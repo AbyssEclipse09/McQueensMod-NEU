@@ -1,7 +1,7 @@
 package io.github.moulberry.notenoughupdates.mcqueen;
 
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
-import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenGardenConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
@@ -68,9 +68,9 @@ public class McQueenGardenUtil {
 	public McQueenGardenUtil() {
 	}
 
-	private McQueenHudConfig hCfg() {
+	private McQueenGardenConfig gCfg() {
 		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenHud : null;
+			? NotEnoughUpdates.INSTANCE.config.mcqueenGarden : null;
 	}
 
 	private McQueenQolConfig qCfg() {
@@ -230,7 +230,7 @@ public class McQueenGardenUtil {
 	}
 
 	public long getEstimatedCoinsPerHour() {
-		int coinsPerBlock = (hCfg() != null) ? Math.max(10, hCfg().cropNpcCoinsPerBlock) : 150;
+		int coinsPerBlock = (gCfg() != null) ? Math.max(10, gCfg().cropNpcCoinsPerBlock) : 150;
 		return getCropsPerHour() * coinsPerBlock;
 	}
 
@@ -333,7 +333,7 @@ public class McQueenGardenUtil {
 		if (McQueenAssistant.isPlayerChatMessage(McQueenEconomyTracker.stripVisualJunk(raw), clean)) return;
 		long now = System.currentTimeMillis();
 
-		boolean alertsOn = (hCfg() == null) || hCfg().gardenAlertsEnabled;
+		boolean alertsOn = (gCfg() == null) || gCfg().gardenAlertsEnabled;
 
 		if (alertsOn && inGarden && (clean.contains("pest") && (clean.contains("appeared") || clean.contains("spawned") || clean.contains("infested")))) {
 			String plot = "";

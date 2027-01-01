@@ -1,6 +1,8 @@
 package io.github.moulberry.notenoughupdates.mcqueen;
 
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAlertsConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
 import io.github.moulberry.notenoughupdates.util.Utils;
 import net.minecraft.client.Minecraft;
@@ -70,6 +72,16 @@ public class McQueenQolUtil {
 			? NotEnoughUpdates.INSTANCE.config.mcqueenQol : null;
 	}
 
+	private McQueenAlertsConfig alertsCfg() {
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenAlerts : null;
+	}
+
+	private McQueenHudConfig hudCfg() {
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenHud : null;
+	}
+
 	public List<PickupEntry> getActivePickupLog() {
 		long now = System.currentTimeMillis();
 		Iterator<PickupEntry> it = pickupLog.iterator();
@@ -80,8 +92,8 @@ public class McQueenQolUtil {
 	}
 
 	public void pushPickupEntry(String text) {
-		McQueenQolConfig c = cfg();
-		if (c == null || !c.pickupLogEnabled || text == null || text.isEmpty()) return;
+		McQueenHudConfig h = hudCfg();
+		if (h == null || !h.enabled || !h.pickupLogEnabled || text == null || text.isEmpty()) return;
 		pickupLog.add(0, new PickupEntry(text, System.currentTimeMillis() + 6500L));
 		while (pickupLog.size() > 6) {
 			pickupLog.remove(pickupLog.size() - 1);
@@ -110,11 +122,13 @@ public class McQueenQolUtil {
 			mc.theWorld.setThunderStrength(0.0F);
 		}
 
-		if (c.compactDamageNumbers && qolTick % 2 == 0) {
+		McQueenAlertsConfig ac = alertsCfg();
+		if (ac != null && ac.compactDamageNumbers && qolTick % 2 == 0) {
 			compactNearbyDamageStands(mc);
 		}
 
-		if (c.pickupLogEnabled && qolTick % 12 == 0) {
+		McQueenHudConfig hc = hudCfg();
+		if (hc != null && hc.enabled && hc.pickupLogEnabled && qolTick % 12 == 0) {
 			scanInventoryPickups(mc);
 		}
 	}
@@ -225,7 +239,7 @@ public class McQueenQolUtil {
 	@SubscribeEvent(priority = EventPriority.LOWEST)
 	public void onChatCompact(ClientChatReceivedEvent event) {
 		if (event.isCanceled() || event.type == 2 || event.message == null) return;
-		McQueenQolConfig c = cfg();
+		McQueenAlertsConfig c = alertsCfg();
 		if (c == null || !c.chatCompactorEnabled) return;
 
 		String raw = event.message.getUnformattedText();

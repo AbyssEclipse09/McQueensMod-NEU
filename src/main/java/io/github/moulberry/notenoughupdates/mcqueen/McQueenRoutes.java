@@ -491,7 +491,7 @@ public class McQueenRoutes {
 		try {
 			JsonObject obj = routeToJson(r);
 			obj.addProperty("scope", r.scope.name());
-			String json = new Gson().toJson(obj);
+			String json = GSON.toJson(obj);
 			String encoded = SHARE_PREFIX + Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
 			GuiScreen.setClipboardString(encoded);
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Copied route " + EnumChatFormatting.AQUA + r.name

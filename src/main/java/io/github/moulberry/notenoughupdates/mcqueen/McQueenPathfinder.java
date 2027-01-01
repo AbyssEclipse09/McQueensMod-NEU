@@ -1,7 +1,7 @@
 package io.github.moulberry.notenoughupdates.mcqueen;
 
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
-import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenNavigationConfig;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
@@ -25,7 +25,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * McQueen v1.2.0 Crystal Hollows Smooth 3D Visual Pathfinder:
+ * McQueen v1.2.1 Crystal Hollows Smooth 3D Visual Pathfinder:
  * - 100% visual-only, async background thread, zero packets/automation.
  * - Directly syncs with /mq wp Radial Wheel and /mq wp list waypoint selection.
  * - 3D Line-of-Sight String-Pulling + Catmull-Rom Spline Curves for a smooth Video 1 flowing ribbon.
@@ -133,9 +133,9 @@ public class McQueenPathfinder {
 		this.tracker = tracker;
 	}
 
-	private McQueenHollowsConfig cfg() {
+	private McQueenNavigationConfig cfg() {
 		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows : null;
+			? NotEnoughUpdates.INSTANCE.config.mcqueenNavigation : null;
 	}
 
 	public List<PathStep> getCurrentPath() { return currentPath; }
@@ -165,7 +165,7 @@ public class McQueenPathfinder {
 	}
 
 	public void startNucleusPath(boolean notify) {
-		McQueenHollowsConfig c = cfg();
+		McQueenNavigationConfig c = cfg();
 		if (c != null) c.pathfinderEnabled = true;
 		mode = PathMode.NUCLEUS_GATE;
 		customBeaconName = "";
@@ -189,7 +189,7 @@ public class McQueenPathfinder {
 			startNucleusPath(notify);
 			return;
 		}
-		McQueenHollowsConfig c = cfg();
+		McQueenNavigationConfig c = cfg();
 		if (c != null) {
 			c.pathfinderEnabled = true;
 			c.pathfinderAllowOtherTargets = true;
@@ -217,7 +217,7 @@ public class McQueenPathfinder {
 	}
 
 	public void toggleAllowOtherTargets() {
-		McQueenHollowsConfig c = cfg();
+		McQueenNavigationConfig c = cfg();
 		if (c == null) return;
 		c.pathfinderAllowOtherTargets = !c.pathfinderAllowOtherTargets;
 		if (!c.pathfinderAllowOtherTargets && mode == PathMode.CUSTOM_BEACON) {
@@ -230,7 +230,7 @@ public class McQueenPathfinder {
 	}
 
 	public void targetBeaconByName(String query) {
-		McQueenHollowsConfig c = cfg();
+		McQueenNavigationConfig c = cfg();
 		if (c == null) return;
 		String q = (query == null) ? "" : query.trim().toLowerCase(Locale.US);
 		if (q.equals("cn") || q.equals("nucleus") || q.equals("crystal nucleus") || q.equals("gate")) {
@@ -246,7 +246,7 @@ public class McQueenPathfinder {
 	}
 
 	public void cycleTarget() {
-		McQueenHollowsConfig c = cfg();
+		McQueenNavigationConfig c = cfg();
 		if (c == null || !c.pathfinderAllowOtherTargets) {
 			startNucleusPath(true);
 			return;
@@ -287,8 +287,8 @@ public class McQueenPathfinder {
 	}
 
 	public void onClientTick(Minecraft mc) {
-		McQueenHollowsConfig c = cfg();
-		if (c == null || !c.enabled || !c.pathfinderEnabled || !tracker.isInCrystalHollows()) {
+		McQueenNavigationConfig c = cfg();
+		if (c == null || !c.pathfinderEnabled || !tracker.isInCrystalHollows()) {
 			if (!currentPath.isEmpty()) clearPath();
 			return;
 		}

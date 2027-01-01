@@ -1,8 +1,10 @@
 package io.github.moulberry.notenoughupdates.mcqueen;
 
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenGardenConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenGemstoneRoutesConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
-import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.util.EnumChatFormatting;
@@ -46,9 +48,19 @@ public class McQueenHudEditorGui extends GuiScreen {
 			? NotEnoughUpdates.INSTANCE.config.mcqueenHud : null;
 	}
 
-	private McQueenQolConfig qol() {
+	private McQueenHollowsConfig hollows() {
 		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenQol : null;
+			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows : null;
+	}
+
+	private McQueenGardenConfig garden() {
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenGarden : null;
+	}
+
+	private McQueenGemstoneRoutesConfig grCfg() {
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenGemstoneRoutes : null;
 	}
 
 	@Override
@@ -75,50 +87,63 @@ public class McQueenHudEditorGui extends GuiScreen {
 	}
 
 	private boolean isBoxEnabled(int id, McQueenHudConfig h) {
+		McQueenHollowsConfig hc = hollows();
+		McQueenGardenConfig gc = garden();
+		McQueenGemstoneRoutesConfig gr = grCfg();
 		switch (id) {
 			case BOX_TOPBAR: return h.topBarEnabled;
-			case BOX_CHMAP: return h.chMapEnabled;
+			case BOX_CHMAP: return hc != null && hc.chMapEnabled;
 			case BOX_PET: return h.petBadgeEnabled;
 			case BOX_TARGET: return h.targetDistEnabled;
-			case BOX_TIMER: return h.timerHudEnabled;
-			case BOX_CHECKLIST: return h.checklistHudEnabled || h.lobbyDayEnabled || h.nucleusRunHudEnabled;
-			case BOX_MINING: return h.miningHudEnabled;
-			case BOX_FARM: return h.farmingHudEnabled || h.angleHudEnabled;
-			case BOX_GR: return h.grHudEnabled;
+			case BOX_TIMER: return hc != null && hc.timerHudEnabled;
+			case BOX_CHECKLIST: return hc != null && (hc.checklistHudEnabled || hc.lobbyDayEnabled || hc.nucleusRunHudEnabled);
+			case BOX_MINING: return hc != null && hc.miningHudEnabled;
+			case BOX_FARM: return gc != null && (gc.farmingHudEnabled || gc.angleHudEnabled);
+			case BOX_GR: return gr != null && gr.grHudEnabled;
 			case BOX_GOAL: return h.goalHudEnabled;
-			case BOX_PICKUP: {
-				McQueenQolConfig q = qol();
-				return q != null && q.pickupLogEnabled;
-			}
+			case BOX_PICKUP: return h.pickupLogEnabled;
 			default: return true;
 		}
 	}
 
 	private void toggleBoxEnabled(int id, McQueenHudConfig h) {
+		McQueenHollowsConfig hc = hollows();
+		McQueenGardenConfig gc = garden();
+		McQueenGemstoneRoutesConfig gr = grCfg();
 		switch (id) {
 			case BOX_TOPBAR: h.topBarEnabled = !h.topBarEnabled; break;
-			case BOX_CHMAP: h.chMapEnabled = !h.chMapEnabled; break;
+			case BOX_CHMAP: if (hc != null) hc.chMapEnabled = !hc.chMapEnabled; break;
 			case BOX_PET: h.petBadgeEnabled = !h.petBadgeEnabled; break;
 			case BOX_TARGET: h.targetDistEnabled = !h.targetDistEnabled; break;
-			case BOX_TIMER: h.timerHudEnabled = !h.timerHudEnabled; break;
-			case BOX_CHECKLIST: h.checklistHudEnabled = !h.checklistHudEnabled; break;
-			case BOX_MINING: h.miningHudEnabled = !h.miningHudEnabled; break;
-			case BOX_FARM: h.farmingHudEnabled = !h.farmingHudEnabled; h.angleHudEnabled = h.farmingHudEnabled; break;
-			case BOX_GR: h.grHudEnabled = !h.grHudEnabled; break;
-			case BOX_GOAL: h.goalHudEnabled = !h.goalHudEnabled; break;
-			case BOX_PICKUP: {
-				McQueenQolConfig q = qol();
-				if (q != null) q.pickupLogEnabled = !q.pickupLogEnabled;
+			case BOX_TIMER: if (hc != null) hc.timerHudEnabled = !hc.timerHudEnabled; break;
+			case BOX_CHECKLIST:
+				if (hc != null) {
+					boolean next = !(hc.checklistHudEnabled || hc.lobbyDayEnabled || hc.nucleusRunHudEnabled);
+					hc.checklistHudEnabled = next;
+					hc.lobbyDayEnabled = next;
+					hc.nucleusRunHudEnabled = next;
+				}
 				break;
-			}
+			case BOX_MINING: if (hc != null) hc.miningHudEnabled = !hc.miningHudEnabled; break;
+			case BOX_FARM:
+				if (gc != null) {
+					boolean next = !(gc.farmingHudEnabled || gc.angleHudEnabled);
+					gc.farmingHudEnabled = next;
+					gc.angleHudEnabled = next;
+				}
+				break;
+			case BOX_GR: if (gr != null) gr.grHudEnabled = !gr.grHudEnabled; break;
+			case BOX_GOAL: h.goalHudEnabled = !h.goalHudEnabled; break;
+			case BOX_PICKUP: h.pickupLogEnabled = !h.pickupLogEnabled; break;
 		}
 		NotEnoughUpdates.INSTANCE.saveConfig();
 	}
 
 	private int getBoxScale(int id, McQueenHudConfig h) {
+		McQueenHollowsConfig hc = hollows();
 		switch (id) {
 			case BOX_TOPBAR: return clampScale(h.topBarScale);
-			case BOX_CHMAP: return clampScale(h.chMapScale);
+			case BOX_CHMAP: return clampScale(hc != null ? hc.chMapScale : 85);
 			case BOX_PET: return clampScale(h.petBadgeScale);
 			case BOX_TARGET: return clampScale(h.targetDistScale);
 			case BOX_TIMER: return clampScale(h.timerScale);
@@ -136,7 +161,7 @@ public class McQueenHudEditorGui extends GuiScreen {
 		int v = clampScale(getBoxScale(id, h) + delta);
 		switch (id) {
 			case BOX_TOPBAR: h.topBarScale = v; break;
-			case BOX_CHMAP: h.chMapScale = v; break;
+			case BOX_CHMAP: if (hollows() != null) hollows().chMapScale = v; break;
 			case BOX_PET: h.petBadgeScale = v; break;
 			case BOX_TARGET: h.targetDistScale = v; break;
 			case BOX_TIMER: h.timerScale = v; break;
@@ -275,7 +300,7 @@ public class McQueenHudEditorGui extends GuiScreen {
 		int border = sel ? 0xFF4BE8FF : (hov ? 0xEEFFFFFF : (en ? 0xAA6A7E96 : 0xAA883333));
 		drawBorderOnly(x - 1, y - 1, w + 2, bh + 2, border);
 		if (sel || hov) {
-			String tag = EnumChatFormatting.AQUA + "Map " + h.chMapScale + "%" + (en ? "" : (EnumChatFormatting.RED + " OFF"));
+			String tag = EnumChatFormatting.AQUA + "Map " + (hollows() != null ? hollows().chMapScale : 85) + "%" + (en ? "" : (EnumChatFormatting.RED + " OFF"));
 			this.fontRendererObj.drawStringWithShadow(tag, x, Math.max(2, y - 10), 0xFFFFFF);
 		}
 	}
@@ -309,9 +334,16 @@ public class McQueenHudEditorGui extends GuiScreen {
 		}
 	}
 
+	private boolean hasSubToggleRow() {
+		return selectedBox == BOX_MINING || selectedBox == BOX_FARM || selectedBox == BOX_CHECKLIST;
+	}
+
 	private void drawBottomControlDock(McQueenHudConfig h, int mx, int my) {
-		int dockW = Math.min(358, this.width - 10);
-		int dockH = 40;
+		McQueenHollowsConfig hc = hollows();
+		McQueenGardenConfig gc = garden();
+		int dockW = Math.min(392, this.width - 10);
+		boolean subRow = hasSubToggleRow();
+		int dockH = subRow ? 58 : 40;
 		int left = (this.width - dockW) / 2;
 		int top = this.height - dockH - 4;
 		int right = left + dockW;
@@ -323,33 +355,53 @@ public class McQueenHudEditorGui extends GuiScreen {
 		String selLabel = EnumChatFormatting.AQUA + getBoxName(selectedBox) + EnumChatFormatting.GRAY + " " + sc + "%";
 		this.fontRendererObj.drawStringWithShadow(selLabel, left + 8, top + 5, 0xFFFFFF);
 
-		// Row 1 right controls: ON/OFF | Scale - | Scale + | Hide Outside CH (for Map)
+		// Row 1 right controls: ON/OFF | Scale - | Scale + | Next
 		drawFlatBtn(right - 134, top + 3, 38, 14, en ? (EnumChatFormatting.GREEN + "ON") : (EnumChatFormatting.RED + "OFF"), mx, my, en ? 0xAA163E28 : 0xAA4A1818);
 		drawFlatBtn(right - 93, top + 3, 24, 14, EnumChatFormatting.WHITE + "S-", mx, my, 0xAA1E2838);
 		drawFlatBtn(right - 66, top + 3, 24, 14, EnumChatFormatting.WHITE + "S+", mx, my, 0xAA1E2838);
 		drawFlatBtn(right - 39, top + 3, 33, 14, EnumChatFormatting.AQUA + "Next", mx, my, 0xAA1A2C42);
 
-		// Row 2: 2px Pixel Nudge Arrows (← ↑ ↓ →) + Map CH-Only toggle + Phone Safe + Save
+		// Row 2: 2px Pixel Nudge Arrows + Context Button + Reset Pos + Phone Safe + Save
 		int r2Y = top + 21;
-		drawFlatBtn(left + 8, r2Y, 20, 15, EnumChatFormatting.WHITE + "<", mx, my, 0xAA1E2838);
-		drawFlatBtn(left + 30, r2Y, 20, 15, EnumChatFormatting.WHITE + "^", mx, my, 0xAA1E2838);
-		drawFlatBtn(left + 52, r2Y, 20, 15, EnumChatFormatting.WHITE + "v", mx, my, 0xAA1E2838);
-		drawFlatBtn(left + 74, r2Y, 20, 15, EnumChatFormatting.WHITE + ">", mx, my, 0xAA1E2838);
+		drawFlatBtn(left + 8, r2Y, 18, 15, EnumChatFormatting.WHITE + "<", mx, my, 0xAA1E2838);
+		drawFlatBtn(left + 28, r2Y, 18, 15, EnumChatFormatting.WHITE + "^", mx, my, 0xAA1E2838);
+		drawFlatBtn(left + 48, r2Y, 18, 15, EnumChatFormatting.WHITE + "v", mx, my, 0xAA1E2838);
+		drawFlatBtn(left + 68, r2Y, 18, 15, EnumChatFormatting.WHITE + ">", mx, my, 0xAA1E2838);
 
-		if (selectedBox == BOX_CHMAP) {
-			drawFlatBtn(left + 99, r2Y, 82, 15,
-				(h.chMapHideOutsideCh ? EnumChatFormatting.GREEN : EnumChatFormatting.GRAY) + "CH-Only Map",
-				mx, my, h.chMapHideOutsideCh ? 0xAA163E28 : 0x881E2430);
-		} else if (selectedBox == BOX_CHECKLIST || selectedBox == BOX_MINING) {
-			drawFlatBtn(left + 99, r2Y, 82, 15,
-				(h.autoPushMiningBelowChecklist ? EnumChatFormatting.GREEN : EnumChatFormatting.GRAY) + "Auto-Stack",
-				mx, my, h.autoPushMiningBelowChecklist ? 0xAA163E28 : 0x881E2430);
+		if (selectedBox == BOX_CHMAP && hc != null) {
+			drawFlatBtn(left + 90, r2Y, 76, 15,
+				(hc.chMapHideOutsideCh ? EnumChatFormatting.GREEN : EnumChatFormatting.GRAY) + "Hollows Only",
+				mx, my, hc.chMapHideOutsideCh ? 0xAA163E28 : 0x881E2430);
+		} else if ((selectedBox == BOX_CHECKLIST || selectedBox == BOX_MINING) && hc != null) {
+			drawFlatBtn(left + 90, r2Y, 76, 15,
+				(hc.autoPushMiningBelowChecklist ? EnumChatFormatting.GREEN : EnumChatFormatting.GRAY) + "Auto-Stack",
+				mx, my, hc.autoPushMiningBelowChecklist ? 0xAA163E28 : 0x881E2430);
 		} else {
-			this.fontRendererObj.drawStringWithShadow(EnumChatFormatting.DARK_GRAY + "2px Nudge / Drag", left + 99, r2Y + 4, 0x777777);
+			this.fontRendererObj.drawStringWithShadow(EnumChatFormatting.DARK_GRAY + "Drag / Nudge", left + 92, r2Y + 4, 0x777777);
 		}
 
-		drawFlatBtn(right - 134, r2Y, 66, 15, EnumChatFormatting.YELLOW + "Phone Safe", mx, my, 0xAA423314);
-		drawFlatBtn(right - 64, r2Y, 58, 15, EnumChatFormatting.GREEN + "Save & Exit", mx, my, 0xAA163E28);
+		drawFlatBtn(right - 186, r2Y, 54, 15, EnumChatFormatting.RED + "Reset Pos", mx, my, 0xAA4A1C1C);
+		drawFlatBtn(right - 129, r2Y, 64, 15, EnumChatFormatting.YELLOW + "Phone Safe", mx, my, 0xAA423314);
+		drawFlatBtn(right - 62, r2Y, 56, 15, EnumChatFormatting.GREEN + "Save & Exit", mx, my, 0xAA163E28);
+
+		// Row 3: Independent Sub-Toggles for Mining, Farming, and Checklist!
+		if (subRow) {
+			int r3Y = top + 39;
+			int subW = (dockW - 24) / 3;
+			if (selectedBox == BOX_MINING && hc != null) {
+				drawFlatBtn(left + 8, r3Y, subW, 14, (hc.miningTicksHudEnabled ? EnumChatFormatting.GREEN : EnumChatFormatting.RED) + "Mining Ticks", mx, my, hc.miningTicksHudEnabled ? 0xAA163E28 : 0xAA3A1818);
+				drawFlatBtn(left + 12 + subW, r3Y, subW, 14, (hc.miningAbilityHudEnabled ? EnumChatFormatting.GREEN : EnumChatFormatting.RED) + "Ability & Fuel", mx, my, hc.miningAbilityHudEnabled ? 0xAA163E28 : 0xAA3A1818);
+				drawFlatBtn(left + 16 + subW * 2, r3Y, subW, 14, (hc.powderHudEnabled ? EnumChatFormatting.GREEN : EnumChatFormatting.RED) + "Powder Rate", mx, my, hc.powderHudEnabled ? 0xAA163E28 : 0xAA3A1818);
+			} else if (selectedBox == BOX_FARM && gc != null) {
+				drawFlatBtn(left + 8, r3Y, subW, 14, (gc.farmingHudEnabled ? EnumChatFormatting.GREEN : EnumChatFormatting.RED) + "Farming Profit", mx, my, gc.farmingHudEnabled ? 0xAA163E28 : 0xAA3A1818);
+				drawFlatBtn(left + 12 + subW, r3Y, subW, 14, (gc.angleHudEnabled ? EnumChatFormatting.GREEN : EnumChatFormatting.RED) + "Yaw & Pitch", mx, my, gc.angleHudEnabled ? 0xAA163E28 : 0xAA3A1818);
+				drawFlatBtn(left + 16 + subW * 2, r3Y, subW, 14, (gc.gardenAlertsEnabled ? EnumChatFormatting.GREEN : EnumChatFormatting.RED) + "Garden Alarms", mx, my, gc.gardenAlertsEnabled ? 0xAA163E28 : 0xAA3A1818);
+			} else if (selectedBox == BOX_CHECKLIST && hc != null) {
+				drawFlatBtn(left + 8, r3Y, subW, 14, (hc.checklistHudEnabled ? EnumChatFormatting.GREEN : EnumChatFormatting.RED) + "Crystal List", mx, my, hc.checklistHudEnabled ? 0xAA163E28 : 0xAA3A1818);
+				drawFlatBtn(left + 12 + subW, r3Y, subW, 14, (hc.lobbyDayEnabled ? EnumChatFormatting.GREEN : EnumChatFormatting.RED) + "Lobby Day", mx, my, hc.lobbyDayEnabled ? 0xAA163E28 : 0xAA3A1818);
+				drawFlatBtn(left + 16 + subW * 2, r3Y, subW, 14, (hc.nucleusRunHudEnabled ? EnumChatFormatting.GREEN : EnumChatFormatting.RED) + "Nucleus Runs", mx, my, hc.nucleusRunHudEnabled ? 0xAA163E28 : 0xAA3A1818);
+			}
+		}
 	}
 
 	@Override
@@ -375,8 +427,11 @@ public class McQueenHudEditorGui extends GuiScreen {
 		McQueenHudConfig h = hud();
 		if (h == null) return;
 
-		int dockW = Math.min(358, this.width - 10);
-		int dockH = 40;
+		McQueenHollowsConfig hc = hollows();
+		McQueenGardenConfig gc = garden();
+		int dockW = Math.min(392, this.width - 10);
+		boolean subRow = hasSubToggleRow();
+		int dockH = subRow ? 58 : 40;
 		int left = (this.width - dockW) / 2;
 		int top = this.height - dockH - 4;
 		int right = left + dockW;
@@ -389,30 +444,51 @@ public class McQueenHudEditorGui extends GuiScreen {
 			if (inRect(mouseX, mouseY, right - 66, top + 3, 24, 14)) { adjustBoxScale(selectedBox, h, 10); return; }
 			if (inRect(mouseX, mouseY, right - 39, top + 3, 33, 14)) { selectedBox = (selectedBox + 1) % BOX_COUNT; return; }
 
-			if (inRect(mouseX, mouseY, left + 8, r2Y, 20, 15)) { nudgeSelected(h, -2, 0); return; }
-			if (inRect(mouseX, mouseY, left + 30, r2Y, 20, 15)) { nudgeSelected(h, 0, -2); return; }
-			if (inRect(mouseX, mouseY, left + 52, r2Y, 20, 15)) { nudgeSelected(h, 0, 2); return; }
-			if (inRect(mouseX, mouseY, left + 74, r2Y, 20, 15)) { nudgeSelected(h, 2, 0); return; }
+			if (inRect(mouseX, mouseY, left + 8, r2Y, 18, 15)) { nudgeSelected(h, -2, 0); return; }
+			if (inRect(mouseX, mouseY, left + 28, r2Y, 18, 15)) { nudgeSelected(h, 0, -2); return; }
+			if (inRect(mouseX, mouseY, left + 48, r2Y, 18, 15)) { nudgeSelected(h, 0, 2); return; }
+			if (inRect(mouseX, mouseY, left + 68, r2Y, 18, 15)) { nudgeSelected(h, 2, 0); return; }
 
-			if (selectedBox == BOX_CHMAP && inRect(mouseX, mouseY, left + 99, r2Y, 82, 15)) {
-				h.chMapHideOutsideCh = !h.chMapHideOutsideCh;
+			if (selectedBox == BOX_CHMAP && hc != null && inRect(mouseX, mouseY, left + 90, r2Y, 76, 15)) {
+				hc.chMapHideOutsideCh = !hc.chMapHideOutsideCh;
 				NotEnoughUpdates.INSTANCE.saveConfig();
 				return;
 			}
-			if ((selectedBox == BOX_CHECKLIST || selectedBox == BOX_MINING) && inRect(mouseX, mouseY, left + 99, r2Y, 82, 15)) {
-				h.autoPushMiningBelowChecklist = !h.autoPushMiningBelowChecklist;
+			if ((selectedBox == BOX_CHECKLIST || selectedBox == BOX_MINING) && hc != null && inRect(mouseX, mouseY, left + 90, r2Y, 76, 15)) {
+				hc.autoPushMiningBelowChecklist = !hc.autoPushMiningBelowChecklist;
 				NotEnoughUpdates.INSTANCE.saveConfig();
 				return;
 			}
-			if (inRect(mouseX, mouseY, right - 134, r2Y, 66, 15)) {
+			if (inRect(mouseX, mouseY, right - 186, r2Y, 54, 15)) {
+				h.resetDefaultPositions(false);
+				return;
+			}
+			if (inRect(mouseX, mouseY, right - 129, r2Y, 64, 15)) {
 				h.applyPhoneSafeLayout(this.width, this.height);
 				NotEnoughUpdates.INSTANCE.saveConfig();
 				return;
 			}
-			if (inRect(mouseX, mouseY, right - 64, r2Y, 58, 15)) {
+			if (inRect(mouseX, mouseY, right - 62, r2Y, 56, 15)) {
 				NotEnoughUpdates.INSTANCE.saveConfig();
 				this.mc.displayGuiScreen(null);
 				return;
+			}
+			if (subRow) {
+				int r3Y = top + 39;
+				int subW = (dockW - 24) / 3;
+				if (selectedBox == BOX_MINING && hc != null) {
+					if (inRect(mouseX, mouseY, left + 8, r3Y, subW, 14)) { hc.miningTicksHudEnabled = !hc.miningTicksHudEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+					if (inRect(mouseX, mouseY, left + 12 + subW, r3Y, subW, 14)) { hc.miningAbilityHudEnabled = !hc.miningAbilityHudEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+					if (inRect(mouseX, mouseY, left + 16 + subW * 2, r3Y, subW, 14)) { hc.powderHudEnabled = !hc.powderHudEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+				} else if (selectedBox == BOX_FARM && gc != null) {
+					if (inRect(mouseX, mouseY, left + 8, r3Y, subW, 14)) { gc.farmingHudEnabled = !gc.farmingHudEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+					if (inRect(mouseX, mouseY, left + 12 + subW, r3Y, subW, 14)) { gc.angleHudEnabled = !gc.angleHudEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+					if (inRect(mouseX, mouseY, left + 16 + subW * 2, r3Y, subW, 14)) { gc.gardenAlertsEnabled = !gc.gardenAlertsEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+				} else if (selectedBox == BOX_CHECKLIST && hc != null) {
+					if (inRect(mouseX, mouseY, left + 8, r3Y, subW, 14)) { hc.checklistHudEnabled = !hc.checklistHudEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+					if (inRect(mouseX, mouseY, left + 12 + subW, r3Y, subW, 14)) { hc.lobbyDayEnabled = !hc.lobbyDayEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+					if (inRect(mouseX, mouseY, left + 16 + subW * 2, r3Y, subW, 14)) { hc.nucleusRunHudEnabled = !hc.nucleusRunHudEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+				}
 			}
 			return;
 		}

@@ -2,6 +2,7 @@ package io.github.moulberry.notenoughupdates.mcqueen;
 
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenNavigationConfig;
 import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.GlStateManager;
@@ -40,6 +41,11 @@ public class McQueenWaypointListGui extends GuiScreen {
 	private McQueenHollowsConfig hCfg() {
 		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
 			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows : null;
+	}
+
+	private McQueenNavigationConfig navCfg() {
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenNavigation : null;
 	}
 
 	@Override
@@ -162,25 +168,26 @@ public class McQueenWaypointListGui extends GuiScreen {
 	}
 
 	private void drawSettingsTab(int left, int top, int pw, int areaH, int mx, int my, McQueenHollowsConfig hc) {
-		if (hc == null) return;
+		McQueenNavigationConfig nav = navCfg();
+		if (hc == null || nav == null) return;
 		int y = top + 6;
 		int colW = (pw - 24) / 2;
 
-		drawToggleRow(left + 8, y, colW, 16, "Waypoints", hc.enabled, mx, my);
-		drawToggleRow(left + 14 + colW, y, colW, 16, "Clean Pill Style", hc.cleanPillWaypoints, mx, my);
+		drawToggleRow(left + 8, y, colW, 16, "Waypoints", nav.waypointsEnabled, mx, my);
+		drawToggleRow(left + 14 + colW, y, colW, 16, "Clean Pill Style", nav.cleanPillWaypoints, mx, my);
 		y += 19;
 		drawToggleRow(left + 8, y, colW, 16, "Nucleus Beacon", hc.nucleusEnabled, mx, my);
-		drawToggleRow(left + 14 + colW, y, colW, 16, "Show Coords", hc.showCoords, mx, my);
+		drawToggleRow(left + 14 + colW, y, colW, 16, "Show Coords", nav.showCoords, mx, my);
 		y += 19;
-		drawToggleRow(left + 8, y, colW, 16, "Through-Walls Line", hc.tracerThroughWalls, mx, my);
-		drawChoiceRow(left + 14 + colW, y, colW, 16, "Path Color", pathColorLabel(hc.pathfinderColorIndex), mx, my);
+		drawToggleRow(left + 8, y, colW, 16, "Through-Walls Line", nav.tracerThroughWalls, mx, my);
+		drawChoiceRow(left + 14 + colW, y, colW, 16, "Path Color", pathColorLabel(nav.pathfinderColorIndex), mx, my);
 		y += 19;
 		drawToggleRow(left + 8, y, colW, 16, "Auto-Hide Finished", hc.autoHideFinished, mx, my);
 		drawToggleRow(left + 14 + colW, y, colW, 16, "Heat >= 85 Alarm", hc.heatAlarmEnabled, mx, my);
 		y += 22;
 
 		// Waypoint Size Slider (50% - 300%, default 60%)
-		int pct = clampPct(hc.waypointSizePercent);
+		int pct = clampPct(nav.waypointSizePercent);
 		this.fontRendererObj.drawStringWithShadow(
 			EnumChatFormatting.WHITE + "Waypoint Size: " + EnumChatFormatting.AQUA + pct + "%"
 				+ EnumChatFormatting.GRAY + "  (CH Structures & Gemstone Route)",
@@ -190,8 +197,8 @@ public class McQueenWaypointListGui extends GuiScreen {
 		int barX = left + 30;
 		int barW = pw - 60;
 		if (draggingSlider) {
-			updateSliderFromMouse(mx, barX, barW, hc);
-			pct = clampPct(hc.waypointSizePercent);
+			updateSliderFromMouse(mx, barX, barW, nav);
+			pct = clampPct(nav.waypointSizePercent);
 		}
 		drawFlatBtn(left + 8, y - 2, 18, 14, EnumChatFormatting.WHITE + "-", mx, my, 0xAA202838);
 		drawFlatBtn(left + pw - 26, y - 2, 18, 14, EnumChatFormatting.WHITE + "+", mx, my, 0xAA202838);
@@ -223,10 +230,10 @@ public class McQueenWaypointListGui extends GuiScreen {
 		GlStateManager.popMatrix();
 	}
 
-	private void updateSliderFromMouse(int mx, int barX, int barW, McQueenHollowsConfig hc) {
+	private void updateSliderFromMouse(int mx, int barX, int barW, McQueenNavigationConfig nav) {
 		float t = Math.max(0.0f, Math.min(1.0f, (mx - barX) / (float) Math.max(1, barW)));
 		int val = 50 + Math.round((t * 250.0f) / 5.0f) * 5;
-		hc.waypointSizePercent = clampPct(val);
+		nav.waypointSizePercent = clampPct(val);
 	}
 
 	@Override
@@ -307,17 +314,18 @@ public class McQueenWaypointListGui extends GuiScreen {
 				}
 				ry += rowH;
 			}
-		} else if (hc != null) {
+		} else if (hc != null && navCfg() != null) {
+			McQueenNavigationConfig nav = navCfg();
 			int y = bodyTop + 6;
 			int colW = (pw - 24) / 2;
-			if (inRect(mouseX, mouseY, left + 8, y, colW, 16)) { hc.enabled = !hc.enabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
-			if (inRect(mouseX, mouseY, left + 14 + colW, y, colW, 16)) { hc.cleanPillWaypoints = !hc.cleanPillWaypoints; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+			if (inRect(mouseX, mouseY, left + 8, y, colW, 16)) { nav.waypointsEnabled = !nav.waypointsEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+			if (inRect(mouseX, mouseY, left + 14 + colW, y, colW, 16)) { nav.cleanPillWaypoints = !nav.cleanPillWaypoints; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
 			y += 19;
 			if (inRect(mouseX, mouseY, left + 8, y, colW, 16)) { hc.nucleusEnabled = !hc.nucleusEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
-			if (inRect(mouseX, mouseY, left + 14 + colW, y, colW, 16)) { hc.showCoords = !hc.showCoords; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+			if (inRect(mouseX, mouseY, left + 14 + colW, y, colW, 16)) { nav.showCoords = !nav.showCoords; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
 			y += 19;
-			if (inRect(mouseX, mouseY, left + 8, y, colW, 16)) { hc.tracerThroughWalls = !hc.tracerThroughWalls; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
-			if (inRect(mouseX, mouseY, left + 14 + colW, y, colW, 16)) { hc.pathfinderColorIndex = (hc.pathfinderColorIndex + 1) % 5; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+			if (inRect(mouseX, mouseY, left + 8, y, colW, 16)) { nav.tracerThroughWalls = !nav.tracerThroughWalls; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+			if (inRect(mouseX, mouseY, left + 14 + colW, y, colW, 16)) { nav.pathfinderColorIndex = (nav.pathfinderColorIndex + 1) % 5; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
 			y += 19;
 			if (inRect(mouseX, mouseY, left + 8, y, colW, 16)) { hc.autoHideFinished = !hc.autoHideFinished; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
 			if (inRect(mouseX, mouseY, left + 14 + colW, y, colW, 16)) { hc.heatAlarmEnabled = !hc.heatAlarmEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
@@ -326,18 +334,18 @@ public class McQueenWaypointListGui extends GuiScreen {
 			int barX = left + 30;
 			int barW = pw - 60;
 			if (inRect(mouseX, mouseY, left + 8, y - 2, 18, 14)) {
-				hc.waypointSizePercent = clampPct(hc.waypointSizePercent - 10);
+				nav.waypointSizePercent = clampPct(nav.waypointSizePercent - 10);
 				NotEnoughUpdates.INSTANCE.saveConfig();
 				return;
 			}
 			if (inRect(mouseX, mouseY, left + pw - 26, y - 2, 18, 14)) {
-				hc.waypointSizePercent = clampPct(hc.waypointSizePercent + 10);
+				nav.waypointSizePercent = clampPct(nav.waypointSizePercent + 10);
 				NotEnoughUpdates.INSTANCE.saveConfig();
 				return;
 			}
 			if (inRect(mouseX, mouseY, barX - 2, y - 3, barW + 4, 16)) {
 				draggingSlider = true;
-				updateSliderFromMouse(mouseX, barX, barW, hc);
+				updateSliderFromMouse(mouseX, barX, barW, nav);
 				NotEnoughUpdates.INSTANCE.saveConfig();
 			}
 		}

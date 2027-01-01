@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenNavigationConfig;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
@@ -179,6 +180,11 @@ public class McQueenCrystalTracker {
 	private McQueenHollowsConfig cfg() {
 		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
 			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows : null;
+	}
+
+	private McQueenNavigationConfig navCfg() {
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenNavigation : null;
 	}
 
 	public boolean isInCrystalHollows() { return inCrystalHollows; }
@@ -529,7 +535,7 @@ public class McQueenCrystalTracker {
 	public List<Waypoint> getAllLobbyWaypointsForList() {
 		List<Waypoint> out = new ArrayList<Waypoint>();
 		McQueenHollowsConfig c = cfg();
-		if (c == null || !c.enabled) return out;
+		if (c == null) return out;
 		if (inCrystalHollows) {
 			Waypoint nuc = new Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false);
 			nuc.hidden = !c.nucleusEnabled;
@@ -551,15 +557,21 @@ public class McQueenCrystalTracker {
 	public List<Waypoint> getActiveWaypoints() {
 		List<Waypoint> out = new ArrayList<Waypoint>();
 		McQueenHollowsConfig c = cfg();
-		if (c == null || !c.enabled) return out;
+		McQueenNavigationConfig nav = navCfg();
+		if (c == null) return out;
+		boolean beaconsOn = c.beaconsEnabled;
+		boolean wpOn = (nav == null) || nav.waypointsEnabled;
+		if (!beaconsOn && !wpOn) return out;
 
-		if (inCrystalHollows && c.nucleusEnabled) {
+		if (beaconsOn && inCrystalHollows && c.nucleusEnabled) {
 			out.add(new Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false));
 		}
 
 		for (int i = 0; i < waypoints.size(); i++) {
 			Waypoint wp = waypoints.get(i);
 			if (wp.hidden) continue;
+			if (wp.manual && !wpOn) continue;
+			if (!wp.manual && !beaconsOn) continue;
 			if (c.autoHideFinished && isWaypointCrystalFinished(wp)) continue;
 			out.add(wp);
 		}
@@ -655,7 +667,7 @@ public class McQueenCrystalTracker {
 
 	public void onBlockChangePacket(BlockPos pos, IBlockState newState) {
 		McQueenHollowsConfig c = cfg();
-		if (c == null || !c.enabled || !c.chestEspEnabled || !inCrystalHollows) return;
+		if (c == null || !c.chestEspEnabled || !inCrystalHollows) return;
 		if (pos == null || newState == null || newState.getBlock() != Blocks.chest) return;
 
 		Minecraft mc = Minecraft.getMinecraft();
@@ -1153,7 +1165,7 @@ public class McQueenCrystalTracker {
 	@SubscribeEvent
 	public void onInteract(PlayerInteractEvent event) {
 		McQueenHollowsConfig c = cfg();
-		if (c == null || !c.enabled) return;
+		if (c == null) return;
 
 		if (event.action == PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK && event.pos != null) {
 			spawnedChests.remove(event.pos);
@@ -1177,7 +1189,7 @@ public class McQueenCrystalTracker {
 
 	public void onSpawnPacket(int sx, int sy, int sz, String source) {
 		McQueenHollowsConfig c = cfg();
-		if (c == null || !c.enabled) return;
+		if (c == null || !c.beaconsEnabled) return;
 		Minecraft mc = Minecraft.getMinecraft();
 		if (mc.thePlayer == null || !inCrystalHollows) return;
 
@@ -1365,7 +1377,7 @@ public class McQueenCrystalTracker {
 	@SubscribeEvent
 	public void onChatReceived(ClientChatReceivedEvent event) {
 		McQueenHollowsConfig c = cfg();
-		if (c == null || !c.enabled || event.message == null) return;
+		if (c == null || event.message == null) return;
 		String raw = event.message.getUnformattedText();
 		if (raw == null || raw.isEmpty()) return;
 		String clean = stripClean(raw);
@@ -1545,7 +1557,7 @@ public class McQueenCrystalTracker {
 
 	public void onClientTick(Minecraft mc) {
 		McQueenHollowsConfig c = cfg();
-		if (c == null || !c.enabled) return;
+		if (c == null) return;
 
 		tickCounter++;
 

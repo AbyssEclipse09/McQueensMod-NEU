@@ -1,8 +1,10 @@
 package io.github.moulberry.notenoughupdates.mcqueen;
 
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenGardenConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenNavigationConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenRoutesConfig;
 import net.minecraft.block.Block;
@@ -61,7 +63,9 @@ public class McQueenRenderer {
 	}
 
 	private McQueenHollowsConfig hCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenHollows; }
+	private McQueenNavigationConfig navCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenNavigation; }
 	private McQueenRoutesConfig rCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenRoutes; }
+	private McQueenGardenConfig gCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenGarden; }
 	private McQueenHudConfig hudCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenHud; }
 	private McQueenQolConfig qCfg() { return NotEnoughUpdates.INSTANCE.config.mcqueenQol; }
 
@@ -81,7 +85,7 @@ public class McQueenRenderer {
 		double camZ = event.player.lastTickPosZ + (event.player.posZ - event.player.lastTickPosZ) * event.partialTicks;
 
 		McQueenHollowsConfig c = hCfg();
-		if (c != null && c.enabled && c.fullBlockGemstonePanes && tracker.isInCrystalHollows() && (block instanceof BlockStainedGlassPane)) {
+		if (c != null && c.fullBlockGemstonePanes && tracker.isInCrystalHollows() && (block instanceof BlockStainedGlassPane)) {
 			event.setCanceled(true);
 			drawBoxOutline(
 				(pos.getX() - 0.002) - camX,
@@ -111,7 +115,8 @@ public class McQueenRenderer {
 	@SubscribeEvent
 	public void onRenderWorldLast(RenderWorldLastEvent event) {
 		McQueenHollowsConfig c = hCfg();
-		if (c == null || !c.enabled) return;
+		McQueenNavigationConfig nav = navCfg();
+		if (c == null || nav == null) return;
 
 		Minecraft mc = Minecraft.getMinecraft();
 		if (mc.theWorld == null || mc.thePlayer == null) return;
@@ -123,52 +128,54 @@ public class McQueenRenderer {
 		double camY = view.lastTickPosY + (view.posY - view.lastTickPosY) * pt;
 		double camZ = view.lastTickPosZ + (view.posZ - view.lastTickPosZ) * pt;
 
-		float sizeMult = Math.max(50, Math.min(300, c.waypointSizePercent)) / 100.0F;
-		boolean cleanPill = c.cleanPillWaypoints;
+		float sizeMult = Math.max(50, Math.min(300, nav.waypointSizePercent)) / 100.0F;
+		boolean cleanPill = nav.cleanPillWaypoints;
 
 		List<McQueenCrystalTracker.Waypoint> active = tracker.getActiveWaypoints();
 		McQueenCrystalTracker.Waypoint navTarget = tracker.getCurrentNavigationTarget(mc);
 
-		for (int i = 0; i < active.size(); i++) {
-			McQueenCrystalTracker.Waypoint wp = active.get(i);
-			double wx = wp.x + 0.5, wy = wp.y + 0.5, wz = wp.z + 0.5;
-			double dist = McQueenCrystalTracker.distance3D(camX, camY, camZ, wx, wy, wz);
-			float[] rgb = getWaypointColor(c, wp.name);
-			boolean isNavTarget = (navTarget != null && wp.name != null && wp.name.equalsIgnoreCase(navTarget.name));
+		if (nav.waypointsEnabled || c.beaconsEnabled) {
+			for (int i = 0; i < active.size(); i++) {
+				McQueenCrystalTracker.Waypoint wp = active.get(i);
+				double wx = wp.x + 0.5, wy = wp.y + 0.5, wz = wp.z + 0.5;
+				double dist = McQueenCrystalTracker.distance3D(camX, camY, camZ, wx, wy, wz);
+				float[] rgb = getWaypointColor(c, wp.name);
+				boolean isNavTarget = (navTarget != null && wp.name != null && wp.name.equalsIgnoreCase(navTarget.name));
 
-			if (!(c.hideNearEnabled && dist < 8.0)) {
-				float radius = c.slimBeam ? 0.12F : 0.26F;
-				drawBeam(wx - camX, 0.0 - camY, wz - camZ, 256.0, radius, rgb[0], rgb[1], rgb[2], isNavTarget ? 0.42F : 0.26F);
-				drawBoxOutline(wp.x - camX, wp.y - camY, wp.z - camZ, 1.0, rgb[0], rgb[1], rgb[2], isNavTarget ? 0.96F : 0.78F, isNavTarget ? 2.4F : 1.7F, false);
-			}
+				if ((wp.manual || c.beaconsEnabled) && !(c.hideNearEnabled && dist < 8.0)) {
+					float radius = c.slimBeam ? 0.12F : 0.26F;
+					drawBeam(wx - camX, 0.0 - camY, wz - camZ, 256.0, radius, rgb[0], rgb[1], rgb[2], isNavTarget ? 0.42F : 0.26F);
+					drawBoxOutline(wp.x - camX, wp.y - camY, wp.z - camZ, 1.0, rgb[0], rgb[1], rgb[2], isNavTarget ? 0.96F : 0.78F, isNavTarget ? 2.4F : 1.7F, false);
+				}
 
-			if (!(c.hideNearEnabled && dist < 4.0)) {
-				int distInt = (int) Math.round(dist);
-				if (cleanPill) {
-					String pillText = EnumChatFormatting.GRAY + "[" + (i + 1) + "] "
-						+ EnumChatFormatting.RESET + wp.name + " "
-						+ EnumChatFormatting.WHITE + distInt + "m";
-					String coordsLine = c.showCoords
-						? (EnumChatFormatting.GRAY + "" + (int) Math.round(wp.x) + ", " + (int) Math.round(wp.y) + ", " + (int) Math.round(wp.z))
-						: "";
-					drawOutlinedPillLabel(mc, pillText, coordsLine, wx - camX, (wp.y + 2.2) - camY, wz - camZ, dist, sizeMult,
-						isNavTarget ? 0.30F : rgb[0], isNavTarget ? 0.94F : rgb[1], isNavTarget ? 1.0F : rgb[2], rgbToInt(rgb[0], rgb[1], rgb[2]));
-				} else {
-					String line2 = c.showCoords
-						? ((int) Math.round(wp.x) + ", " + (int) Math.round(wp.y) + ", " + (int) Math.round(wp.z) + " (" + distInt + "m)")
-						: (distInt + "m");
-					drawCleanFloatingLabel(mc, wp.name, line2, wx - camX, (wp.y + 2.2) - camY, wz - camZ, dist, sizeMult, rgbToInt(rgb[0], rgb[1], rgb[2]));
+				if (nav.waypointsEnabled && !(c.hideNearEnabled && dist < 4.0)) {
+					int distInt = (int) Math.round(dist);
+					if (cleanPill) {
+						String pillText = EnumChatFormatting.GRAY + "[" + (i + 1) + "] "
+							+ EnumChatFormatting.RESET + wp.name + " "
+							+ EnumChatFormatting.WHITE + distInt + "m";
+						String coordsLine = nav.showCoords
+							? (EnumChatFormatting.GRAY + "" + (int) Math.round(wp.x) + ", " + (int) Math.round(wp.y) + ", " + (int) Math.round(wp.z))
+							: "";
+						drawOutlinedPillLabel(mc, pillText, coordsLine, wx - camX, (wp.y + 2.2) - camY, wz - camZ, dist, sizeMult,
+							isNavTarget ? 0.30F : rgb[0], isNavTarget ? 0.94F : rgb[1], isNavTarget ? 1.0F : rgb[2], rgbToInt(rgb[0], rgb[1], rgb[2]));
+					} else {
+						String line2 = nav.showCoords
+							? ((int) Math.round(wp.x) + ", " + (int) Math.round(wp.y) + ", " + (int) Math.round(wp.z) + " (" + distInt + "m)")
+							: (distInt + "m");
+						drawCleanFloatingLabel(mc, wp.name, line2, wx - camX, (wp.y + 2.2) - camY, wz - camZ, dist, sizeMult, rgbToInt(rgb[0], rgb[1], rgb[2]));
+					}
 				}
 			}
 		}
 
 		// Through-Walls Shortcut Tracer ONLY when user explicitly turns Through-Walls Shortcut ON!
-		boolean pathActiveNow = c.pathfinderEnabled && tracker.isInCrystalHollows() && pathfinder != null
+		boolean pathActiveNow = nav.pathfinderEnabled && tracker.isInCrystalHollows() && pathfinder != null
 			&& pathfinder.isActive() && !pathfinder.getCurrentPath().isEmpty();
-		if (c.tracerThroughWalls && c.tracerEnabled && !pathActiveNow && navTarget != null) {
+		if (nav.waypointsEnabled && nav.tracerThroughWalls && nav.tracerEnabled && !pathActiveNow && navTarget != null) {
 			double tDist = McQueenCrystalTracker.distance3D(camX, camY, camZ, navTarget.x + 0.5, navTarget.y + 0.5, navTarget.z + 0.5);
 			if (tDist > 8.0) {
-				float[] prgb = getPathfinderColor(c.pathfinderColorIndex);
+				float[] prgb = getPathfinderColor(nav.tracerColorIndex);
 				Vec3 look = view.getLook(pt);
 				drawSingleLine(look.xCoord * 1.5, view.getEyeHeight() + look.yCoord * 1.5, look.zCoord * 1.5,
 					(navTarget.x + 0.5) - camX, (navTarget.y + 1.0) - camY, (navTarget.z + 0.5) - camZ,
@@ -177,9 +184,9 @@ public class McQueenRenderer {
 		}
 
 		// Strictly Open-Cave 3D Pathfinder (Through-Walls OFF = strict hardware GL_DEPTH_TEST!)
-		if (c.pathfinderEnabled && tracker.isInCrystalHollows() && pathfinder != null && pathfinder.isActive()) {
-			boolean strictDepth = !c.tracerThroughWalls;
-			renderVisualPathfinder(strictDepth, c.pathfinderColorIndex, camX, camY, camZ);
+		if (nav.pathfinderEnabled && tracker.isInCrystalHollows() && pathfinder != null && pathfinder.isActive()) {
+			boolean strictDepth = !nav.tracerThroughWalls;
+			renderVisualPathfinder(strictDepth, nav.pathfinderColorIndex, camX, camY, camZ);
 		}
 
 		BlockPos treasure = tracker.getSolvedTreasurePos();
@@ -286,15 +293,15 @@ public class McQueenRenderer {
 	}
 
 	// =========================================================================
-	// v1.2.0 Clean Phone UI & All Individually Movable / Scalable HUDs
+	// v1.2.1 Clean Phone UI & All Individually Movable / Scalable HUDs
 	// =========================================================================
 
 	@SubscribeEvent
 	public void onRenderHud(RenderGameOverlayEvent.Text event) {
 		McQueenHollowsConfig hc = hCfg();
 		McQueenHudConfig hud = hudCfg();
-		McQueenQolConfig qc = qCfg();
-		if (hc == null || hud == null || !hc.enabled) return;
+		McQueenGardenConfig gc = gCfg();
+		if (hc == null || hud == null || !hud.enabled) return;
 
 		Minecraft mc = Minecraft.getMinecraft();
 		if (mc.thePlayer == null || mc.gameSettings.showDebugInfo) return;
@@ -303,7 +310,7 @@ public class McQueenRenderer {
 
 		boolean inCH = tracker.isInCrystalHollows();
 		boolean inGarden = garden != null && garden.isInGarden();
-		if (hud.hideNeuDuplicateChOverlay && hud.checklistHudEnabled
+		if (hc.hideNeuDuplicateChOverlay && hc.checklistHudEnabled
 			&& NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null
 			&& NotEnoughUpdates.INSTANCE.config.mining != null
 			&& NotEnoughUpdates.INSTANCE.config.mining.crystalHollowOverlay) {
@@ -334,8 +341,8 @@ public class McQueenRenderer {
 		}
 
 		// 2. Compact 4-Quadrant Crystal Hollows Map (with live player arrow & synced structure pins!)
-		if (hud.chMapEnabled && (inCH || !hud.chMapHideOutsideCh)) {
-			drawChMapWidget(fr, tracker, mc, hud.chMapX, hud.chMapY, clampScale(hud.chMapScale), false);
+		if (hc.chMapEnabled && (inCH || !hc.chMapHideOutsideCh)) {
+			drawChMapWidget(fr, tracker, mc, hud.chMapX, hud.chMapY, clampScale(hc.chMapScale), false);
 		}
 
 		// 3. Active Pet Badge
@@ -360,7 +367,7 @@ public class McQueenRenderer {
 		}
 
 		// 5. Compass Cooldown Timer (Clean shadow text)
-		if (inCH && hud.timerHudEnabled) {
+		if (inCH && hc.timerHudEnabled) {
 			double left = tracker.getCooldownSecondsLeft();
 			String txt = (left > 0.05)
 				? (EnumChatFormatting.AQUA + "Compass: " + (left <= 5.0 ? EnumChatFormatting.YELLOW : EnumChatFormatting.RED) + String.format(Locale.US, "%.1fs", left))
@@ -371,7 +378,7 @@ public class McQueenRenderer {
 		// 6. Crystal & Parts Checklist / Lobby Day / TPS / Nucleus Run Timer (Clean shadow text, no dark box!)
 		List<String> checkLines = new ArrayList<String>();
 		if (inCH) {
-			if (hud.lobbyDayEnabled) {
+			if (hc.lobbyDayEnabled) {
 				int day = tracker.getLobbyDay();
 				EnumChatFormatting dc = day < 10 ? EnumChatFormatting.GREEN : (day < 15 ? EnumChatFormatting.YELLOW : EnumChatFormatting.RED);
 				String lob = tracker.getLobbyId();
@@ -380,10 +387,10 @@ public class McQueenRenderer {
 				String tpsTag = hud.showServerTps ? tracker.getTpsFormattedTag() : "";
 				checkLines.add(lobTag + EnumChatFormatting.WHITE + "Day " + dc + day + resetTag + tpsTag);
 			}
-			if (hud.nucleusRunHudEnabled && extras != null) {
+			if (hc.nucleusRunHudEnabled && extras != null) {
 				checkLines.add(extras.getNucleusTimerHudLine());
 			}
-			if (hud.checklistHudEnabled) {
+			if (hc.checklistHudEnabled) {
 				int done = countDoneCrystals();
 				checkLines.add(EnumChatFormatting.GOLD + "Crystals (" + done + "/5): "
 					+ colorCrystal("Jade", tracker.getJade()) + " "
@@ -423,19 +430,19 @@ public class McQueenRenderer {
 		}
 
 		// 7. Mining Speed / Ability / Powder / Manual Route HUD (Independent movable & scalable clean shadow text)
-		if (hud.miningHudEnabled) {
+		if (hc.miningHudEnabled) {
 			List<String> mineLines = new ArrayList<String>();
-			if (inCH && hud.miningTicksHudEnabled && extras != null) {
+			if (inCH && hc.miningTicksHudEnabled && extras != null) {
 				String tickLine = extras.getCompactMiningTickHudLine();
 				if (!tickLine.isEmpty()) mineLines.add(tickLine);
 			}
-			if (inCH && hud.powderHudEnabled && garden != null
+			if (inCH && hc.powderHudEnabled && garden != null
 				&& (garden.getPowderChestsOpened() > 0 || garden.getTotalMithrilPowder() > 0 || garden.getTotalGemstonePowder() > 0)) {
 				mineLines.add(EnumChatFormatting.GOLD + "Chests: " + EnumChatFormatting.WHITE + garden.getPowderChestsOpened()
 					+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.DARK_GREEN + formatCompact(garden.getMithrilPowderPerHour()) + "/h"
 					+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.LIGHT_PURPLE + formatCompact(garden.getGemstonePowderPerHour()) + "/h");
 			}
-			if (hud.miningAbilityHudEnabled && garden != null) {
+			if (hc.miningAbilityHudEnabled && garden != null) {
 				String ab = garden.getMiningAbilityStatusText();
 				if (!ab.isEmpty()) mineLines.add(ab);
 				String fuel = garden.getDrillFuelText();
@@ -459,7 +466,7 @@ public class McQueenRenderer {
 			}
 			if (!mineLines.isEmpty()) {
 				int drawMineY = hud.miningHudY;
-				if (hud.autoPushMiningBelowChecklist && !checkLines.isEmpty() && Math.abs(hud.miningHudX - hud.checklistX) < 110) {
+				if (hc.autoPushMiningBelowChecklist && !checkLines.isEmpty() && Math.abs(hud.miningHudX - hud.checklistX) < 110) {
 					drawMineY = Math.max(drawMineY, checklistBottomY + 4);
 				}
 				drawScaledShadowLines(fr, mineLines, hud.miningHudX, drawMineY, clampScale(hud.miningHudScale));
@@ -468,13 +475,13 @@ public class McQueenRenderer {
 
 		// 8. Farming Rate & Angle HUD (Independent movable & scalable clean shadow text)
 		List<String> farmLines = new ArrayList<String>();
-		if (hud.angleHudEnabled && inGarden) {
+		if (gc != null && gc.angleHudEnabled && inGarden) {
 			float curY = McQueenGardenUtil.normalizeYaw(mc.thePlayer.rotationYaw);
 			float curP = McQueenGardenUtil.clampPitch(mc.thePlayer.rotationPitch);
 			String saverBadge = (garden != null && garden.isBatterySaverActive()) ? (EnumChatFormatting.GREEN + " [20FPS]") : "";
 			farmLines.add(EnumChatFormatting.AQUA + String.format(Locale.US, "Yaw: %.1f  Pitch: %.1f", curY, curP) + saverBadge);
 		}
-		if (inGarden && hud.farmingHudEnabled && garden != null && garden.getCropsBroken() > 0) {
+		if (inGarden && gc != null && gc.farmingHudEnabled && garden != null && garden.getCropsBroken() > 0) {
 			farmLines.add(EnumChatFormatting.GREEN + String.format(Locale.US, "%.1f blk/s", garden.getCropsPerSecond())
 				+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.YELLOW + formatCompact(garden.getCropsPerHour()) + " crops/h"
 				+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.GOLD + formatCompact(garden.getEstimatedCoinsPerHour()) + "/h");
@@ -497,7 +504,7 @@ public class McQueenRenderer {
 		}
 
 		// 11. Item & Powder Pickup Log HUD (Independent movable & scalable)
-		if (qc != null && qc.pickupLogEnabled && qol != null) {
+		if (hud.pickupLogEnabled && qol != null) {
 			List<McQueenQolUtil.PickupEntry> log = qol.getActivePickupLog();
 			if (!log.isEmpty()) {
 				List<String> pLines = new ArrayList<String>();
@@ -643,6 +650,7 @@ public class McQueenRenderer {
 		drawPlayerArrow(plX, plY, yaw);
 
 		GlStateManager.enableTexture2D();
+		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		GlStateManager.popMatrix();
 	}
@@ -842,8 +850,8 @@ public class McQueenRenderer {
 		float r, float g, float b, float a, float width,
 		boolean linkToPlayer, double px, double py, double pz
 	) {
-		McQueenHollowsConfig hcLine = hCfg();
-		boolean depthTestLine = (hcLine == null) || !hcLine.tracerThroughWalls;
+		McQueenNavigationConfig navLine = navCfg();
+		boolean depthTestLine = (navLine == null) || !navLine.tracerThroughWalls;
 		GlStateManager.pushMatrix();
 		GlStateManager.disableTexture2D();
 		GlStateManager.disableLighting();

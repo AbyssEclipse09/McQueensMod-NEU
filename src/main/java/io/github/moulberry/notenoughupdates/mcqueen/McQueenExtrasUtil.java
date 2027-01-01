@@ -6,7 +6,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
-import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAlertsConfig;
 import io.github.moulberry.notenoughupdates.util.SBInfo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetworkPlayerInfo;
@@ -162,9 +162,9 @@ public class McQueenExtrasUtil {
 		loadRngJournal();
 	}
 
-	private McQueenQolConfig qCfg() {
+	private McQueenAlertsConfig aCfg() {
 		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenQol : null;
+			? NotEnoughUpdates.INSTANCE.config.mcqueenAlerts : null;
 	}
 
 	public String getActiveProfileKey() {
@@ -280,7 +280,7 @@ public class McQueenExtrasUtil {
 	}
 
 	public void addPingKeyword(String word) {
-		McQueenQolConfig q = qCfg();
+		McQueenAlertsConfig q = aCfg();
 		if (q == null || word == null || word.trim().isEmpty()) return;
 		String clean = word.trim().toLowerCase(Locale.US).replace(",", "");
 		List<String> list = parseKeywords(q.pingKeywords);
@@ -293,7 +293,7 @@ public class McQueenExtrasUtil {
 	}
 
 	public void removePingKeyword(String word) {
-		McQueenQolConfig q = qCfg();
+		McQueenAlertsConfig q = aCfg();
 		if (q == null || word == null || word.trim().isEmpty()) return;
 		String clean = word.trim().toLowerCase(Locale.US);
 		List<String> list = parseKeywords(q.pingKeywords);
@@ -307,7 +307,7 @@ public class McQueenExtrasUtil {
 	}
 
 	public void listPingKeywords() {
-		McQueenQolConfig q = qCfg();
+		McQueenAlertsConfig q = aCfg();
 		String cur = (q != null && q.pingKeywords != null && !q.pingKeywords.trim().isEmpty()) ? q.pingKeywords : "(none)";
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Chat Ping Keywords (" + (q != null && q.keywordPingsEnabled ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF")
 			+ EnumChatFormatting.AQUA + "): " + EnumChatFormatting.WHITE + cur);
@@ -561,7 +561,7 @@ public class McQueenExtrasUtil {
 		String clean = McQueenCrystalTracker.stripClean(raw);
 		if (clean.isEmpty()) return;
 
-		McQueenQolConfig q = qCfg();
+		McQueenAlertsConfig q = aCfg();
 		Minecraft mc = Minecraft.getMinecraft();
 
 		// 1. Custom Chat Keyword Pings

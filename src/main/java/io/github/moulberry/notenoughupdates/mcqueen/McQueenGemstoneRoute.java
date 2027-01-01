@@ -7,8 +7,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
-import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenGemstoneRoutesConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenNavigationConfig;
 import io.github.moulberry.notenoughupdates.util.SBInfo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
@@ -157,9 +158,14 @@ public class McQueenGemstoneRoute {
 		}
 	}
 
-	private McQueenHollowsConfig hCfg() {
+	private McQueenNavigationConfig navCfg() {
 		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows : null;
+			? NotEnoughUpdates.INSTANCE.config.mcqueenNavigation : null;
+	}
+
+	private McQueenGemstoneRoutesConfig grCfg() {
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenGemstoneRoutes : null;
 	}
 
 	private McQueenHudConfig hudCfg() {
@@ -169,7 +175,11 @@ public class McQueenGemstoneRoute {
 
 	// --- Public Getters & Toggles ---
 
-	public synchronized boolean isEnabled() { ensureLoaded(); return store.enabled; }
+	public synchronized boolean isEnabled() {
+		ensureLoaded();
+		McQueenGemstoneRoutesConfig gc = grCfg();
+		return (gc != null) ? gc.enabled : store.enabled;
+	}
 	public synchronized boolean isShowBoxes() { ensureLoaded(); return store.showBoxes; }
 	public synchronized boolean isShowLines() { ensureLoaded(); return store.showLines; }
 	public synchronized boolean isShowNumbers() { ensureLoaded(); return store.showNumbers; }
@@ -180,14 +190,14 @@ public class McQueenGemstoneRoute {
 	public String getLastStatusMessage() { return lastStatusMessage; }
 
 	public synchronized boolean isShowHud() {
-		McQueenHudConfig hc = hudCfg();
-		return hc == null || hc.grHudEnabled;
+		McQueenGemstoneRoutesConfig gc = grCfg();
+		return gc == null || gc.grHudEnabled;
 	}
 
 	public synchronized void toggleHud() {
-		McQueenHudConfig hc = hudCfg();
-		if (hc != null) {
-			hc.grHudEnabled = !hc.grHudEnabled;
+		McQueenGemstoneRoutesConfig gc = grCfg();
+		if (gc != null) {
+			gc.grHudEnabled = !gc.grHudEnabled;
 			NotEnoughUpdates.INSTANCE.saveConfig();
 		}
 	}
@@ -195,14 +205,19 @@ public class McQueenGemstoneRoute {
 	public synchronized void setEnabled(boolean val) {
 		ensureLoaded();
 		store.enabled = val;
+		McQueenGemstoneRoutesConfig gc = grCfg();
+		if (gc != null) {
+			gc.enabled = val;
+			NotEnoughUpdates.INSTANCE.saveConfig();
+		}
 		save();
 	}
 
 	public synchronized void toggleEnabled() {
 		ensureLoaded();
-		store.enabled = !store.enabled;
-		save();
-		setStatus("Gemstone Route " + (store.enabled ? "ON" : "OFF"));
+		boolean next = !isEnabled();
+		setEnabled(next);
+		setStatus("Gemstone Mining Route " + (next ? "ON" : "OFF"));
 	}
 
 	public synchronized void toggleBoxes() { ensureLoaded(); store.showBoxes = !store.showBoxes; save(); }
@@ -234,7 +249,7 @@ public class McQueenGemstoneRoute {
 
 	public synchronized String getActiveTargetDistanceText(Minecraft mc) {
 		ensureLoaded();
-		if (!store.enabled || mc == null || mc.thePlayer == null) return "";
+		if (!isEnabled() || mc == null || mc.thePlayer == null) return "";
 		if (store.onlyInCrystalHollows && !isInCrystalHollows()) return "";
 		List<RoutePoint> pts = getActivePoints();
 		if (pts.isEmpty()) return "";
@@ -288,7 +303,7 @@ public class McQueenGemstoneRoute {
 
 		store.routes.put(name, parsed.pads);
 		store.activeRouteName = name;
-		store.enabled = true;
+		store.enabled = true; if (grCfg() != null) { grCfg().enabled = true; NotEnoughUpdates.INSTANCE.saveConfig(); }
 		currentIndex = 0;
 		snapToNearestInternal();
 		save();
@@ -316,7 +331,7 @@ public class McQueenGemstoneRoute {
 			return err;
 		}
 		store.activeRouteName = found;
-		store.enabled = true;
+		store.enabled = true; if (grCfg() != null) { grCfg().enabled = true; NotEnoughUpdates.INSTANCE.saveConfig(); }
 		currentIndex = 0;
 		snapToNearestInternal();
 		save();
@@ -370,7 +385,7 @@ public class McQueenGemstoneRoute {
 		int bz = (int) Math.floor(mc.thePlayer.posZ);
 		String num = String.valueOf(pts.size() + 1);
 		pts.add(new RoutePoint(bx, by, bz, num));
-		store.enabled = true;
+		store.enabled = true; if (grCfg() != null) { grCfg().enabled = true; NotEnoughUpdates.INSTANCE.saveConfig(); }
 		currentIndex = pts.size() - 1;
 		save();
 
@@ -591,7 +606,7 @@ public class McQueenGemstoneRoute {
 	public void onClientTick(Minecraft mc) {
 		ensureLoaded();
 		if (mc == null || mc.thePlayer == null || mc.theWorld == null) return;
-		if (!store.enabled || !store.autoAdvance) return;
+		if (!isEnabled() || !store.autoAdvance) return;
 		List<RoutePoint> pts;
 		synchronized (this) {
 			pts = getActivePoints();
@@ -652,7 +667,8 @@ public class McQueenGemstoneRoute {
 		Minecraft mc = Minecraft.getMinecraft();
 		if (mc == null || mc.thePlayer == null || mc.theWorld == null || mc.gameSettings.showDebugInfo) return;
 		McQueenHudConfig hc = hudCfg();
-		if (!store.enabled || (hc != null && !hc.grHudEnabled)) return;
+		McQueenGemstoneRoutesConfig gc = grCfg();
+		if (!isEnabled() || (hc != null && !hc.enabled) || (gc != null && !gc.grHudEnabled)) return;
 		if (store.onlyInCrystalHollows && !isInCrystalHollows()) return;
 
 		String routeName;
@@ -694,7 +710,7 @@ public class McQueenGemstoneRoute {
 		ensureLoaded();
 		Minecraft mc = Minecraft.getMinecraft();
 		if (mc == null || mc.thePlayer == null || mc.theWorld == null) return;
-		if (!store.enabled) return;
+		if (!isEnabled()) return;
 		if (store.onlyInCrystalHollows && !isInCrystalHollows()) return;
 
 		List<RoutePoint> pts;
@@ -711,9 +727,9 @@ public class McQueenGemstoneRoute {
 			nums = store.showNumbers;
 		}
 
-		McQueenHollowsConfig hc = hCfg();
-		boolean cleanPill = (hc == null) || hc.cleanPillWaypoints;
-		float sizeMult = (hc != null) ? (Math.max(50, Math.min(300, hc.waypointSizePercent)) / 100.0f) : 0.60f;
+		McQueenNavigationConfig nav = navCfg();
+		boolean cleanPill = (nav == null) || nav.cleanPillWaypoints;
+		float sizeMult = (nav != null) ? (Math.max(50, Math.min(300, nav.waypointSizePercent)) / 100.0f) : 0.60f;
 
 		Entity view = mc.getRenderViewEntity();
 		if (view == null) view = mc.thePlayer;
