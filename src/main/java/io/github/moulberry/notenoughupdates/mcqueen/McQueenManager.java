@@ -52,6 +52,7 @@ public class McQueenManager {
 
 	private NotEnoughUpdates neu;
 	private McQueenCrystalTracker tracker;
+	private McQueenPathfinder pathfinder;
 	private McQueenGardenUtil garden;
 	private McQueenQolUtil qol;
 	private McQueenExtrasUtil extras;
@@ -68,11 +69,11 @@ public class McQueenManager {
 	public McQueenAssistant getAssistant() { return assistant; }
 
 	public void printHelpToChat() {
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "=== McQueen's mod [Fakepixel] v1.2.4 Commands ===");
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "=== McQueen's mod [Fakepixel] v1.2.5 Commands ===");
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "[Waypoints & Tracer] " + EnumChatFormatting.WHITE
 			+ "/wp [l|cn|pause|stop|reset|shareall [party]|tracer] (or V key), /mq a <name>, /mq s [label], /mq b (beacons), /mq autohide");
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "[Gemstone Routes] " + EnumChatFormatting.WHITE
-			+ "/gr (Wheel), /gr l (List), /gr paste <name>, /gr load <name>, /gr add|undo|next|prev|nearest|export|off");
+			+ "/gr (Wheel), /gr l (List), /gr paste <name>, /gr load <name>, /gr setup|add|undo|next|prev|nearest|export|off");
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "[Mining, Goals & HUD] " + EnumChatFormatting.WHITE
 			+ "/mq hud, /mq preset [mining|minimal], /mq ticks, /mq goal [<item>|next|clear|clearall], /mq powder [reset], /mq profit [reset], /mq rng [clear]");
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.LIGHT_PURPLE + "[AI Companion] " + EnumChatFormatting.WHITE
@@ -87,11 +88,12 @@ public class McQueenManager {
 		this.neu = neu;
 
 		this.tracker = new McQueenCrystalTracker(neu.getNeuDir());
+		this.pathfinder = new McQueenPathfinder(tracker);
 		this.garden = new McQueenGardenUtil();
 		this.qol = new McQueenQolUtil();
 		this.extras = new McQueenExtrasUtil(neu.getNeuDir());
 		this.assistant = new McQueenAssistant(neu.getNeuDir());
-		this.renderer = new McQueenRenderer(tracker, garden, qol, extras);
+		this.renderer = new McQueenRenderer(tracker, pathfinder, garden, qol, extras);
 
 		MinecraftForge.EVENT_BUS.register(this);
 		MinecraftForge.EVENT_BUS.register(tracker);
@@ -106,7 +108,7 @@ public class McQueenManager {
 		ClientCommandHandler.instance.registerCommand(new McQueenWpCommand());
 		ClientCommandHandler.instance.registerCommand(new McQueenSlotLockCommand());
 		try {
-			this.keyWaypointWheel = new KeyBinding("Waypoint Quick-Nav Wheel", Keyboard.KEY_V, "McQueen's Mod v1.2.4");
+			this.keyWaypointWheel = new KeyBinding("Waypoint Quick-Nav Wheel", Keyboard.KEY_V, "McQueen's Mod v1.2.5");
 			ClientRegistry.registerKeyBinding(this.keyWaypointWheel);
 		} catch (Throwable ignored) {}
 	}
@@ -119,6 +121,7 @@ public class McQueenManager {
 
 		ensurePacketHandler(mc);
 		tracker.onClientTick(mc);
+		pathfinder.onClientTick(mc);
 		garden.onClientTick(mc);
 		qol.onClientTick(mc);
 		extras.onClientTick(mc);
@@ -132,6 +135,7 @@ public class McQueenManager {
 	public void onWorldUnload(WorldEvent.Unload event) {
 		if (event.world != null && event.world.isRemote) {
 			tracker.onWorldUnload();
+			pathfinder.onWorldUnload();
 			garden.onWorldUnload();
 			qol.onWorldUnload();
 			extras.onWorldUnload();

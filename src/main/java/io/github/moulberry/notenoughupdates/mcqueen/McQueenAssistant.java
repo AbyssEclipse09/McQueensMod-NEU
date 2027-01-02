@@ -1659,15 +1659,46 @@ public class McQueenAssistant {
 			return;
 		}
 		if (title.contains("sack")) {
+			boolean isGemSack = title.contains("gemstone");
 			for (int i = 9; i < Math.min(sz, 45); i++) {
 				ItemStack st = inv.getStackInSlot(i);
 				if (st == null) continue;
 				String real = McQueenEconomyTracker.getRealDisplayName(st);
 				if (McQueenEconomyTracker.isMenuFiller(st, real)) continue;
+				String cleanItem = McQueenExtrasUtil.stripSkyblockSymbols(real);
+				String gemSingular = cleanItem;
+				if (gemSingular.toLowerCase(Locale.US).endsWith("gemstones")) {
+					gemSingular = gemSingular.substring(0, gemSingular.length() - 1);
+				}
+				boolean parsedGemTier = false;
 				for (String lc : McQueenEconomyTracker.readRawLoreClean(st)) {
+					if (isGemSack || cleanItem.toLowerCase(Locale.US).contains("gemstone")) {
+						String[] tiers = {"rough", "flawed", "fine", "flawless", "perfect"};
+						for (String tier : tiers) {
+							if (lc.startsWith(tier + ":")) {
+								String rhs = lc.substring(tier.length() + 1).trim();
+								int spIdx = rhs.indexOf(' ');
+								if (spIdx > 0) rhs = rhs.substring(0, spIdx).trim();
+								int parenIdx = rhs.indexOf('(');
+								if (parenIdx > 0) rhs = rhs.substring(0, parenIdx).trim();
+								String tierKey = capitalize(tier) + " " + gemSingular;
+								if (!rhs.isEmpty() && !rhs.equals("0")) {
+									snap.sacks.put(tierKey, rhs);
+								} else {
+									snap.sacks.remove(tierKey);
+								}
+								parsedGemTier = true;
+								dirty = true;
+								break;
+							}
+						}
+					}
 					if (lc.startsWith("stored:")) {
 						String amt = lc.replace("stored:", "").trim();
-						if (!amt.startsWith("0/") && !amt.equals("0")) { snap.sacks.put(real, amt); dirty = true; }
+						if (!parsedGemTier) {
+							if (!amt.startsWith("0/") && !amt.equals("0")) { snap.sacks.put(cleanItem, amt); dirty = true; }
+							else { snap.sacks.remove(cleanItem); dirty = true; }
+						}
 						break;
 					}
 				}
@@ -2357,7 +2388,7 @@ public class McQueenAssistant {
 		Minecraft mc = Minecraft.getMinecraft();
 		ProfileSnapshot s = getCurrentSnapshot();
 		StringBuilder sb = new StringBuilder();
-		sb.append("=== McQueen's mod [Fakepixel] v1.2.4 Bug Report ===\n");
+		sb.append("=== McQueen's mod [Fakepixel] v1.2.5 Bug Report ===\n");
 		sb.append("Time (UTC): ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())).append("\n");
 		sb.append("Reason: ").append((reason == null || reason.trim().isEmpty()) ? "(manual dump)" : reason.trim()).append("\n");
 		sb.append("Profile: ").append(s.profileName).append(" | Ironman=").append(s.ironman)

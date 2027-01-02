@@ -212,7 +212,9 @@ public class McQueenGemstoneRouteGui extends GuiScreen {
 		y += 22;
 
 		drawToggleRow(x1, y, colW, 18, "Route HUD", gr.isShowHud(), mx, my);
-		drawFlatBtn(x2, y, colW, 18, EnumChatFormatting.AQUA + "Snap Nearest Pad", mx, my, 0xAA162E3C);
+		drawToggleRow(x2, y, colW, 18, "Setup Mode (LOS)", gr.isSetupMode(), mx, my);
+		y += 22;
+		drawFlatBtn(x1, y, pw - 16, 18, EnumChatFormatting.AQUA + "Snap To Nearest Pad", mx, my, 0xAA162E3C);
 	}
 
 	@Override
@@ -295,7 +297,9 @@ public class McQueenGemstoneRouteGui extends GuiScreen {
 			if (inRect(mouseX, mouseY, x2, y, colW, 18)) { gr.toggleOnlyInCrystalHollows(); return; }
 			y += 22;
 			if (inRect(mouseX, mouseY, x1, y, colW, 18)) { gr.toggleHud(); return; }
-			if (inRect(mouseX, mouseY, x2, y, colW, 18)) { gr.snapToNearest(true); }
+			if (inRect(mouseX, mouseY, x2, y, colW, 18)) { gr.toggleSetupMode(); return; }
+			y += 22;
+			if (inRect(mouseX, mouseY, x1, y, pw - 16, 18)) { gr.snapToNearest(true); }
 		}
 	}
 

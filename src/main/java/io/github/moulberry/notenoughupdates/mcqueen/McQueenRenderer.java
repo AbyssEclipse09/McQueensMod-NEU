@@ -45,17 +45,20 @@ public class McQueenRenderer {
 	private static final ResourceLocation BEACON_BEAM_TEX = new ResourceLocation("textures/entity/beacon_beam.png");
 
 	private final McQueenCrystalTracker tracker;
+	private final McQueenPathfinder pathfinder;
 	private final McQueenGardenUtil garden;
 	private final McQueenQolUtil qol;
 	private final McQueenExtrasUtil extras;
 
 	public McQueenRenderer(
 		McQueenCrystalTracker tracker,
+		McQueenPathfinder pathfinder,
 		McQueenGardenUtil garden,
 		McQueenQolUtil qol,
 		McQueenExtrasUtil extras
 	) {
 		this.tracker = tracker;
+		this.pathfinder = pathfinder;
 		this.garden = garden;
 		this.qol = qol;
 		this.extras = extras;
@@ -140,18 +143,16 @@ public class McQueenRenderer {
 		float coreAlpha = Math.max(0.15F, Math.min(1.0F, bs.beaconCoreDensity / 100.0F)) * masterOpacity;
 		float outerAlpha = Math.max(0.0F, Math.min(0.85F, bs.beaconOuterDensity / 100.0F)) * masterOpacity;
 
-		// PASS 1: Strict Depth-Tested World Geometry FIRST (prevents GL4ES depth-bleed!)
-		if (tr.allTracersEnabled && navTarget != null) {
-			double tDist = McQueenCrystalTracker.distance3D(camX, camY, camZ, navTarget.x + 0.5, navTarget.y + 0.5, navTarget.z + 0.5);
-			if (tDist > 6.0) {
-				boolean heatRescue = tracker.isHeatRescueActive(mc);
-				float[] prgb = heatRescue ? new float[]{1.00F, 0.22F, 0.18F} : getTracerColor(tr.tracerColorIndex);
-				Vec3 look = view.getLook(pt);
-				boolean useDepth = !tr.tracerThroughWalls && !heatRescue;
-				drawSingleLine(look.xCoord * 1.5, view.getEyeHeight() + look.yCoord * 1.5, look.zCoord * 1.5,
-					(navTarget.x + 0.5) - camX, (navTarget.y + 1.0) - camY, (navTarget.z + 0.5) - camZ,
-					prgb[0], prgb[1], prgb[2], heatRescue ? 0.95F : 0.78F, heatRescue ? 2.4F : 1.7F, useDepth);
-			}
+		// PASS 1: Strict Depth-Tested World Geometry FIRST (Video 1 Cave-Curving Ribbon + Powder Chests)
+		List<McQueenPathfinder.PathStep> ribbonSteps = (pathfinder != null) ? pathfinder.getCurrentPath() : null;
+		boolean hasRibbon = (ribbonSteps != null && ribbonSteps.size() >= 2);
+		boolean heatRescue = tracker.isHeatRescueActive(mc);
+
+		if (tr.allTracersEnabled && navTarget != null && !tr.tracerThroughWalls && !heatRescue && hasRibbon) {
+			float[] prgb = getTracerColor(tr.tracerColorIndex);
+			float baseW = Math.max(1.0F, Math.min(5.0F, tr.tracerThickness));
+			float baseA = Math.max(0.20F, Math.min(1.0F, tr.tracerOpacity / 100.0F));
+			drawCaveGlowRibbon(ribbonSteps, camX, camY, camZ, prgb[0], prgb[1], prgb[2], baseA, baseW, true);
 		}
 
 		List<BlockPos> chests = tracker.getHighlightedChests();
@@ -161,8 +162,39 @@ public class McQueenRenderer {
 			drawBoxOutline(cp.getX() - camX, cp.getY() - camY, cp.getZ() - camZ, 1.0, 1.0F, 0.88F, 0.20F, 0.95F, 2.4F, true);
 		}
 
-		// PASS 2: Full-ESP Cinematic 2-Layer Animated Beacons, Boxes & Labels
+		// PASS 2: Full-ESP Through-Walls Cave Ribbon (when Through-Walls X-Ray is ON or Heat 90+ Rescue!)
+		if (tr.allTracersEnabled && navTarget != null && (tr.tracerThroughWalls || heatRescue)) {
+			float[] prgb = heatRescue ? new float[]{1.00F, 0.20F, 0.16F} : getTracerColor(tr.tracerColorIndex);
+			float baseW = Math.max(1.0F, Math.min(5.0F, tr.tracerThickness));
+			float baseA = Math.max(0.20F, Math.min(1.0F, tr.tracerOpacity / 100.0F));
+			if (heatRescue) { baseW = Math.max(2.6F, baseW); baseA = 0.95F; }
+			if (hasRibbon) {
+				drawCaveGlowRibbon(ribbonSteps, camX, camY, camZ, prgb[0], prgb[1], prgb[2], baseA, baseW, false);
+			} else {
+				double tDist = McQueenCrystalTracker.distance3D(camX, camY, camZ, navTarget.x + 0.5, navTarget.y + 0.5, navTarget.z + 0.5);
+				if (tDist > 6.0) {
+					Vec3 look = view.getLook(pt);
+					double sx = look.xCoord * 1.6, sy = view.getEyeHeight() + look.yCoord * 1.6, sz = look.zCoord * 1.6;
+					double ex = (navTarget.x + 0.5) - camX, ey = (navTarget.y + 1.0) - camY, ez = (navTarget.z + 0.5) - camZ;
+					drawEspGlowTracer(sx, sy, sz, ex, ey, ez, prgb[0], prgb[1], prgb[2], baseA, baseW);
+				}
+			}
+		}
+
+		// PASS 3: Full-ESP Volumetric Cinematic Beacons, Boxes & Labels
 		if (nav.waypointsEnabled || bs.beaconsEnabled) {
+			float widthMult;
+			switch (bs.beamWidthIndex) {
+				case 0: widthMult = 0.72F; break;
+				case 2: widthMult = 1.32F; break;
+				case 3: widthMult = 1.68F; break;
+				default: widthMult = 1.00F; break;
+			}
+			float speedMult = Math.max(0.0F, Math.min(2.0F, bs.animationSpeed / 100.0F));
+			int style = bs.beaconStyleIndex; // 0=Radiant Pillar, 1=Orbital Pulse, 2=Vanilla Clean, 3=Laser Core
+			boolean isLaser = (style == 3);
+			boolean isVanilla = (style == 2);
+
 			for (int i = 0; i < active.size(); i++) {
 				McQueenCrystalTracker.Waypoint wp = active.get(i);
 				double wx = wp.x + 0.5, wy = wp.y + 0.5, wz = wp.z + 0.5;
@@ -171,13 +203,15 @@ public class McQueenRenderer {
 				boolean isNavTarget = (navTarget != null && wp.name != null && wp.name.equalsIgnoreCase(navTarget.name));
 
 				if ((wp.manual || bs.beaconsEnabled) && !(bs.hideNearEnabled && dist < 8.0)) {
-					float innerRad = bs.slimBeam ? 0.14F : 0.20F;
-					float outerRad = bs.slimBeam ? 0.22F : 0.30F;
+					float innerRad = (isLaser ? 0.09F : 0.16F) * widthMult;
+					float outerRad = (isLaser ? 0.17F : 0.28F) * widthMult;
 					float targetBoost = isNavTarget ? 1.0F : 0.90F;
-					drawVanillaBeaconBeam(mc, wx - camX, 0.0 - camY, wz - camZ, 256.0, innerRad, outerRad,
-						rgb[0], rgb[1], rgb[2], Math.min(1.0F, coreAlpha * targetBoost), outerAlpha, pt);
-					if (bs.cinematicBeacon && dist < 180.0) {
-						drawCinematicBeaconEffects(mc, wx - camX, wp.y - camY, wz - camZ, rgb[0], rgb[1], rgb[2], masterOpacity, pt);
+					boolean useWhiteCore = bs.whiteHotCore && !isVanilla;
+					drawVolumetricBeaconBeam(mc, wx - camX, 0.0 - camY, wz - camZ, 256.0, innerRad, outerRad,
+						rgb[0], rgb[1], rgb[2], Math.min(1.0F, coreAlpha * targetBoost), outerAlpha, useWhiteCore, speedMult, pt);
+					if (!isVanilla && dist < 170.0) {
+						drawCinematicVolumetricFX(mc, wx - camX, wp.y - camY, wz - camZ, rgb[0], rgb[1], rgb[2],
+							masterOpacity, widthMult, speedMult, style, bs.groundHaloRing, bs.risingEnergyRings, pt);
 					}
 					drawBoxOutline(wp.x - camX, wp.y - camY, wp.z - camZ, 1.0, rgb[0], rgb[1], rgb[2], (isNavTarget ? 0.96F : 0.78F) * masterOpacity, isNavTarget ? 2.4F : 1.7F, false);
 				}
@@ -214,18 +248,30 @@ public class McQueenRenderer {
 		}
 	}
 
-	private void drawCinematicBeaconEffects(Minecraft mc, double x, double baseY, double z, float r, float g, float b, float opacityMult, float partialTicks) {
-		if (mc == null || mc.theWorld == null) return;
-		double t = (double) mc.theWorld.getTotalWorldTime() + (double) partialTicks;
-		double pulse = 0.5D + 0.5D * Math.sin(t * 0.14D);
-		double ringRad = 0.72D + pulse * 0.36D;
-		float ringAlpha = (float) ((0.38D + (1.0D - pulse) * 0.32D) * opacityMult);
-
+	/**
+	 * Smooth Dual-Layer ESP Glow Tracer (outer neon aura + crisp inner core, zero wall-clipping).
+	 */
+	/**
+	 * Video 1 Curving Cave Spline Ribbon rendered with v1.2.5 Dual-Layer Neon Glow Look
+	 * (soft outer halo pass + bright luminous inner core, 100% GL4ES Plus safe).
+	 */
+	private void drawCaveGlowRibbon(
+		List<McQueenPathfinder.PathStep> steps, double camX, double camY, double camZ,
+		float r, float g, float b, float a, float width, boolean useDepth
+	) {
+		if (steps == null || steps.size() < 2) return;
 		GlStateManager.pushMatrix();
 		GlStateManager.disableTexture2D();
 		GlStateManager.disableLighting();
-		GlStateManager.disableDepth();
-		GL11.glDisable(GL11.GL_DEPTH_TEST);
+		if (useDepth) {
+			GlStateManager.enableDepth();
+			GlStateManager.depthFunc(GL11.GL_LEQUAL);
+			GL11.glEnable(GL11.GL_DEPTH_TEST);
+			GL11.glDepthFunc(GL11.GL_LEQUAL);
+		} else {
+			GlStateManager.disableDepth();
+			GL11.glDisable(GL11.GL_DEPTH_TEST);
+		}
 		GlStateManager.depthMask(false);
 		GlStateManager.enableBlend();
 		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
@@ -233,27 +279,24 @@ public class McQueenRenderer {
 		Tessellator tess = Tessellator.getInstance();
 		WorldRenderer wr = tess.getWorldRenderer();
 
-		GL11.glLineWidth(2.0F);
-		wr.begin(GL11.GL_LINE_LOOP, DefaultVertexFormats.POSITION_COLOR);
-		int segs = 24;
-		for (int i = 0; i < segs; i++) {
-			double ang = (2.0D * Math.PI * i) / segs;
-			wr.pos(x + Math.cos(ang) * ringRad, baseY + 0.12D, z + Math.sin(ang) * ringRad)
-				.color(r, g, b, ringAlpha).endVertex();
+		// Pass 1: Soft luminous outer aura along the entire curving spline
+		GL11.glLineWidth(width * 2.35F);
+		wr.begin(GL11.GL_LINE_STRIP, DefaultVertexFormats.POSITION_COLOR);
+		for (int i = 0; i < steps.size(); i++) {
+			McQueenPathfinder.PathStep s = steps.get(i);
+			wr.pos(s.dx - camX, s.dy - camY, s.dz - camZ).color(r, g, b, a * 0.28F).endVertex();
 		}
 		tess.draw();
 
-		GL11.glLineWidth(1.6F);
+		// Pass 2: Crisp bright inner spline core
+		float cr = Math.min(1.0F, r + 0.14F);
+		float cg = Math.min(1.0F, g + 0.14F);
+		float cb = Math.min(1.0F, b + 0.14F);
+		GL11.glLineWidth(width);
 		wr.begin(GL11.GL_LINE_STRIP, DefaultVertexFormats.POSITION_COLOR);
-		int sPts = 18;
-		double phase = t * 0.18D;
-		for (int i = 0; i <= sPts; i++) {
-			double frac = i / (double) sPts;
-			double ang = phase + frac * Math.PI * 4.0D;
-			double sRad = 0.42D + (1.0D - frac) * 0.20D;
-			float a = (float) (Math.sin(frac * Math.PI) * 0.58D * opacityMult);
-			wr.pos(x + Math.cos(ang) * sRad, baseY + 0.2D + frac * 14.0D, z + Math.sin(ang) * sRad)
-				.color(r, g, b, a).endVertex();
+		for (int i = 0; i < steps.size(); i++) {
+			McQueenPathfinder.PathStep s = steps.get(i);
+			wr.pos(s.dx - camX, s.dy - camY, s.dz - camZ).color(cr, cg, cb, a).endVertex();
 		}
 		tess.draw();
 
@@ -267,6 +310,153 @@ public class McQueenRenderer {
 		GlStateManager.disableBlend();
 		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 		GlStateManager.popMatrix();
+	}
+
+	private void drawEspGlowTracer(double x1, double y1, double z1, double x2, double y2, double z2, float r, float g, float b, float a, float width) {
+		GlStateManager.pushMatrix();
+		GlStateManager.disableTexture2D();
+		GlStateManager.disableLighting();
+		GlStateManager.disableDepth();
+		GL11.glDisable(GL11.GL_DEPTH_TEST);
+		GlStateManager.depthMask(false);
+		GlStateManager.enableBlend();
+		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
+
+		Tessellator tess = Tessellator.getInstance();
+		WorldRenderer wr = tess.getWorldRenderer();
+
+		GL11.glLineWidth(width * 2.4F);
+		wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+		addLine(wr, x1, y1, z1, x2, y2, z2, r, g, b, a * 0.28F);
+		tess.draw();
+
+		GL11.glLineWidth(width);
+		wr.begin(GL11.GL_LINES, DefaultVertexFormats.POSITION_COLOR);
+		addLine(wr, x1, y1, z1, x2, y2, z2, Math.min(1.0F, r + 0.15F), Math.min(1.0F, g + 0.15F), Math.min(1.0F, b + 0.15F), a);
+		tess.draw();
+
+		GL11.glLineWidth(1.0F);
+		GlStateManager.depthMask(true);
+		GlStateManager.enableDepth();
+		GlStateManager.depthFunc(GL11.GL_LEQUAL);
+		GL11.glEnable(GL11.GL_DEPTH_TEST);
+		GL11.glDepthFunc(GL11.GL_LEQUAL);
+		GlStateManager.enableTexture2D();
+		GlStateManager.disableBlend();
+		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+		GlStateManager.popMatrix();
+	}
+
+	/**
+	 * Smooth Layered-Quad Volumetric Cinematic Beacon Effects (0 FPS hit, GL4ES Plus safe):
+	 * - Translucent radial-gradient Ground Halo Ring disc
+	 * - 3 Smooth Rising Energy Ring bands gliding upward and dissolving cleanly
+	 * - Dual counter-rotating tilted Orbital Pulse bands (Orbital Pulse style)
+	 */
+	private void drawCinematicVolumetricFX(
+		Minecraft mc, double x, double baseY, double z,
+		float r, float g, float b, float opacityMult, float widthMult, float speedMult,
+		int style, boolean showHalo, boolean showRisingRings, float partialTicks
+	) {
+		if (mc == null || mc.theWorld == null) return;
+		if (!showHalo && !showRisingRings && style != 1) return;
+
+		double t = ((double) mc.theWorld.getTotalWorldTime() + (double) partialTicks) * Math.max(0.0D, speedMult);
+		final int segs = 28;
+
+		GlStateManager.pushMatrix();
+		GlStateManager.translate(x, baseY, z);
+		GlStateManager.disableTexture2D();
+		GlStateManager.disableLighting();
+		GlStateManager.disableCull();
+		GlStateManager.disableDepth();
+		GL11.glDisable(GL11.GL_DEPTH_TEST);
+		GlStateManager.depthMask(false);
+		GlStateManager.enableBlend();
+		GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE, 1, 0);
+
+		Tessellator tess = Tessellator.getInstance();
+		WorldRenderer wr = tess.getWorldRenderer();
+
+		if (showHalo) {
+			double pulse = 0.5D + 0.5D * Math.sin(t * 0.12D);
+			double rIn = (0.30D + pulse * 0.08D) * widthMult;
+			double rOut = (style == 3 ? 0.95D : 1.45D) * widthMult + pulse * 0.25D;
+			float innerA = (float) ((0.44D + 0.16D * (1.0D - pulse)) * opacityMult);
+			drawGradientFlatRing(wr, tess, segs, 0.08D, rIn, rOut, r, g, b, innerA, 0.0F);
+			drawGradientFlatRing(wr, tess, segs, 0.09D, 0.05D, rIn * 1.15D, 1.0F, 1.0F, 1.0F, innerA * 0.65F, 0.0F);
+		}
+
+		if (showRisingRings && style != 3) {
+			int ringCount = (style == 1) ? 4 : 3;
+			for (int k = 0; k < ringCount; k++) {
+				double raw = (t * 0.018D + k / (double) ringCount);
+				double frac = raw - Math.floor(raw);
+				double ry = 0.35D + frac * 18.0D;
+				float fade = (float) (Math.sin(frac * Math.PI) * 0.48D * opacityMult);
+				if (fade <= 0.02F) continue;
+				double bandRad = (0.38D + (1.0D - frac) * 0.32D) * widthMult;
+				drawVerticalGlowBand(wr, tess, segs, ry, 0.42D, bandRad, r, g, b, fade);
+			}
+		}
+
+		if (style == 1) {
+			float orbA = 0.42F * opacityMult;
+			GlStateManager.pushMatrix();
+			GlStateManager.translate(0.0D, 1.3D, 0.0D);
+			GlStateManager.rotate((float) (t * 2.4D % 360.0D), 0.0F, 1.0F, 0.0F);
+			GlStateManager.rotate(24.0F, 1.0F, 0.0F, 0.0F);
+			drawGradientFlatRing(wr, tess, segs, 0.0D, 0.65D * widthMult, 1.05D * widthMult, r, g, b, orbA, 0.0F);
+			GlStateManager.popMatrix();
+
+			GlStateManager.pushMatrix();
+			GlStateManager.translate(0.0D, 1.3D, 0.0D);
+			GlStateManager.rotate((float) (-t * 1.9D % 360.0D), 0.0F, 1.0F, 0.0F);
+			GlStateManager.rotate(-26.0F, 0.0F, 0.0F, 1.0F);
+			drawGradientFlatRing(wr, tess, segs, 0.0D, 0.55D * widthMult, 0.92D * widthMult, 1.0F, 1.0F, 1.0F, orbA * 0.72F, 0.0F);
+			GlStateManager.popMatrix();
+		}
+
+		GlStateManager.depthMask(true);
+		GlStateManager.enableDepth();
+		GlStateManager.depthFunc(GL11.GL_LEQUAL);
+		GL11.glEnable(GL11.GL_DEPTH_TEST);
+		GL11.glDepthFunc(GL11.GL_LEQUAL);
+		GlStateManager.enableCull();
+		GlStateManager.enableTexture2D();
+		GlStateManager.disableBlend();
+		GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+		GlStateManager.popMatrix();
+	}
+
+	private static void drawGradientFlatRing(WorldRenderer wr, Tessellator tess, int segs, double y, double rIn, double rOut, float r, float g, float b, float aIn, float aOut) {
+		wr.begin(GL11.GL_QUAD_STRIP, DefaultVertexFormats.POSITION_COLOR);
+		for (int i = 0; i <= segs; i++) {
+			double ang = (2.0D * Math.PI * i) / segs;
+			double c = Math.cos(ang), s = Math.sin(ang);
+			wr.pos(c * rIn, y, s * rIn).color(r, g, b, aIn).endVertex();
+			wr.pos(c * rOut, y, s * rOut).color(r, g, b, aOut).endVertex();
+		}
+		tess.draw();
+	}
+
+	private static void drawVerticalGlowBand(WorldRenderer wr, Tessellator tess, int segs, double yCenter, double halfH, double rad, float r, float g, float b, float alpha) {
+		wr.begin(GL11.GL_QUAD_STRIP, DefaultVertexFormats.POSITION_COLOR);
+		for (int i = 0; i <= segs; i++) {
+			double ang = (2.0D * Math.PI * i) / segs;
+			double cx = Math.cos(ang) * rad, cz = Math.sin(ang) * rad;
+			wr.pos(cx, yCenter - halfH, cz).color(r, g, b, 0.0F).endVertex();
+			wr.pos(cx, yCenter, cz).color(r, g, b, alpha).endVertex();
+		}
+		tess.draw();
+		wr.begin(GL11.GL_QUAD_STRIP, DefaultVertexFormats.POSITION_COLOR);
+		for (int i = 0; i <= segs; i++) {
+			double ang = (2.0D * Math.PI * i) / segs;
+			double cx = Math.cos(ang) * rad, cz = Math.sin(ang) * rad;
+			wr.pos(cx, yCenter, cz).color(r, g, b, alpha).endVertex();
+			wr.pos(cx, yCenter + halfH, cz).color(r, g, b, 0.0F).endVertex();
+		}
+		tess.draw();
 	}
 
 	// =========================================================================
@@ -454,6 +644,14 @@ public class McQueenRenderer {
 			String forgeLine = buildSoonestForgeLine(snap);
 			if (!forgeLine.isEmpty()) {
 				drawScaledShadowLines(fr, java.util.Collections.singletonList(forgeLine), hud.forgeHudX, hud.forgeHudY, clampScale(hud.forgeHudScale));
+			}
+		}
+
+		// 10b. Sky Mall Buff Countdown Line (Movable + ON/OFF)
+		if (inSB && mh.skyMallHudEnabled && garden != null) {
+			String smLine = garden.getSkyMallHudLine();
+			if (!smLine.isEmpty()) {
+				drawScaledShadowLines(fr, java.util.Collections.singletonList(smLine), hud.skyMallHudX, hud.skyMallHudY, clampScale(hud.skyMallHudScale));
 			}
 		}
 
@@ -951,13 +1149,18 @@ public class McQueenRenderer {
 	 * + softer transparent outer glow sleeve + continuous upward scroll) with full through-wall ESP.
 	 * 100% GL4ES Plus safe (uses built-in textures/entity/beacon_beam.png, zero custom shaders).
 	 */
-	private void drawVanillaBeaconBeam(
+	/**
+	 * Renders a true volumetric 3-layer animated ESP beacon beam (optional white-hot inner filament
+	 * + rotating colored mid-core + soft wide outer glow sleeve) with configurable animation speed.
+	 */
+	private void drawVolumetricBeaconBeam(
 		Minecraft mc, double x, double y, double z, double height,
 		float coreRadius, float outerRadius,
-		float r, float g, float b, float coreAlpha, float outerAlpha, float partialTicks
+		float r, float g, float b, float coreAlpha, float outerAlpha,
+		boolean whiteHotCore, float speedMult, float partialTicks
 	) {
 		if (mc == null || mc.theWorld == null) return;
-		double totalTime = (double) mc.theWorld.getTotalWorldTime() + (double) partialTicks;
+		double totalTime = ((double) mc.theWorld.getTotalWorldTime() + (double) partialTicks) * Math.max(0.0D, speedMult);
 		double scrollRaw = -totalTime * 0.2D;
 		double vOffset = scrollRaw - Math.floor(scrollRaw);
 
@@ -978,17 +1181,16 @@ public class McQueenRenderer {
 		Tessellator tess = Tessellator.getInstance();
 		WorldRenderer wr = tess.getWorldRenderer();
 
-		// Layer 1: Dense Rotating Inner Core
 		double angle = (totalTime * 2.25D) * Math.PI / 180.0D;
 		double cosA = Math.cos(angle);
 		double sinA = Math.sin(angle);
+		double v1 = -1.0D + vOffset;
+
 		double cr = coreRadius;
 		double x1 = -cr * cosA + cr * sinA, z1 = -cr * sinA - cr * cosA;
 		double x2 =  cr * cosA + cr * sinA, z2 =  cr * sinA - cr * cosA;
 		double x3 =  cr * cosA - cr * sinA, z3 =  cr * sinA + cr * cosA;
 		double x4 = -cr * cosA - cr * sinA, z4 = -cr * sinA + cr * cosA;
-
-		double v1 = -1.0D + vOffset;
 		double v2Core = height * (0.5D / Math.max(0.05D, cr)) + v1;
 
 		wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
@@ -998,7 +1200,24 @@ public class McQueenRenderer {
 		addBeaconQuad(wr, x4, z4, x1, z1, 0.0D, height, v1, v2Core, r, g, b, coreAlpha);
 		tess.draw();
 
-		// Layer 2: Soft Transparent Outer Glow Sleeve (user-adjustable density, 0% hides outer sleeve)
+		if (whiteHotCore) {
+			double wrad = cr * 0.48D;
+			double wx1 = -wrad * cosA + wrad * sinA, wz1 = -wrad * sinA - wrad * cosA;
+			double wx2 =  wrad * cosA + wrad * sinA, wz2 =  wrad * sinA - wrad * cosA;
+			double wx3 =  wrad * cosA - wrad * sinA, wz3 =  wrad * sinA + wrad * cosA;
+			double wx4 = -wrad * cosA - wrad * sinA, wz4 = -wrad * sinA + wrad * cosA;
+			float wrCol = Math.min(1.0F, 0.78F + r * 0.22F);
+			float wgCol = Math.min(1.0F, 0.78F + g * 0.22F);
+			float wbCol = Math.min(1.0F, 0.78F + b * 0.22F);
+			float wAlpha = Math.min(1.0F, coreAlpha * 0.92F);
+			wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+			addBeaconQuad(wr, wx1, wz1, wx2, wz2, 0.0D, height, v1, v2Core, wrCol, wgCol, wbCol, wAlpha);
+			addBeaconQuad(wr, wx2, wz2, wx3, wz3, 0.0D, height, v1, v2Core, wrCol, wgCol, wbCol, wAlpha);
+			addBeaconQuad(wr, wx3, wz3, wx4, wz4, 0.0D, height, v1, v2Core, wrCol, wgCol, wbCol, wAlpha);
+			addBeaconQuad(wr, wx4, wz4, wx1, wz1, 0.0D, height, v1, v2Core, wrCol, wgCol, wbCol, wAlpha);
+			tess.draw();
+		}
+
 		if (outerAlpha > 0.01F && outerRadius > coreRadius) {
 			double or = outerRadius;
 			double v2Outer = height + v1;

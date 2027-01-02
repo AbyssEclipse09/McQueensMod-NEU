@@ -138,17 +138,21 @@ public class McQueenGemstoneWheelGui extends GuiScreen {
 		drawPillBtn(cx - 50, cy + 2, 48, 16, EnumChatFormatting.YELLOW + "+ Pad", mouseX, mouseY, 0xBB322A12, 0xCCF5C842);
 		drawPillBtn(cx + 2, cy + 2, 48, 16, EnumChatFormatting.GOLD + "Paste", mouseX, mouseY, 0xBB322214, 0xCCFFAA33);
 
-		int totalW = 304;
+		boolean setupOn = gr.isSetupMode();
+		int totalW = 352;
 		int bx = cx - totalW / 2;
-		drawPillBtn(bx, botY, 44, 16, EnumChatFormatting.WHITE + "Prev", mouseX, mouseY, 0xAA161C28, 0xAA6A7E96);
-		drawPillBtn(bx + 48, botY, 44, 16, EnumChatFormatting.YELLOW + "Undo", mouseX, mouseY, 0xAA2A2212, 0xAA9A8240);
-		drawPillBtn(bx + 96, botY, 76, 16,
+		drawPillBtn(bx, botY, 38, 16, EnumChatFormatting.WHITE + "Prev", mouseX, mouseY, 0xAA161C28, 0xAA6A7E96);
+		drawPillBtn(bx + 41, botY, 38, 16, EnumChatFormatting.YELLOW + "Undo", mouseX, mouseY, 0xAA2A2212, 0xAA9A8240);
+		drawPillBtn(bx + 82, botY, 66, 16,
+			setupOn ? (EnumChatFormatting.RED + "LOS: ON") : (EnumChatFormatting.GRAY + "LOS: OFF"),
+			mouseX, mouseY, setupOn ? 0xAA3E1818 : 0xAA161C28, setupOn ? 0xCCFF5533 : 0xAA6A7E96);
+		drawPillBtn(bx + 151, botY, 72, 16,
 			(allTracersOn ? EnumChatFormatting.GREEN + "Tracers: ON" : EnumChatFormatting.RED + "Tracers: OFF"),
 			mouseX, mouseY, allTracersOn ? 0xAA143222 : 0xAA3A1414, allTracersOn ? 0xCC48E28A : 0xCCEE4444);
-		drawPillBtn(bx + 176, botY, 56, 16,
+		drawPillBtn(bx + 226, botY, 56, 16,
 			gr.isEnabled() ? (EnumChatFormatting.GREEN + "Show: ON") : (EnumChatFormatting.RED + "Show: OFF"),
 			mouseX, mouseY, gr.isEnabled() ? 0xAA142A38 : 0xAA3A1414, 0xAA6A7E96);
-		drawPillBtn(bx + 236, botY, 68, 16, EnumChatFormatting.LIGHT_PURPLE + "List (/gr l)", mouseX, mouseY, 0xAA261A3A, 0xCCBB77FF);
+		drawPillBtn(bx + 285, botY, 67, 16, EnumChatFormatting.LIGHT_PURPLE + "List (/gr l)", mouseX, mouseY, 0xAA261A3A, 0xCCBB77FF);
 
 		restoreGl();
 		super.drawScreen(mouseX, mouseY, partialTicks);
@@ -182,11 +186,12 @@ public class McQueenGemstoneWheelGui extends GuiScreen {
 		if (inRect(mouseX, mouseY, cx - 50, cy + 2, 48, 16)) { gr.addPadAtFeet(true); return; }
 		if (inRect(mouseX, mouseY, cx + 2, cy + 2, 48, 16)) { gr.importFromClipboard("", true); return; }
 
-		int totalW = 304;
+		int totalW = 352;
 		int bx = cx - totalW / 2;
-		if (inRect(mouseX, mouseY, bx, botY, 44, 16)) { gr.stepPrev(true); return; }
-		if (inRect(mouseX, mouseY, bx + 48, botY, 44, 16)) { gr.undoLastPad(true); return; }
-		if (inRect(mouseX, mouseY, bx + 96, botY, 76, 16)) {
+		if (inRect(mouseX, mouseY, bx, botY, 38, 16)) { gr.stepPrev(true); return; }
+		if (inRect(mouseX, mouseY, bx + 41, botY, 38, 16)) { gr.undoLastPad(true); return; }
+		if (inRect(mouseX, mouseY, bx + 82, botY, 66, 16)) { gr.toggleSetupMode(); return; }
+		if (inRect(mouseX, mouseY, bx + 151, botY, 72, 16)) {
 			McQueenTracerConfig tr = trCfg();
 			if (tr != null) {
 				tr.allTracersEnabled = !tr.allTracersEnabled;
@@ -195,8 +200,8 @@ public class McQueenGemstoneWheelGui extends GuiScreen {
 			}
 			return;
 		}
-		if (inRect(mouseX, mouseY, bx + 176, botY, 56, 16)) { gr.toggleEnabled(); return; }
-		if (inRect(mouseX, mouseY, bx + 236, botY, 68, 16)) {
+		if (inRect(mouseX, mouseY, bx + 226, botY, 56, 16)) { gr.toggleEnabled(); return; }
+		if (inRect(mouseX, mouseY, bx + 285, botY, 67, 16)) {
 			this.mc.displayGuiScreen(new McQueenGemstoneRouteGui());
 		}
 	}

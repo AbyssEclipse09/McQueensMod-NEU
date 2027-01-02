@@ -1,6 +1,7 @@
 package io.github.moulberry.notenoughupdates.mcqueen;
 
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenMiningHudConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.item.ItemStack;
@@ -47,7 +48,28 @@ public class McQueenGardenUtil {
 	private long gemstoneNpcCoins = 0L;
 	private final Map<String, Integer> prevGemCounts = new HashMap<String, Integer>();
 
+	private String skyMallBuffLabel = "";
+	private long skyMallExpireMs = 0L;
+
 	public McQueenGardenUtil() {}
+
+	private McQueenMiningHudConfig mhCfg() {
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null && NotEnoughUpdates.INSTANCE.config.mcqueenHollows != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows.miningHud : null;
+	}
+
+	public String getSkyMallHudLine() {
+		if (skyMallBuffLabel == null || skyMallBuffLabel.isEmpty()) return "";
+		long remMs = skyMallExpireMs - System.currentTimeMillis();
+		if (remMs <= 0L) {
+			skyMallBuffLabel = "";
+			return "";
+		}
+		long sec = remMs / 1000L;
+		String timer = String.format(Locale.US, "%d:%02d", sec / 60L, sec % 60L);
+		return EnumChatFormatting.AQUA + "Sky Mall: " + EnumChatFormatting.GREEN + skyMallBuffLabel
+			+ EnumChatFormatting.GRAY + " (" + EnumChatFormatting.YELLOW + timer + EnumChatFormatting.GRAY + ")";
+	}
 
 	private McQueenQolConfig qCfg() {
 		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
@@ -268,6 +290,33 @@ public class McQueenGardenUtil {
 		String clean = McQueenCrystalTracker.stripClean(raw);
 		if (McQueenAssistant.isPlayerChatMessage(McQueenEconomyTracker.stripVisualJunk(raw), clean)) return;
 		long now = System.currentTimeMillis();
+
+		// Sky Mall Buff Detection (Hypixel & Fakepixel chat formats)
+		if (clean.contains("new buff:") || clean.contains("sky mall")) {
+			String detectedBuff = null;
+			if (clean.contains("+15%") && clean.contains("powder")) detectedBuff = "+15% Powder";
+			else if (clean.contains("20%") && (clean.contains("cooldown") || clean.contains("pickaxe ability"))) detectedBuff = "-20% Ability CD";
+			else if (clean.contains("100") && clean.contains("mining speed")) detectedBuff = "+100 Speed";
+			else if (clean.contains("50") && clean.contains("mining fortune")) detectedBuff = "+50 Fortune";
+			else if (clean.contains("10x") && clean.contains("goblin")) detectedBuff = "10x Goblins";
+			else if (clean.contains("5x") && clean.contains("titanium")) detectedBuff = "5x Titanium";
+			else if (clean.contains("10x") && clean.contains("titanium")) detectedBuff = "10x Titanium";
+			if (detectedBuff != null) {
+				skyMallBuffLabel = detectedBuff;
+				skyMallExpireMs = now + (20L * 60L * 1000L);
+				McQueenMiningHudConfig mh = mhCfg();
+				if (mh == null || mh.skyMallRollAlert) {
+					Minecraft mc = Minecraft.getMinecraft();
+					if (mc != null && mc.thePlayer != null) {
+						boolean highVal = detectedBuff.contains("Powder") || detectedBuff.contains("Ability") || detectedBuff.contains("Fortune");
+						mc.thePlayer.playSound(highVal ? "random.levelup" : "note.pling", 0.85F, highVal ? 1.35F : 1.5F);
+					}
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Sky Mall Rolled: "
+						+ EnumChatFormatting.GREEN + "" + EnumChatFormatting.BOLD + detectedBuff
+						+ EnumChatFormatting.GRAY + " (20:00)");
+				}
+			}
+		}
 
 		Matcher pm = PRISTINE_PATTERN.matcher(clean);
 		if (pm.find()) {

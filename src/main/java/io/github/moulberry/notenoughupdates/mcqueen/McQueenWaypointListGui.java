@@ -181,7 +181,7 @@ public class McQueenWaypointListGui extends GuiScreen {
 		y += 20;
 
 		drawToggleRow(x1, y, colW, 16, "Enable Beacons", bs.beaconsEnabled, mx, my);
-		drawToggleRow(x2, y, colW, 16, "Cinematic Halo", bs.cinematicBeacon, mx, my);
+		drawChoiceRow(x2, y, colW, 16, "Beacon Style", beaconStyleLabel(bs.beaconStyleIndex), mx, my);
 		y += 20;
 
 		drawToggleRow(x1, y, colW, 16, "Nucleus Beacon", bs.nucleusEnabled, mx, my);
@@ -268,7 +268,7 @@ public class McQueenWaypointListGui extends GuiScreen {
 			if (inRect(mouseX, mouseY, x2, y, colW, 16)) { bs.autoHideFinished = !bs.autoHideFinished; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
 			y += 20;
 			if (inRect(mouseX, mouseY, x1, y, colW, 16)) { bs.beaconsEnabled = !bs.beaconsEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
-			if (inRect(mouseX, mouseY, x2, y, colW, 16)) { bs.cinematicBeacon = !bs.cinematicBeacon; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
+			if (inRect(mouseX, mouseY, x2, y, colW, 16)) { bs.beaconStyleIndex = (bs.beaconStyleIndex + 1) % 4; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
 			y += 20;
 			if (inRect(mouseX, mouseY, x1, y, colW, 16)) { bs.nucleusEnabled = !bs.nucleusEnabled; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
 			if (inRect(mouseX, mouseY, x2, y, colW, 16)) { nav.cleanPillWaypoints = !nav.cleanPillWaypoints; NotEnoughUpdates.INSTANCE.saveConfig(); return; }
@@ -286,6 +286,15 @@ public class McQueenWaypointListGui extends GuiScreen {
 		if (draggingSlider) {
 			draggingSlider = false;
 			if (NotEnoughUpdates.INSTANCE != null) NotEnoughUpdates.INSTANCE.saveConfig();
+		}
+	}
+
+	private static String beaconStyleLabel(int idx) {
+		switch (idx) {
+			case 1: return EnumChatFormatting.LIGHT_PURPLE + "Orbital";
+			case 2: return EnumChatFormatting.GRAY + "Vanilla";
+			case 3: return EnumChatFormatting.RED + "Laser";
+			default: return EnumChatFormatting.AQUA + "Radiant";
 		}
 	}
 

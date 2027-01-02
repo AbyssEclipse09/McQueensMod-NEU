@@ -21,6 +21,10 @@ import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.boss.BossStatus;
 import net.minecraft.command.CommandBase;
 import net.minecraft.command.ICommandSender;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockStainedGlass;
+import net.minecraft.block.BlockStainedGlassPane;
+import net.minecraft.block.material.Material;
 import net.minecraft.entity.Entity;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumChatFormatting;
@@ -49,7 +53,9 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -121,6 +127,7 @@ public class McQueenGemstoneRoute {
 	private boolean hooksRegistered = false;
 	private boolean loadedOnce = false;
 	private volatile String lastStatusMessage = "";
+	private int lastBlockedCount = 0;
 
 	public static McQueenGemstoneRoute getInstance() {
 		return INSTANCE;
@@ -226,6 +233,20 @@ public class McQueenGemstoneRoute {
 	public synchronized void toggleNumbers() { ensureLoaded(); store.showNumbers = !store.showNumbers; save(); }
 	public synchronized void toggleAutoAdvance() { ensureLoaded(); store.autoAdvance = !store.autoAdvance; save(); }
 	public synchronized void toggleOnlyInCrystalHollows() { ensureLoaded(); store.onlyInCrystalHollows = !store.onlyInCrystalHollows; save(); }
+
+	public boolean isSetupMode() {
+		McQueenGemstoneRoutesConfig gc = grCfg();
+		return gc != null && gc.setupMode;
+	}
+
+	public void toggleSetupMode() {
+		McQueenGemstoneRoutesConfig gc = grCfg();
+		if (gc != null) {
+			gc.setupMode = !gc.setupMode;
+			NotEnoughUpdates.INSTANCE.saveConfig();
+			chat("Route Setup Mode (LOS Helper): " + (gc.setupMode ? (EnumChatFormatting.GREEN + "ON") : (EnumChatFormatting.RED + "OFF")));
+		}
+	}
 
 	public synchronized List<String> getRouteNames() {
 		ensureLoaded();
@@ -540,6 +561,10 @@ public class McQueenGemstoneRoute {
 			chat("Gemstone Route is now " + (isEnabled() ? (EnumChatFormatting.GREEN + "ON") : (EnumChatFormatting.RED + "OFF")));
 			return true;
 		}
+		if (sub.equals("setup") || sub.equals("los") || sub.equals("tunnel")) {
+			toggleSetupMode();
+			return true;
+		}
 		if (sub.equals("hud")) {
 			toggleHud();
 			chat("Route HUD is now " + (isShowHud() ? (EnumChatFormatting.GREEN + "ON") : (EnumChatFormatting.RED + "OFF")));
@@ -693,9 +718,14 @@ public class McQueenGemstoneRoute {
 			distMeters = (int) Math.round(Math.sqrt(dx * dx + dy * dy + dz * dz));
 		}
 
+		String losTag = isSetupMode()
+			? (lastBlockedCount > 0
+				? (EnumChatFormatting.GRAY + " | " + EnumChatFormatting.RED + "BLOCKED (" + lastBlockedCount + ")")
+				: (EnumChatFormatting.GRAY + " | " + EnumChatFormatting.GREEN + "LOS CLEAR"))
+			: "";
 		String hudText = EnumChatFormatting.LIGHT_PURPLE + "Route: " + EnumChatFormatting.AQUA + routeName
 			+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.WHITE + "Pad #" + padNum + "/" + padTotal
-			+ EnumChatFormatting.GRAY + " (" + distMeters + "m)";
+			+ EnumChatFormatting.GRAY + " (" + distMeters + "m)" + losTag;
 
 		int hx = (hc != null) ? hc.grHudX : 160;
 		int hy = (hc != null) ? hc.grHudY : 30;
@@ -842,6 +872,28 @@ public class McQueenGemstoneRoute {
 					}
 				}
 			}
+
+			// 2b. Setup Mode: Line-of-Sight Tunnel Blocker Highlighting (cur -> next & next -> look2)
+			if (grc != null && grc.setupMode && n > 1) {
+				Set<BlockPos> blockers = new LinkedHashSet<BlockPos>();
+				collectSegmentBlockers(mc, pts.get(curIdx), pts.get(nextIdx), blockers, 36);
+				if (n > 2 && blockers.size() < 48) {
+					collectSegmentBlockers(mc, pts.get(nextIdx), pts.get(look2Idx), blockers, 48);
+				}
+				lastBlockedCount = blockers.size();
+				if (!blockers.isEmpty()) {
+					GlStateManager.disableDepth();
+					GL11.glDisable(GL11.GL_DEPTH_TEST);
+					GL11.glLineWidth(2.2f);
+					for (BlockPos bp : blockers) {
+						double bx = bp.getX() - vx, by = bp.getY() - vy, bz = bp.getZ() - vz;
+						drawFilledBox(bx, by, bz, 1.0f, 0.18f, 0.12f, 0.30f);
+						drawOutlineBox(bx, by, bz, 1.0f, 0.35f, 0.15f, 0.96f);
+					}
+				}
+			} else {
+				lastBlockedCount = 0;
+			}
 		} finally {
 			GL11.glLineWidth(1.0f);
 			GlStateManager.depthMask(true);
@@ -889,6 +941,29 @@ public class McQueenGemstoneRoute {
 		double dy = (p.y + 0.5) - vy;
 		double dz = (p.z + 0.5) - vz;
 		return dx * dx + dy * dy + dz * dz;
+	}
+
+	private static void collectSegmentBlockers(Minecraft mc, RoutePoint a, RoutePoint b, Set<BlockPos> out, int cap) {
+		if (mc == null || mc.theWorld == null || a == null || b == null || out.size() >= cap) return;
+		double sx = a.x + 0.5, sy = a.y + 2.1, sz = a.z + 0.5;
+		double ex = b.x + 0.5, ey = b.y + 1.4, ez = b.z + 0.5;
+		double dx = ex - sx, dy = ey - sy, dz = ez - sz;
+		double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+		if (len < 1.5 || len > 72.0) return;
+		int steps = Math.min(96, Math.max(4, (int) Math.ceil(len / 0.55)));
+		for (int i = 1; i < steps && out.size() < cap; i++) {
+			double frac = i / (double) steps;
+			int bx = (int) Math.floor(sx + dx * frac);
+			int by = (int) Math.floor(sy + dy * frac);
+			int bz = (int) Math.floor(sz + dz * frac);
+			if ((bx == a.x && by <= a.y && bz == a.z) || (bx == b.x && by <= b.y && bz == b.z)) continue;
+			BlockPos bp = new BlockPos(bx, by, bz);
+			if (out.contains(bp) || !mc.theWorld.isBlockLoaded(bp)) continue;
+			Block blk = mc.theWorld.getBlockState(bp).getBlock();
+			if (blk == null || blk.getMaterial() == Material.air || !blk.getMaterial().blocksMovement()) continue;
+			if (blk instanceof BlockStainedGlass || blk instanceof BlockStainedGlassPane) continue;
+			out.add(bp);
+		}
 	}
 
 	private static void drawLine3D(double x1, double y1, double z1, double x2, double y2, double z2, float r, float g, float b, float a) {

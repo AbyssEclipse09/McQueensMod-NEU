@@ -439,15 +439,33 @@ public class McQueenExtrasUtil {
 			+ EnumChatFormatting.GOLD + q.get(next).title);
 	}
 
+	/**
+	 * Strips Minecraft color codes and SkyBlock Unicode stat/gem icons (❤, ❈, ✦, ✎, ☘, etc.)
+	 * so recipe titles and material matchers stay crisp and match Inventory/Sacks/E-Chest cleanly.
+	 */
+	public static String stripSkyblockSymbols(String raw) {
+		if (raw == null) return "";
+		return raw.replaceAll("(?i)\u00a7.", "")
+			.replaceAll("[^\\x20-\\x7E]", " ")
+			.replaceAll("\\s+", " ")
+			.trim();
+	}
+
+	private static String normalizeItemMatchKey(String raw) {
+		String s = stripSkyblockSymbols(raw).toLowerCase(Locale.US);
+		if (s.endsWith("gemstones")) s = s.substring(0, s.length() - 1);
+		return s;
+	}
+
 	public boolean pinRecipeGoal(NeuRecipe recipe, String fallbackTitle) {
 		if (recipe == null) return false;
-		String title = (fallbackTitle != null) ? fallbackTitle.replaceAll("(?i)\u00a7.", "").trim() : "";
+		String title = stripSkyblockSymbols(fallbackTitle);
 		if (title.isEmpty()) {
 			Set<Ingredient> outs = recipe.getOutputs();
 			if (outs != null) {
 				for (Ingredient o : outs) {
 					if (o != null && !o.isCoins() && o.getItemStack() != null) {
-						title = o.getItemStack().getDisplayName().replaceAll("(?i)\u00a7.", "").trim();
+						title = stripSkyblockSymbols(o.getItemStack().getDisplayName());
 						break;
 					}
 				}
@@ -469,7 +487,7 @@ public class McQueenExtrasUtil {
 			try {
 				ItemStack st = ing.getItemStack();
 				if (st != null && st.getDisplayName() != null) {
-					matName = st.getDisplayName().replaceAll("(?i)\u00a7.", "").trim();
+					matName = stripSkyblockSymbols(st.getDisplayName());
 				}
 			} catch (Throwable ignored) {}
 			if (matName.isEmpty() && ing.getInternalItemId() != null) {
@@ -500,7 +518,7 @@ public class McQueenExtrasUtil {
 		for (Map.Entry<String, JsonObject> e : mgr.getItemInformation().entrySet()) {
 			JsonObject obj = e.getValue();
 			if (obj == null || !obj.has("displayname")) continue;
-			String rawDisp = obj.get("displayname").getAsString().replaceAll("(?i)\u00a7.", "").trim();
+			String rawDisp = stripSkyblockSymbols(obj.get("displayname").getAsString());
 			String dispLow = rawDisp.toLowerCase(Locale.US);
 			int score = -1;
 			if (dispLow.equals(qLow)) score = 100;
@@ -650,19 +668,23 @@ public class McQueenExtrasUtil {
 		McQueenAssistant.ProfileSnapshot snap = (ai != null) ? ai.getCurrentSnapshot() : null;
 
 		for (GoalItem gi : g.items) {
-			String needle = gi.name.toLowerCase(Locale.US).trim();
+			String needle = normalizeItemMatchKey(gi.name);
+			if (needle.isEmpty()) continue;
 			int count = 0;
 			for (int i = 0; i < inv.length; i++) {
 				ItemStack st = inv[i];
 				if (st == null || st.stackSize <= 0) continue;
-				if (McQueenCrystalTracker.stripClean(st.getDisplayName()).contains(needle)) {
+				String invName = normalizeItemMatchKey(st.getDisplayName());
+				if (invName.contains(needle)) {
 					count += st.stackSize;
 				}
 			}
 			if (snap != null) {
 				if (snap.sacks != null) {
 					for (Map.Entry<String, String> e : snap.sacks.entrySet()) {
-						if (e.getKey() != null && e.getKey().toLowerCase(Locale.US).contains(needle)) {
+						if (e.getKey() == null) continue;
+						String sackKey = normalizeItemMatchKey(e.getKey());
+						if (sackKey.equals(needle) || sackKey.contains(needle)) {
 							count += parseCompactCountFromText(e.getValue());
 						}
 					}
@@ -672,7 +694,7 @@ public class McQueenExtrasUtil {
 						if (page == null) continue;
 						for (String entry : page) {
 							if (entry == null) continue;
-							String low = entry.toLowerCase(Locale.US);
+							String low = normalizeItemMatchKey(entry);
 							if (!low.contains(needle)) continue;
 							int xIdx = low.lastIndexOf(" x");
 							if (xIdx > 0) {
@@ -1002,13 +1024,14 @@ public class McQueenExtrasUtil {
 
 	private static CraftGoal parseCraftGoalObj(JsonObject go) {
 		if (go == null) return null;
-		String title = go.has("title") ? go.get("title").getAsString() : "Goal";
+		String title = stripSkyblockSymbols(go.has("title") ? go.get("title").getAsString() : "Goal");
+		if (title.isEmpty()) title = "Goal";
 		CraftGoal g = new CraftGoal(title);
 		if (go.has("items") && go.get("items").isJsonArray()) {
 			for (JsonElement ie : go.getAsJsonArray("items")) {
 				if (!ie.isJsonObject()) continue;
 				JsonObject io = ie.getAsJsonObject();
-				String n = io.has("name") ? io.get("name").getAsString() : "";
+				String n = stripSkyblockSymbols(io.has("name") ? io.get("name").getAsString() : "");
 				int t = io.has("target") ? io.get("target").getAsInt() : 1;
 				if (!n.isEmpty()) g.items.add(new GoalItem(n, Math.max(1, t)));
 			}

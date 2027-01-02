@@ -32,7 +32,8 @@ public class McQueenHudEditorGui extends GuiScreen {
 	private static final int BOX_GEMPROFIT = 10;
 	private static final int BOX_NUCSPLITS = 11;
 	private static final int BOX_FORGE = 12;
-	private static final int BOX_COUNT = 13;
+	private static final int BOX_SKYMALL = 13;
+	private static final int BOX_COUNT = 14;
 
 	private int selectedBox = BOX_CHMAP;
 	private int draggingBox = -1;
@@ -80,6 +81,7 @@ public class McQueenHudEditorGui extends GuiScreen {
 			case BOX_GEMPROFIT: return "Gemstone Profit";
 			case BOX_NUCSPLITS: return "Nucleus Splits";
 			case BOX_FORGE: return "Forge Countdown";
+			case BOX_SKYMALL: return "Sky Mall Buff";
 			default: return "HUD";
 		}
 	}
@@ -101,6 +103,7 @@ public class McQueenHudEditorGui extends GuiScreen {
 			case BOX_GEMPROFIT: return mh != null && mh.gemstoneProfitHudEnabled;
 			case BOX_NUCSPLITS: return mh != null && mh.nucleusSplitsHudEnabled;
 			case BOX_FORGE: return mh != null && mh.forgeCountdownHudEnabled;
+			case BOX_SKYMALL: return mh != null && mh.skyMallHudEnabled;
 			default: return true;
 		}
 	}
@@ -129,6 +132,7 @@ public class McQueenHudEditorGui extends GuiScreen {
 			case BOX_GEMPROFIT: if (mh != null) mh.gemstoneProfitHudEnabled = !mh.gemstoneProfitHudEnabled; break;
 			case BOX_NUCSPLITS: if (mh != null) mh.nucleusSplitsHudEnabled = !mh.nucleusSplitsHudEnabled; break;
 			case BOX_FORGE: if (mh != null) mh.forgeCountdownHudEnabled = !mh.forgeCountdownHudEnabled; break;
+			case BOX_SKYMALL: if (mh != null) mh.skyMallHudEnabled = !mh.skyMallHudEnabled; break;
 		}
 		NotEnoughUpdates.INSTANCE.saveConfig();
 	}
@@ -149,6 +153,7 @@ public class McQueenHudEditorGui extends GuiScreen {
 			case BOX_GEMPROFIT: return clampScale(h.gemProfitHudScale);
 			case BOX_NUCSPLITS: return clampScale(h.nucSplitsHudScale);
 			case BOX_FORGE: return clampScale(h.forgeHudScale);
+			case BOX_SKYMALL: return clampScale(h.skyMallHudScale);
 			default: return 100;
 		}
 	}
@@ -170,6 +175,7 @@ public class McQueenHudEditorGui extends GuiScreen {
 			case BOX_GEMPROFIT: h.gemProfitHudScale = v; break;
 			case BOX_NUCSPLITS: h.nucSplitsHudScale = v; break;
 			case BOX_FORGE: h.forgeHudScale = v; break;
+			case BOX_SKYMALL: h.skyMallHudScale = v; break;
 		}
 		NotEnoughUpdates.INSTANCE.saveConfig();
 	}
@@ -191,6 +197,7 @@ public class McQueenHudEditorGui extends GuiScreen {
 			case BOX_GEMPROFIT: x = h.gemProfitHudX; y = h.gemProfitHudY; bw = 144; bh = 22; break;
 			case BOX_NUCSPLITS: x = h.nucSplitsHudX; y = h.nucSplitsHudY; bw = 154; bh = 22; break;
 			case BOX_FORGE: x = h.forgeHudX; y = h.forgeHudY; bw = 134; bh = 12; break;
+			case BOX_SKYMALL: x = h.skyMallHudX; y = h.skyMallHudY; bw = 138; bh = 12; break;
 		}
 		return new int[]{x, y, Math.max(24, Math.round(bw * sc)), Math.max(11, Math.round(bh * sc))};
 	}
@@ -213,6 +220,7 @@ public class McQueenHudEditorGui extends GuiScreen {
 			case BOX_GEMPROFIT: h.gemProfitHudX = clampedX; h.gemProfitHudY = clampedY; break;
 			case BOX_NUCSPLITS: h.nucSplitsHudX = clampedX; h.nucSplitsHudY = clampedY; break;
 			case BOX_FORGE: h.forgeHudX = clampedX; h.forgeHudY = clampedY; break;
+			case BOX_SKYMALL: h.skyMallHudX = clampedX; h.skyMallHudY = clampedY; break;
 		}
 	}
 
@@ -273,6 +281,10 @@ public class McQueenHudEditorGui extends GuiScreen {
 
 		drawSimpleHudBox(BOX_FORGE, h, mouseX, mouseY, new String[]{
 			EnumChatFormatting.GOLD + "Forge: " + EnumChatFormatting.AQUA + "Refined Mithril " + EnumChatFormatting.GREEN + "14m"
+		}, false);
+
+		drawSimpleHudBox(BOX_SKYMALL, h, mouseX, mouseY, new String[]{
+			EnumChatFormatting.AQUA + "Sky Mall: " + EnumChatFormatting.GREEN + "+15% Powder " + EnumChatFormatting.GRAY + "(" + EnumChatFormatting.YELLOW + "14:22" + EnumChatFormatting.GRAY + ")"
 		}, false);
 
 		drawSimpleHudBox(BOX_GR, h, mouseX, mouseY, new String[]{
