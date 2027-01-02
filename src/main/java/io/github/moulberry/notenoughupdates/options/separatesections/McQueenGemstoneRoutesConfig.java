@@ -1,46 +1,40 @@
 package io.github.moulberry.notenoughupdates.options.separatesections;
 
 import com.google.gson.annotations.Expose;
-import io.github.moulberry.moulconfig.annotations.ConfigAccordionId;
-import io.github.moulberry.moulconfig.annotations.ConfigEditorAccordion;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorBoolean;
 import io.github.moulberry.moulconfig.annotations.ConfigEditorButton;
 import io.github.moulberry.moulconfig.annotations.ConfigOption;
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenGemstoneRoute;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenGemstoneRouteGui;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenGemstoneWheelGui;
 
 public class McQueenGemstoneRoutesConfig {
 
-	@ConfigOption(name = "Permanent Gemstone Mining Routes (/mq gr)", desc = "Clipboard-imported Ruby, Sapphire, Topaz & Jasper routes saved permanently across all lobbies")
-	@ConfigEditorAccordion(id = 1)
-	public boolean gemstoneRoutesAccordion = true;
-
 	@Expose
-	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "Enable Gemstone Mining Route Overlay", desc = "Independent master switch to show or hide active Gemstone Route pads and lines in 3D world")
+	@ConfigOption(name = "Enable Route Overlay", desc = "Show active Gemstone Route pads and lines in world")
 	@ConfigEditorBoolean
 	public boolean enabled = true;
 
 	@Expose
-	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "Show Gemstone Route Display", desc = "Display the active Gemstone Route name, current pad number, and distance on screen")
+	@ConfigOption(name = "Route HUD", desc = "Show active route name, pad number, and distance")
 	@ConfigEditorBoolean
 	public boolean grHudEnabled = true;
 
 	@Expose
-	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "Through-Walls Route Lines", desc = "OFF (Recommended) = Route lines stop behind solid cave walls; ON = Draw route lines straight through walls")
+	@ConfigOption(name = "Through-Walls Lines", desc = "OFF = Lines stop behind walls; ON = Draw through blocks")
 	@ConfigEditorBoolean
 	public boolean routeThroughWalls = false;
 
-	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "Open Gemstone Route Manager (/mq gr)", desc = "Manage saved routes, paste from clipboard, edit pads, and toggle lookahead visuals")
-	@ConfigEditorButton(buttonText = "Open Manager")
+	@ConfigOption(name = "Route Wheel (/gr)", desc = "Open touch radial panel for Gemstone Routes")
+	@ConfigEditorButton(buttonText = "Open Wheel")
+	public Runnable openWheelBtn = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenGemstoneWheelGui();
+
+	@ConfigOption(name = "Route List (/gr l)", desc = "Open full Route List with Paste, Copy & Quick Settings")
+	@ConfigEditorButton(buttonText = "Open List")
 	public Runnable openGemstoneRouteBtn = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenGemstoneRouteGui();
 
-	@ConfigAccordionId(id = 1)
-	@ConfigOption(name = "Paste Gemstone Route From Clipboard", desc = "Instantly import a Skytils, Coleweight, Soopy, or coordinate route from your clipboard and save it permanently")
-	@ConfigEditorButton(buttonText = "Paste Route")
+	@ConfigOption(name = "Paste From Clipboard", desc = "Import Skytils, Coleweight, Soopy, or XYZ route")
+	@ConfigEditorButton(buttonText = "Paste")
 	public Runnable pasteGemstoneRouteBtn = () -> McQueenGemstoneRoute.getInstance().importFromClipboard("", true);
 }

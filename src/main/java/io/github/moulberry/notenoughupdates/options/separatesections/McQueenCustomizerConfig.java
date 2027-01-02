@@ -13,35 +13,37 @@ import net.minecraft.util.EnumChatFormatting;
 
 public class McQueenCustomizerConfig {
 
-	@ConfigOption(name = "Customize Held Item (/mq cust)", desc = "Open NotEnoughUpdates Item Customizer (Glint, Chroma, Animated Dye, Custom Icon & Name) for any held Fakepixel item")
-	@ConfigEditorButton(buttonText = "Open")
+	@ConfigOption(name = "Customize Held Item", desc = "Glint, chroma, animated dye, custom icon & name (/mq cust)")
+	@ConfigEditorButton(buttonText = "Customize")
 	public Runnable openCustomizer = () -> {
 		Minecraft mc = Minecraft.getMinecraft();
-		if (mc.thePlayer == null || mc.thePlayer.getHeldItem() == null) {
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "Hold any item in your hand first!");
+		ItemStack held = (mc != null && mc.thePlayer != null) ? mc.thePlayer.getHeldItem() : null;
+		if (held == null) {
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "Hold any item first to customize it.");
 			return;
 		}
-		ItemStack held = mc.thePlayer.getHeldItem();
 		String key = ItemCustomizeManager.getCustomizeKeyForItem(held);
-		if (key != null) {
-			NotEnoughUpdates.INSTANCE.openGui = new GuiItemCustomize(held, key);
+		if (key == null) {
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "Cannot customize this item.");
+			return;
 		}
+		NotEnoughUpdates.INSTANCE.openGui = new GuiItemCustomize(held, key);
 	};
 
-	@ConfigOption(name = "Custom Enchantment Colors (/neuec)", desc = "Open the Custom Enchantment Color editor for item tooltips")
-	@ConfigEditorButton(buttonText = "Edit")
+	@ConfigOption(name = "Enchant Colors (/neuec)", desc = "Customize enchantment colors in item tooltips")
+	@ConfigEditorButton(buttonText = "Edit Colors")
 	public Runnable openEnchantColors = () -> NotEnoughUpdates.INSTANCE.openGui = new GuiEnchantColour();
 
-	@ConfigOption(name = "Hide Left Inventory Potion Effect Boxes", desc = "Toggle hiding vanilla Night Vision and Speed boxes so they never overlap left-side inventory buttons")
+	@ConfigOption(name = "Hide Inv Potion Boxes", desc = "Hide vanilla potion boxes on the left of inventory")
 	@ConfigEditorButton(buttonText = "Toggle")
 	public Runnable togglePotionHide = () -> {
 		NotEnoughUpdates.INSTANCE.config.misc.hidePotionEffect = !NotEnoughUpdates.INSTANCE.config.misc.hidePotionEffect;
 		NotEnoughUpdates.INSTANCE.saveConfig();
-		McQueenCrystalTracker.sendChat("Hide Inventory Potion Effects: "
+		McQueenCrystalTracker.sendChat("Hide Inventory Potion Boxes: "
 			+ (NotEnoughUpdates.INSTANCE.config.misc.hidePotionEffect ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
 	};
 
-	@ConfigOption(name = "Sync SkyBlock Recipe Repository", desc = "Download or refresh the offline NotEnoughUpdates item and recipe database")
-	@ConfigEditorButton(runnableId = 22, buttonText = "Sync")
+	@ConfigOption(name = "Sync Recipe Repo", desc = "Refresh offline SkyBlock items and recipes")
+	@ConfigEditorButton(runnableId = 22, buttonText = "Sync Repo")
 	public int syncRepoBtn = 0;
 }
