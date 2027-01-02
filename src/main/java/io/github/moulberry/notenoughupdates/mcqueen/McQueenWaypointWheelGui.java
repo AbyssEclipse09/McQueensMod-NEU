@@ -1,5 +1,7 @@
 package io.github.moulberry.notenoughupdates.mcqueen;
 
+import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenTracerConfig;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.renderer.GlStateManager;
@@ -15,10 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Video 1 Style Radial Quick-Nav Waypoint Selector (/mq wp, /mq nav, or V keybind).
- * - Wide phone-friendly ellipse with automatic pill collision spacing (8px+ gap) so
- *   waypoints NEVER overlap on wide mobile screens!
- * - Center quick buttons: 'Nucleus' & 'XYZ...'; bottom strip: 'Pause', 'Stop', 'Waypoints & Routes'.
+ * Clean Touch Radial Waypoint Selector (/wp or V key) with Universal All Tracers ON/OFF.
  */
 public class McQueenWaypointWheelGui extends GuiScreen {
 
@@ -26,30 +25,28 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 		final String label;
 		final String sub;
 		final McQueenCrystalTracker.Waypoint waypoint;
-		final String gemstoneRouteName;
 		final boolean isActive;
 		int bx, by, pw, ph;
 		String displayText;
 
-		WheelEntry(String label, String sub, McQueenCrystalTracker.Waypoint wp, String grName, boolean active) {
+		WheelEntry(String label, String sub, McQueenCrystalTracker.Waypoint wp, boolean active) {
 			this.label = label;
 			this.sub = sub;
 			this.waypoint = wp;
-			this.gemstoneRouteName = grName;
 			this.isActive = active;
 		}
 	}
 
 	private boolean xyzModalOpen = false;
-	private GuiTextField xField;
-	private GuiTextField yField;
-	private GuiTextField zField;
-	private GuiTextField nameField;
+	private GuiTextField xField, yField, zField, nameField;
 	private String xyzError = "";
 
 	@Override
-	public boolean doesGuiPauseGame() {
-		return false;
+	public boolean doesGuiPauseGame() { return false; }
+
+	private McQueenTracerConfig trCfg() {
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null && NotEnoughUpdates.INSTANCE.config.mcqueenWaypoints != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenWaypoints.tracer : null;
 	}
 
 	@Override
@@ -91,22 +88,17 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 		}
 	}
 
-	private int ringRx() {
-		return Math.min(138, Math.max(82, this.width / 2 - 64));
-	}
-
-	private int ringRy() {
-		return Math.min(72, Math.max(50, this.height / 2 - 48));
-	}
+	private int ringRx() { return Math.min(138, Math.max(82, this.width / 2 - 64)); }
+	private int ringRy() { return Math.min(72, Math.max(50, this.height / 2 - 48)); }
 
 	private List<WheelEntry> buildLayoutEntries(int cx, int cy, int rx, int ry, int minY, int maxY) {
 		List<WheelEntry> list = new ArrayList<WheelEntry>();
 		McQueenCrystalTracker tracker = McQueenManager.getInstance().getTracker();
-		McQueenCrystalTracker.Waypoint activeTarget = (tracker != null) ? tracker.getLastTargetedWaypoint() : null;
+		McQueenCrystalTracker.Waypoint activeTarget = (tracker != null) ? tracker.getCurrentNavigationTarget(mc) : null;
 
 		if (tracker != null) {
 			List<McQueenCrystalTracker.Waypoint> wps = tracker.getNonNucleusActiveWaypoints();
-			for (int i = 0; i < wps.size() && list.size() < 8; i++) {
+			for (int i = 0; i < wps.size() && list.size() < 10; i++) {
 				McQueenCrystalTracker.Waypoint wp = wps.get(i);
 				String distStr = "";
 				if (mc != null && mc.thePlayer != null) {
@@ -114,203 +106,53 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 					distStr = d + "m";
 				}
 				boolean act = (activeTarget != null && wp.name != null && wp.name.equalsIgnoreCase(activeTarget.name));
-				list.add(new WheelEntry(trimLabel(wp.name, 16), distStr, wp, null, act));
+				list.add(new WheelEntry(trimLabel(wp.name, 16), distStr, wp, act));
 			}
-		}
-
-		McQueenGemstoneRoute gr = McQueenGemstoneRoute.getInstance();
-		List<String> grNames = gr.getRouteNames();
-		String activeGr = gr.getActiveRouteName();
-		for (int i = 0; i < grNames.size() && list.size() < 10; i++) {
-			String rn = grNames.get(i);
-			boolean act = gr.isEnabled() && rn.equalsIgnoreCase(activeGr);
-			list.add(new WheelEntry("GR: " + trimLabel(rn, 12), gr.getRouteSize(rn) + " pads", null, rn, act));
 		}
 
 		int count = list.size();
-		if (count == 0) return list;
-
 		for (int i = 0; i < count; i++) {
 			WheelEntry e = list.get(i);
-			e.displayText = (e.gemstoneRouteName != null ? EnumChatFormatting.LIGHT_PURPLE : EnumChatFormatting.WHITE)
-				+ e.label + (e.sub.isEmpty() ? "" : (" " + EnumChatFormatting.GRAY + e.sub));
-			e.pw = Math.min(116, Math.max(58, this.fontRendererObj.getStringWidth(e.displayText) + 12));
-			e.ph = 15;
-			double angle = -Math.PI / 2.0 + (2.0 * Math.PI * i / count);
-			int px = (int) Math.round(cx + Math.cos(angle) * rx);
-			int py = (int) Math.round(cy + Math.sin(angle) * ry);
-			e.bx = px - e.pw / 2;
-			e.by = py - e.ph / 2;
+			double ang = -Math.PI / 2.0 + (2.0 * Math.PI * i / count);
+			int tx = cx + (int) Math.round(Math.cos(ang) * rx);
+			int ty = cy + (int) Math.round(Math.sin(ang) * ry);
+			String txt = (e.isActive ? EnumChatFormatting.GREEN : EnumChatFormatting.AQUA) + e.label
+				+ (e.sub.isEmpty() ? "" : (EnumChatFormatting.GRAY + " " + e.sub));
+			int pw = Math.min(122, Math.max(66, this.fontRendererObj.getStringWidth(txt) + 12));
+			int ph = 18;
+			e.displayText = trimToPx(txt, pw - 8);
+			e.pw = pw;
+			e.ph = ph;
+			e.bx = Math.max(6, Math.min(this.width - pw - 6, tx - pw / 2));
+			e.by = Math.max(minY, Math.min(maxY - ph, ty - ph / 2));
 		}
 
-		// Automatic Collision-Avoidance Solver (guarantees >= 8px horizontal & 5px vertical separation!)
-		int padX = 8;
-		int padY = 5;
-		int cLeft = cx - 34, cRight = cx + 34, cTop = cy - 22, cBot = cy + 22;
-
-		for (int pass = 0; pass < 16; pass++) {
-			boolean movedAny = false;
-			// 1. Keep every pill clear of the center Nucleus/XYZ box
-			for (int i = 0; i < count; i++) {
-				WheelEntry a = list.get(i);
-				if (a.bx < cRight && (a.bx + a.pw) > cLeft && a.by < cBot && (a.by + a.ph) > cTop) {
-					int acx = a.bx + a.pw / 2;
-					int acy = a.by + a.ph / 2;
-					if (Math.abs(acx - cx) > Math.abs(acy - cy)) {
-						if (acx < cx) a.bx = cLeft - a.pw - 4;
-						else a.bx = cRight + 4;
-					} else {
-						if (acy < cy) a.by = cTop - a.ph - 4;
-						else a.by = cBot + 4;
-					}
-					movedAny = true;
-				}
-			}
-			// 2. Separate any overlapping pair of pills with at least padX / padY gap
+		for (int pass = 0; pass < 4; pass++) {
 			for (int i = 0; i < count; i++) {
 				WheelEntry a = list.get(i);
 				for (int j = i + 1; j < count; j++) {
 					WheelEntry b = list.get(j);
-					int ox = Math.min(a.bx + a.pw + padX, b.bx + b.pw + padX) - Math.max(a.bx, b.bx);
-					int oy = Math.min(a.by + a.ph + padY, b.by + b.ph + padY) - Math.max(a.by, b.by);
-					if (ox > 0 && oy > 0) {
-						int acx = a.bx + a.pw / 2;
-						int bcx = b.bx + b.pw / 2;
-						int acy = a.by + a.ph / 2;
-						int bcy = b.by + b.ph / 2;
-						// Prefer horizontal spreading when pills are near top/bottom of ellipse (like Precursor & Jungle)
-						if (Math.abs(acy - bcy) <= 14 || ox <= oy + 24) {
-							int push = (ox + 1) / 2;
-							if (acx <= bcx) { a.bx -= push; b.bx += push; }
-							else { a.bx += push; b.bx -= push; }
-						} else {
-							int push = (oy + 1) / 2;
-							if (acy <= bcy) { a.by -= push; b.by += push; }
-							else { a.by += push; b.by -= push; }
-						}
-						movedAny = true;
+					if (a.bx < b.bx + b.pw + 6 && a.bx + a.pw + 6 > b.bx
+						&& a.by < b.by + b.ph + 6 && a.by + a.ph + 6 > b.by) {
+						int push = (a.by + a.ph + 6 - b.by) / 2 + 1;
+						a.by = Math.max(minY, a.by - push);
+						b.by = Math.min(maxY - b.ph, b.by + push);
 					}
 				}
 			}
-			// 3. Clamp inside safe viewport bounds
-			for (int i = 0; i < count; i++) {
-				WheelEntry e = list.get(i);
-				e.bx = Math.max(6, Math.min(this.width - e.pw - 6, e.bx));
-				e.by = Math.max(minY, Math.min(maxY - e.ph, e.by));
-			}
-			if (!movedAny) break;
 		}
 		return list;
 	}
 
 	@Override
-	public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-		McQueenCrystalTracker tracker = McQueenManager.getInstance().getTracker();
-		int cx = this.width / 2;
-		int cy = this.height / 2 - 4;
-		int rx = ringRx();
-		int ry = ringRy();
-
-		int headerY = Math.max(6, cy - ry - 32);
-		int stripY = Math.min(this.height - 22, cy + ry + 20);
-
-		// Top Lobby Tag Header (ch-3 • Day 8)
-		String lobbyTag = buildLobbyHeader(tracker);
-		int lw = this.fontRendererObj.getStringWidth(lobbyTag);
-		drawPillBox(cx - lw / 2 - 7, headerY, lw + 14, 15, 0xCC0D111A, 0xCC7098B8);
-		this.fontRendererObj.drawStringWithShadow(lobbyTag, cx - lw / 2, headerY + 4, 0xFFFFFF);
-
-		// Clean translucent wide ellipse guide
-		drawEllipseOutline(cx, cy, rx, ry, 0.72f, 0.85f, 0.96f, 0.44f);
-		drawEllipseOutline(cx, cy, 36, 24, 0.55f, 0.72f, 0.88f, 0.34f);
-
-		List<WheelEntry> entries = buildLayoutEntries(cx, cy, rx, ry, headerY + 18, stripY - 4);
-		if (entries.isEmpty()) {
-			String empty = EnumChatFormatting.GRAY + "No CH structures found yet";
-			int ew = this.fontRendererObj.getStringWidth(empty);
-			drawPillBox(cx - ew / 2 - 6, cy - ry - 10, ew + 12, 14, 0xB80E121B, 0x99607085);
-			this.fontRendererObj.drawStringWithShadow(empty, cx - ew / 2, cy - ry - 7, 0xCCCCCC);
-		} else {
-			for (int i = 0; i < entries.size(); i++) {
-				WheelEntry e = entries.get(i);
-				boolean hov = !xyzModalOpen && inRect(mouseX, mouseY, e.bx, e.by, e.pw, e.ph);
-				int fill = hov ? 0xDD1A2C42 : (e.isActive ? 0xCC163326 : 0xBF0E121B);
-				int border = hov ? 0xFF4BE8FF : (e.isActive ? 0xEE44EE88 : 0xAA8A9AB0);
-				drawPillBox(e.bx, e.by, e.pw, e.ph, fill, border);
-				this.drawCenteredString(this.fontRendererObj, trimToPx(e.displayText, e.pw - 6), e.bx + e.pw / 2, e.by + 4, 0xFFFFFF);
-			}
-		}
-
-		// Center Quick Buttons: Nucleus + XYZ...
-		drawPillBtn(cx - 28, cy - 16, 56, 14, EnumChatFormatting.LIGHT_PURPLE + "Nucleus", mouseX, mouseY, !xyzModalOpen, 0xCC1B1633, 0xCC9A7AE6);
-		drawPillBtn(cx - 28, cy + 2, 56, 14, EnumChatFormatting.AQUA + "XYZ...", mouseX, mouseY, !xyzModalOpen, 0xCC122634, 0xCC58BFE6);
-
-		// Bottom Control Strip: Pause | Stop | Waypoints & Routes
-		boolean paused = (tracker != null && tracker.isNavigationPaused());
-		drawPillBtn(cx - 98, stripY, 48, 15,
-			(paused ? EnumChatFormatting.GREEN + "Resume" : EnumChatFormatting.YELLOW + "Pause"),
-			mouseX, mouseY, !xyzModalOpen, paused ? 0xCC173D26 : 0xCC3B3014, 0xAAA0B0C4);
-		drawPillBtn(cx - 46, stripY, 40, 15, EnumChatFormatting.RED + "Stop", mouseX, mouseY, !xyzModalOpen, 0xCC3D1818, 0xAAA0B0C4);
-		drawPillBtn(cx - 2, stripY, 100, 15, EnumChatFormatting.WHITE + "Waypoints & Routes", mouseX, mouseY, !xyzModalOpen, 0xCC162030, 0xAAA0B0C4);
-
-		if (xyzModalOpen) {
-			drawXyzModal(cx, this.height / 2, mouseX, mouseY);
-		}
-
-		restoreGl();
-		super.drawScreen(mouseX, mouseY, partialTicks);
-	}
-
-	private void drawXyzModal(int cx, int cy, int mx, int my) {
-		int mw = 176, mh = 92;
-		int left = cx - mw / 2;
-		int top = cy - mh / 2;
-		drawPillBox(left, top, mw, mh, 0xEE0C1018, 0xEE58C8F5);
-		this.drawCenteredString(this.fontRendererObj, EnumChatFormatting.AQUA + "" + EnumChatFormatting.BOLD + "Navigate to Custom XYZ", cx, top + 6, 0xFFFFFF);
-
-		drawFieldBox(cx - 78, cy - 28, 156, 15, nameField, "Label (optional)");
-		drawFieldBox(cx - 78, cy - 4, 48, 15, xField, "X");
-		drawFieldBox(cx - 25, cy - 4, 48, 15, yField, "Y");
-		drawFieldBox(cx + 28, cy - 4, 48, 15, zField, "Z");
-
-		if (!xyzError.isEmpty()) {
-			this.drawCenteredString(this.fontRendererObj, EnumChatFormatting.RED + xyzError, cx, cy + 14, 0xFF5555);
-		}
-		drawPillBtn(cx - 72, top + mh - 20, 68, 15, EnumChatFormatting.GREEN + "Navigate", mx, my, true, 0xCC164028, 0xCC4BE68A);
-		drawPillBtn(cx + 4, top + mh - 20, 68, 15, EnumChatFormatting.GRAY + "Cancel", mx, my, true, 0xCC242936, 0xAA8A9AB0);
-	}
-
-	private void drawFieldBox(int x, int y, int w, int h, GuiTextField tf, String hint) {
-		boolean foc = tf != null && tf.isFocused();
-		drawPillBox(x, y, w, h, 0xEE080B12, foc ? 0xFF4BE8FF : 0xAA5A6B82);
-		if (tf != null) {
-			tf.xPosition = x + 4;
-			tf.yPosition = y + 4;
-			tf.width = w - 8;
-			tf.drawTextBox();
-			restoreGl();
-			if (tf.getText().isEmpty() && !foc) {
-				this.fontRendererObj.drawStringWithShadow(EnumChatFormatting.DARK_GRAY + hint, x + 4, y + 4, 0x777777);
-			}
-		}
-	}
-
-	@Override
 	protected void keyTyped(char typedChar, int keyCode) throws IOException {
 		if (keyCode == Keyboard.KEY_ESCAPE) {
-			if (xyzModalOpen) {
-				xyzModalOpen = false;
-				xyzError = "";
-				return;
-			}
+			if (xyzModalOpen) { xyzModalOpen = false; xyzError = ""; return; }
 			this.mc.displayGuiScreen(null);
 			return;
 		}
 		if (xyzModalOpen) {
-			if (keyCode == Keyboard.KEY_RETURN || keyCode == 156) {
-				submitCustomXyz();
-				return;
-			}
+			if (keyCode == Keyboard.KEY_RETURN) { submitXyzModal(); return; }
 			if (nameField != null && nameField.isFocused()) nameField.textboxKeyTyped(typedChar, keyCode);
 			else if (xField != null && xField.isFocused()) xField.textboxKeyTyped(typedChar, keyCode);
 			else if (yField != null && yField.isFocused()) yField.textboxKeyTyped(typedChar, keyCode);
@@ -321,119 +163,152 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 	}
 
 	@Override
+	public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+		drawRect(0, 0, this.width, this.height, 0x72060A12);
+		McQueenCrystalTracker tracker = McQueenManager.getInstance().getTracker();
+		McQueenTracerConfig tr = trCfg();
+		boolean allTracersOn = (tr == null) || tr.allTracersEnabled;
+		boolean paused = tracker != null && tracker.isNavigationPaused();
+
+		int cx = this.width / 2;
+		int cy = this.height / 2 - 4;
+		int rx = ringRx();
+		int ry = ringRy();
+		int topY = 10;
+		int botY = this.height - 24;
+
+		this.drawCenteredString(this.fontRendererObj, buildHeader(tracker), cx, topY, 0xFFFFFF);
+		drawEllipseOutline(cx, cy, rx, ry, 0.30f, 0.85f, 1.0f, 0.35f);
+
+		List<WheelEntry> entries = buildLayoutEntries(cx, cy, rx, ry, topY + 14, botY - 8);
+		for (int i = 0; i < entries.size(); i++) {
+			WheelEntry e = entries.get(i);
+			boolean hov = !xyzModalOpen && inRect(mouseX, mouseY, e.bx, e.by, e.pw, e.ph);
+			int fill = e.isActive ? 0xCC163826 : (hov ? 0xCC1C2C44 : 0xB80E1420);
+			int border = e.isActive ? 0xFF42F584 : (hov ? 0xFF5CEBFF : 0xAA6A7E96);
+			drawPillBox(e.bx, e.by, e.pw, e.ph, fill, border);
+			this.drawCenteredString(this.fontRendererObj, e.displayText, e.bx + e.pw / 2, e.by + 5, 0xFFFFFF);
+		}
+
+		drawPillBtn(cx - 48, cy - 18, 96, 16, EnumChatFormatting.WHITE + "Crystal Nucleus", mouseX, mouseY, !xyzModalOpen, 0xBB192338, 0xCC99AAEE);
+		drawPillBtn(cx - 48, cy + 2, 96, 16, EnumChatFormatting.AQUA + "+ Custom XYZ...", mouseX, mouseY, !xyzModalOpen, 0xBB142A3A, 0xCC50D8FF);
+
+		int totalW = 316;
+		int bx = cx - totalW / 2;
+		drawPillBtn(bx, botY, 48, 16, paused ? (EnumChatFormatting.GREEN + "Resume") : (EnumChatFormatting.YELLOW + "Pause"), mouseX, mouseY, !xyzModalOpen, 0xAA161C28, 0xAA6A7E96);
+		drawPillBtn(bx + 52, botY, 42, 16, EnumChatFormatting.RED + "Stop", mouseX, mouseY, !xyzModalOpen, 0xAA3A1414, 0xAA9A4444);
+		drawPillBtn(bx + 98, botY, 80, 16,
+			allTracersOn ? (EnumChatFormatting.GREEN + "Tracers: ON") : (EnumChatFormatting.RED + "Tracers: OFF"),
+			mouseX, mouseY, !xyzModalOpen, allTracersOn ? 0xAA143222 : 0xAA3E1414, allTracersOn ? 0xCC48E28A : 0xCCEE4444);
+		drawPillBtn(bx + 182, botY, 68, 16, EnumChatFormatting.AQUA + "List (/wp l)", mouseX, mouseY, !xyzModalOpen, 0xAA142B3E, 0xCC4EC8F0);
+		drawPillBtn(bx + 254, botY, 62, 16, EnumChatFormatting.LIGHT_PURPLE + "Routes", mouseX, mouseY, !xyzModalOpen, 0xAA261A3A, 0xCCBB77FF);
+
+		if (xyzModalOpen) drawXyzModal(cx, cy, mouseX, mouseY);
+		restoreGl();
+		super.drawScreen(mouseX, mouseY, partialTicks);
+	}
+
+	private void drawXyzModal(int cx, int cy, int mx, int my) {
+		drawRect(0, 0, this.width, this.height, 0x88000000);
+		drawPillBox(cx - 88, cy - 46, 176, 94, 0xEE0D121D, 0xFF5CEBFF);
+		this.drawCenteredString(this.fontRendererObj, EnumChatFormatting.AQUA + "Add Custom Waypoint", cx, cy - 40, 0xFFFFFF);
+		drawFieldBox(nameField, "Name (optional)");
+		drawFieldBox(xField, "X");
+		drawFieldBox(yField, "Y");
+		drawFieldBox(zField, "Z");
+		if (!xyzError.isEmpty()) this.drawCenteredString(this.fontRendererObj, EnumChatFormatting.RED + xyzError, cx, cy + 15, 0xFF5555);
+		drawPillBtn(cx - 76, cy + 26, 72, 16, EnumChatFormatting.GREEN + "Navigate", mx, my, true, 0xCC163826, 0xFF42F584);
+		drawPillBtn(cx + 4, cy + 26, 72, 16, EnumChatFormatting.RED + "Cancel", mx, my, true, 0xCC3A1616, 0xFFEE5555);
+	}
+
+	private void drawFieldBox(GuiTextField tf, String placeholder) {
+		if (tf == null) return;
+		drawPillBox(tf.xPosition - 2, tf.yPosition - 2, tf.width + 4, tf.height + 2, 0xCC090D14, tf.isFocused() ? 0xFF5CEBFF : 0x885C6C80);
+		tf.drawTextBox();
+		if (tf.getText().isEmpty() && !tf.isFocused()) {
+			this.fontRendererObj.drawStringWithShadow(EnumChatFormatting.DARK_GRAY + placeholder, tf.xPosition + 2, tf.yPosition + 2, 0x777777);
+		}
+	}
+
+	private void submitXyzModal() {
+		try {
+			double x = Double.parseDouble(xField.getText().trim());
+			double y = Double.parseDouble(yField.getText().trim());
+			double z = Double.parseDouble(zField.getText().trim());
+			McQueenManager.getInstance().getTracker().setCustomTargetWaypoint(nameField.getText().trim(), x, y, z);
+			xyzModalOpen = false;
+			this.mc.displayGuiScreen(null);
+		} catch (Exception e) {
+			xyzError = "Enter valid X, Y, Z numbers!";
+		}
+	}
+
+	@Override
 	protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
 		super.mouseClicked(mouseX, mouseY, mouseButton);
 		if (mouseButton != 0) return;
 
 		int cx = this.width / 2;
 		int cy = this.height / 2 - 4;
-
 		if (xyzModalOpen) {
-			int my = this.height / 2;
-			int mh = 92;
-			int top = my - mh / 2;
-			focusFieldOnClick(nameField, mouseX, mouseY, cx - 78, my - 28, 156, 15, mouseButton);
-			focusFieldOnClick(xField, mouseX, mouseY, cx - 78, my - 4, 48, 15, mouseButton);
-			focusFieldOnClick(yField, mouseX, mouseY, cx - 25, my - 4, 48, 15, mouseButton);
-			focusFieldOnClick(zField, mouseX, mouseY, cx + 28, my - 4, 48, 15, mouseButton);
-
-			if (inRect(mouseX, mouseY, cx - 72, top + mh - 20, 68, 15)) {
-				submitCustomXyz();
-				return;
-			}
-			if (inRect(mouseX, mouseY, cx + 4, top + mh - 20, 68, 15)) {
-				xyzModalOpen = false;
-				xyzError = "";
-				return;
-			}
+			if (nameField != null) nameField.mouseClicked(mouseX, mouseY, mouseButton);
+			if (xField != null) xField.mouseClicked(mouseX, mouseY, mouseButton);
+			if (yField != null) yField.mouseClicked(mouseX, mouseY, mouseButton);
+			if (zField != null) zField.mouseClicked(mouseX, mouseY, mouseButton);
+			if (inRect(mouseX, mouseY, cx - 76, cy + 26, 72, 16)) { submitXyzModal(); return; }
+			if (inRect(mouseX, mouseY, cx + 4, cy + 26, 72, 16)) { xyzModalOpen = false; xyzError = ""; return; }
 			return;
 		}
 
 		McQueenCrystalTracker tracker = McQueenManager.getInstance().getTracker();
-		int rx = ringRx();
-		int ry = ringRy();
-		int headerY = Math.max(6, cy - ry - 32);
-		int stripY = Math.min(this.height - 22, cy + ry + 20);
-
-		// Center Nucleus & XYZ...
-		if (inRect(mouseX, mouseY, cx - 28, cy - 16, 56, 14)) {
-			if (tracker != null) {
-				tracker.toggleManualTargetWaypoint(new McQueenCrystalTracker.Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false), true);
-			}
-			this.mc.displayGuiScreen(null);
-			return;
-		}
-		if (inRect(mouseX, mouseY, cx - 28, cy + 2, 56, 14)) {
-			xyzModalOpen = true;
-			xyzError = "";
-			if (xField != null) xField.setFocused(true);
-			return;
-		}
-
-		// Bottom Strip
-		if (inRect(mouseX, mouseY, cx - 98, stripY, 48, 15)) {
-			if (tracker != null) tracker.toggleNavigationPaused();
-			return;
-		}
-		if (inRect(mouseX, mouseY, cx - 46, stripY, 40, 15)) {
-			if (tracker != null) tracker.stopNavigation(true);
-			this.mc.displayGuiScreen(null);
-			return;
-		}
-		if (inRect(mouseX, mouseY, cx - 2, stripY, 100, 15)) {
-			this.mc.displayGuiScreen(new McQueenWaypointListGui());
-			return;
-		}
-
-		// Collision-free Radial Pills
-		List<WheelEntry> entries = buildLayoutEntries(cx, cy, rx, ry, headerY + 18, stripY - 4);
+		int botY = this.height - 24;
+		List<WheelEntry> entries = buildLayoutEntries(cx, cy, ringRx(), ringRy(), 24, botY - 8);
 		for (int i = 0; i < entries.size(); i++) {
 			WheelEntry e = entries.get(i);
-			if (inRect(mouseX, mouseY, e.bx, e.by, e.pw, e.ph)) {
-				if (e.waypoint != null && tracker != null) {
-					tracker.toggleManualTargetWaypoint(e.waypoint, true);
-				} else if (e.gemstoneRouteName != null) {
-					McQueenGemstoneRoute.getInstance().loadRoute(e.gemstoneRouteName, true);
-				}
+			if (inRect(mouseX, mouseY, e.bx, e.by, e.pw, e.ph) && tracker != null) {
+				tracker.toggleManualTargetWaypoint(e.waypoint, true);
 				this.mc.displayGuiScreen(null);
 				return;
 			}
 		}
-	}
 
-	private void focusFieldOnClick(GuiTextField tf, int mx, int my, int x, int y, int w, int h, int btn) {
-		if (tf == null) return;
-		boolean hit = inRect(mx, my, x, y, w, h);
-		tf.setFocused(hit);
-		if (hit) tf.mouseClicked(mx, my, btn);
-	}
-
-	private void submitCustomXyz() {
-		try {
-			double x = Double.parseDouble(xField.getText().trim());
-			double y = Double.parseDouble(yField.getText().trim());
-			double z = Double.parseDouble(zField.getText().trim());
-			String lbl = (nameField != null) ? nameField.getText().trim() : "";
-			McQueenCrystalTracker tracker = McQueenManager.getInstance().getTracker();
-			if (tracker != null) {
-				tracker.setCustomTargetWaypoint(lbl, x, y, z);
-			}
-			xyzModalOpen = false;
+		if (inRect(mouseX, mouseY, cx - 48, cy - 18, 96, 16) && tracker != null) {
+			tracker.toggleManualTargetWaypoint(new McQueenCrystalTracker.Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false), true);
 			this.mc.displayGuiScreen(null);
-		} catch (Exception ex) {
-			xyzError = "Enter valid numbers for X, Y, Z";
+			return;
 		}
+		if (inRect(mouseX, mouseY, cx - 48, cy + 2, 96, 16)) {
+			xyzModalOpen = true;
+			xyzError = "";
+			return;
+		}
+
+		int totalW = 316;
+		int bx = cx - totalW / 2;
+		if (inRect(mouseX, mouseY, bx, botY, 48, 16) && tracker != null) { tracker.toggleNavigationPaused(); return; }
+		if (inRect(mouseX, mouseY, bx + 52, botY, 42, 16) && tracker != null) { tracker.stopNavigation(true); this.mc.displayGuiScreen(null); return; }
+		if (inRect(mouseX, mouseY, bx + 98, botY, 80, 16)) {
+			McQueenTracerConfig tr = trCfg();
+			if (tr != null) {
+				tr.allTracersEnabled = !tr.allTracersEnabled;
+				NotEnoughUpdates.INSTANCE.saveConfig();
+				McQueenCrystalTracker.sendChat("All Tracers: " + (tr.allTracersEnabled ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
+			}
+			return;
+		}
+		if (inRect(mouseX, mouseY, bx + 182, botY, 68, 16)) { this.mc.displayGuiScreen(new McQueenWaypointListGui()); return; }
+		if (inRect(mouseX, mouseY, bx + 254, botY, 62, 16)) { this.mc.displayGuiScreen(new McQueenGemstoneWheelGui()); }
 	}
 
-	private static String buildLobbyHeader(McQueenCrystalTracker tracker) {
-		if (tracker == null) return EnumChatFormatting.AQUA + "Quick-Nav";
-		String lid = tracker.getLobbyId();
+	private String buildHeader(McQueenCrystalTracker tracker) {
+		if (tracker == null) return EnumChatFormatting.AQUA + "Waypoints";
 		int day = tracker.getLobbyDay();
-		if (lid != null && !lid.isEmpty()) {
-			return EnumChatFormatting.AQUA + lid + EnumChatFormatting.GRAY + " \u2022 " + EnumChatFormatting.WHITE + "Day " + day;
+		String lob = tracker.getLobbyId();
+		if (lob != null && !lob.isEmpty()) {
+			return EnumChatFormatting.AQUA + lob + EnumChatFormatting.GRAY + " • " + EnumChatFormatting.WHITE + "Day " + day;
 		}
 		if (tracker.isInCrystalHollows()) {
-			return EnumChatFormatting.AQUA + "Crystal Hollows" + EnumChatFormatting.GRAY + " \u2022 " + EnumChatFormatting.WHITE + "Day " + day;
+			return EnumChatFormatting.AQUA + "Crystal Hollows" + EnumChatFormatting.GRAY + " • " + EnumChatFormatting.WHITE + "Day " + day;
 		}
 		return EnumChatFormatting.AQUA + "Quick-Nav Waypoints";
 	}
@@ -462,9 +337,8 @@ public class McQueenWaypointWheelGui extends GuiScreen {
 		Tessellator tess = Tessellator.getInstance();
 		WorldRenderer wr = tess.getWorldRenderer();
 		wr.begin(GL11.GL_LINE_LOOP, DefaultVertexFormats.POSITION);
-		int segs = 48;
-		for (int i = 0; i < segs; i++) {
-			double a = 2.0 * Math.PI * i / segs;
+		for (int i = 0; i < 48; i++) {
+			double a = 2.0 * Math.PI * i / 48.0;
 			wr.pos(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, 0.0).endVertex();
 		}
 		tess.draw();

@@ -2357,7 +2357,7 @@ public class McQueenAssistant {
 		Minecraft mc = Minecraft.getMinecraft();
 		ProfileSnapshot s = getCurrentSnapshot();
 		StringBuilder sb = new StringBuilder();
-		sb.append("=== McQueen's mod [Fakepixel] v1.2.3 Bug Report ===\n");
+		sb.append("=== McQueen's mod [Fakepixel] v1.2.4 Bug Report ===\n");
 		sb.append("Time (UTC): ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())).append("\n");
 		sb.append("Reason: ").append((reason == null || reason.trim().isEmpty()) ? "(manual dump)" : reason.trim()).append("\n");
 		sb.append("Profile: ").append(s.profileName).append(" | Ironman=").append(s.ironman)
@@ -3017,7 +3017,7 @@ public class McQueenAssistant {
 			+ "Keep the vibe strictly clean, upbeat, cute, playfully teasing, and helpful—NEVER romantic, NEVER flirtatious, and NEVER 18+. "
 			+ "CONVERSATION & TOPIC RULES: "
 			+ "1) CASUAL & GENERAL CHAT: When the player chats casually about life, anime, studies, tech, or jokes around, reply warmly with light playful teasing and helpful answers. Do not force SkyBlock stats into pure casual chat unless relevant. "
-			+ "2) SKYBLOCK & MOD HELPER: Help accurately with Fakepixel/Hypixel SkyBlock mining, Crystal Hollows, dungeons, slayers, garden, economy, and McQueen's Mod commands (/wp, /wp l, /sl, /mq hud, /mq ticks, /mq gr, /mq path). Use Google Search grounding when available for exact drop rates or mechanics; if unsure of an exact percentage, say so honestly instead of guessing. "
+			+ "2) SKYBLOCK & MOD HELPER: Help accurately with Fakepixel/Hypixel SkyBlock mining, Crystal Hollows, dungeons, slayers, garden, economy, and McQueen's Mod commands (/wp, /wp l, /gr, /gr l, /sl, /mq hud, /mq ticks, /mq goal). Use Google Search grounding when available for exact drop rates or mechanics; if unsure of an exact percentage, say so honestly instead of guessing. "
 			+ "3) COMPACT FORMAT: Keep replies crisp and readable in Minecraft chat (1-3 lines for casual chat, 2-4 plain-text lines for strategy, NO markdown stars or headers). "
 			+ "4) PLAYER CONTEXT & BUDGET: When PLAYER CONTEXT is provided, trust its latest MP, Purse, Bank, Pet, Armor, HotM, and Skills over older turns; never tell an Ironman to buy on AH/BZ; never mix item categories. "
 			+ "5) LIVE SELF-REPAIR TOOLS: Whenever the player asks you to ignore/watch a drop, fix a missed alert, fix a stuck daily/Forge/HotM/Pet/MP, reset a glitched price, add a recipe, change vibe/language/name/quiet/direct chat, remember a note, set a goal, undo a fix, or dump a bug report, call the matching tool and confirm cheerfully.";

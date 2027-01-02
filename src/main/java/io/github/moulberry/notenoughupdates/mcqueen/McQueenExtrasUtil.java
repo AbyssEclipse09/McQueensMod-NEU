@@ -5,7 +5,10 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import io.github.moulberry.notenoughupdates.NEUManager;
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
+import io.github.moulberry.notenoughupdates.recipes.Ingredient;
+import io.github.moulberry.notenoughupdates.recipes.NeuRecipe;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAlertsConfig;
 import io.github.moulberry.notenoughupdates.util.SBInfo;
 import net.minecraft.client.Minecraft;
@@ -131,13 +134,16 @@ public class McQueenExtrasUtil {
 
 	private final File goalsFile;
 	private final File rngFile;
+	private final File nucPbFile;
 
-	// 1. Nucleus Run Counter & Avg Timer
+	// 1. Nucleus Run Counter, Splits & Persisted Personal Best
 	private int lobbyNucleusRuns = 0;
 	private long currentRunStartMs = 0L;
 	private long bestRunMs = Long.MAX_VALUE;
+	private long allTimePbMs = Long.MAX_VALUE;
 	private long totalRunsMs = 0L;
 	private boolean wasInCh = false;
+	private final Map<String, Long> crystalSplitMs = new LinkedHashMap<String, Long>();
 
 	// 2. Mining Speed Tick Helper
 	private int liveMiningSpeed = 0;
@@ -147,8 +153,10 @@ public class McQueenExtrasUtil {
 	private String activePingBanner = "";
 	private long pingBannerExpireMs = 0L;
 
-	// 4. Per-Profile Craft & Upgrade Goals
-	private final Map<String, CraftGoal> goalsByProfile = new HashMap<String, CraftGoal>();
+	// 4. Per-Profile Multi-Goal Queue (Up to 3 Pinned Recipe Goals, Inv + Sack + E-Chest Sync)
+	private static final int MAX_PINNED_GOALS = 3;
+	private final Map<String, List<CraftGoal>> goalQueueByProfile = new HashMap<String, List<CraftGoal>>();
+	private final Map<String, Integer> activeGoalIdxByProfile = new HashMap<String, Integer>();
 
 	// 5. Personal RNG Drop Journal
 	private final List<RngDropEntry> rngDrops = new ArrayList<RngDropEntry>();
@@ -158,8 +166,10 @@ public class McQueenExtrasUtil {
 	public McQueenExtrasUtil(File neuDir) {
 		this.goalsFile = (neuDir != null) ? new File(neuDir, "mcqueen_goals.json") : null;
 		this.rngFile = (neuDir != null) ? new File(neuDir, "mcqueen_rng_journal.json") : null;
+		this.nucPbFile = (neuDir != null) ? new File(neuDir, "mcqueen_nuc_pb.json") : null;
 		loadGoals();
 		loadRngJournal();
+		loadNucleusPb();
 	}
 
 	private McQueenAlertsConfig aCfg() {
@@ -178,6 +188,15 @@ public class McQueenExtrasUtil {
 
 	// --- 1. Nucleus Run Counter & Avg Timer ---
 
+	public void onCrystalSplitObtained(String crystalName) {
+		if (crystalName == null || crystalName.isEmpty()) return;
+		long now = System.currentTimeMillis();
+		if (currentRunStartMs <= 0L) currentRunStartMs = now;
+		if (!crystalSplitMs.containsKey(crystalName)) {
+			crystalSplitMs.put(crystalName, Math.max(0L, now - currentRunStartMs));
+		}
+	}
+
 	public void onNucleusRunCompleted() {
 		long now = System.currentTimeMillis();
 		if (currentRunStartMs > 0L) {
@@ -185,15 +204,40 @@ public class McQueenExtrasUtil {
 			lobbyNucleusRuns++;
 			totalRunsMs += dur;
 			if (dur < bestRunMs) bestRunMs = dur;
+			boolean newPb = dur >= 15000L && dur < allTimePbMs;
+			if (newPb) {
+				allTimePbMs = dur;
+				saveNucleusPb();
+			}
 			long avg = totalRunsMs / Math.max(1, lobbyNucleusRuns);
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "Nucleus Run #" + lobbyNucleusRuns + " finished in "
 				+ EnumChatFormatting.GREEN + formatTimer(dur)
+				+ (newPb ? (EnumChatFormatting.LIGHT_PURPLE + " [NEW PB!]") : "")
 				+ EnumChatFormatting.GRAY + " (Avg: " + EnumChatFormatting.AQUA + formatTimer(avg)
-				+ EnumChatFormatting.GRAY + " | Best: " + EnumChatFormatting.YELLOW + formatTimer(bestRunMs) + EnumChatFormatting.GRAY + ")");
+				+ EnumChatFormatting.GRAY + " | PB: " + EnumChatFormatting.YELLOW + formatTimer(allTimePbMs < Long.MAX_VALUE ? allTimePbMs : bestRunMs) + EnumChatFormatting.GRAY + ")");
 		} else {
 			lobbyNucleusRuns++;
 		}
+		crystalSplitMs.clear();
 		currentRunStartMs = now;
+	}
+
+	public List<String> getNucleusSplitsHudLines() {
+		List<String> out = new ArrayList<String>();
+		long curMs = (currentRunStartMs > 0L) ? Math.max(0L, System.currentTimeMillis() - currentRunStartMs) : 0L;
+		String pbStr = (allTimePbMs < Long.MAX_VALUE) ? formatTimer(allTimePbMs) : "--:--";
+		out.add(EnumChatFormatting.LIGHT_PURPLE + "Nuc Split " + EnumChatFormatting.WHITE + formatTimer(curMs)
+			+ EnumChatFormatting.GRAY + " | PB: " + EnumChatFormatting.YELLOW + pbStr);
+		if (!crystalSplitMs.isEmpty()) {
+			StringBuilder sb = new StringBuilder();
+			int i = 0;
+			for (Map.Entry<String, Long> e : crystalSplitMs.entrySet()) {
+				if (i++ > 0) sb.append(EnumChatFormatting.GRAY).append(" | ");
+				sb.append(EnumChatFormatting.AQUA).append(e.getKey()).append(" ").append(EnumChatFormatting.GREEN).append(formatTimer(e.getValue()));
+			}
+			out.add(sb.toString());
+		}
+		return out;
 	}
 
 	public int getLobbyNucleusRuns() { return lobbyNucleusRuns; }
@@ -332,36 +376,182 @@ public class McQueenExtrasUtil {
 		return sb.toString();
 	}
 
-	// --- 4. Per-Profile Craft & Upgrade Goal Tracker (/mq goal) ---
+	// --- 4. Per-Profile Multi-Goal Queue (Up to 3) + Recipe Link + Inv/Sack/E-Chest Sync ---
+
+	private List<CraftGoal> getGoalQueueForProfile() {
+		String key = getActiveProfileKey();
+		List<CraftGoal> q = goalQueueByProfile.get(key);
+		if (q == null) {
+			q = new ArrayList<CraftGoal>();
+			goalQueueByProfile.put(key, q);
+		}
+		return q;
+	}
+
+	public int getGoalQueueSize() { return getGoalQueueForProfile().size(); }
+
+	public int getActiveGoalIndex() {
+		List<CraftGoal> q = getGoalQueueForProfile();
+		if (q.isEmpty()) return 0;
+		Integer idx = activeGoalIdxByProfile.get(getActiveProfileKey());
+		int i = (idx != null) ? idx : 0;
+		if (i < 0 || i >= q.size()) i = 0;
+		return i;
+	}
 
 	public CraftGoal getActiveGoal() {
-		return goalsByProfile.get(getActiveProfileKey());
+		List<CraftGoal> q = getGoalQueueForProfile();
+		if (q.isEmpty()) return null;
+		return q.get(getActiveGoalIndex());
+	}
+
+	private void pushGoalToQueue(CraftGoal g) {
+		if (g == null || g.items.isEmpty()) return;
+		List<CraftGoal> q = getGoalQueueForProfile();
+		for (int i = 0; i < q.size(); i++) {
+			if (q.get(i).title != null && q.get(i).title.equalsIgnoreCase(g.title)) {
+				q.set(i, g);
+				activeGoalIdxByProfile.put(getActiveProfileKey(), i);
+				saveGoals();
+				return;
+			}
+		}
+		if (q.size() >= MAX_PINNED_GOALS) q.remove(0);
+		q.add(g);
+		activeGoalIdxByProfile.put(getActiveProfileKey(), q.size() - 1);
+		saveGoals();
+	}
+
+	public void cycleNextGoal() {
+		List<CraftGoal> q = getGoalQueueForProfile();
+		if (q.size() <= 1) {
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.GRAY + (q.isEmpty()
+				? "No pinned goals yet. Open any recipe in the Item List and tap [Pin Goal]!"
+				: "Only 1 goal pinned (" + q.get(0).title + "). Pin up to 3 recipes!"));
+			return;
+		}
+		int next = (getActiveGoalIndex() + 1) % q.size();
+		activeGoalIdxByProfile.put(getActiveProfileKey(), next);
+		saveGoals();
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Active Goal (" + (next + 1) + "/" + q.size() + "): "
+			+ EnumChatFormatting.GOLD + q.get(next).title);
+	}
+
+	public boolean pinRecipeGoal(NeuRecipe recipe, String fallbackTitle) {
+		if (recipe == null) return false;
+		String title = (fallbackTitle != null) ? fallbackTitle.replaceAll("(?i)\u00a7.", "").trim() : "";
+		if (title.isEmpty()) {
+			Set<Ingredient> outs = recipe.getOutputs();
+			if (outs != null) {
+				for (Ingredient o : outs) {
+					if (o != null && !o.isCoins() && o.getItemStack() != null) {
+						title = o.getItemStack().getDisplayName().replaceAll("(?i)\u00a7.", "").trim();
+						break;
+					}
+				}
+			}
+		}
+		if (title.isEmpty()) title = "Pinned Recipe";
+
+		Set<Ingredient> rawIngs = recipe.getIngredients();
+		if (rawIngs == null || rawIngs.isEmpty()) {
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "This recipe has no craftable ingredients to pin.");
+			return false;
+		}
+		Set<Ingredient> merged = Ingredient.mergeIngredients(rawIngs);
+		CraftGoal g = new CraftGoal(title);
+		for (Ingredient ing : merged) {
+			if (ing == null || ing.isCoins()) continue;
+			int qty = Math.max(1, (int) Math.ceil(ing.getCount()));
+			String matName = "";
+			try {
+				ItemStack st = ing.getItemStack();
+				if (st != null && st.getDisplayName() != null) {
+					matName = st.getDisplayName().replaceAll("(?i)\u00a7.", "").trim();
+				}
+			} catch (Throwable ignored) {}
+			if (matName.isEmpty() && ing.getInternalItemId() != null) {
+				matName = ing.getInternalItemId().replace('_', ' ');
+			}
+			if (!matName.isEmpty()) g.items.add(new GoalItem(matName, qty));
+		}
+		if (g.items.isEmpty()) {
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "No trackable item ingredients found in this recipe.");
+			return false;
+		}
+		pushGoalToQueue(g);
+		refreshGoalInventoryCounts(Minecraft.getMinecraft());
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Pinned recipe goal (" + (getActiveGoalIndex() + 1) + "/" + getGoalQueueSize() + "): "
+			+ EnumChatFormatting.AQUA + g.title + EnumChatFormatting.GRAY + " (" + g.items.size() + " mats — Inv+Sack+EC)");
+		return true;
+	}
+
+	public boolean pinGoalByRepoQuery(String query) {
+		if (query == null || query.trim().isEmpty()) return false;
+		if (NotEnoughUpdates.INSTANCE == null || NotEnoughUpdates.INSTANCE.manager == null) return false;
+		NEUManager mgr = NotEnoughUpdates.INSTANCE.manager;
+		String qLow = query.trim().toLowerCase(Locale.US);
+		String bestInternal = null;
+		String bestTitle = "";
+		int bestScore = -1;
+
+		for (Map.Entry<String, JsonObject> e : mgr.getItemInformation().entrySet()) {
+			JsonObject obj = e.getValue();
+			if (obj == null || !obj.has("displayname")) continue;
+			String rawDisp = obj.get("displayname").getAsString().replaceAll("(?i)\u00a7.", "").trim();
+			String dispLow = rawDisp.toLowerCase(Locale.US);
+			int score = -1;
+			if (dispLow.equals(qLow)) score = 100;
+			else if (dispLow.startsWith(qLow)) score = 70;
+			else if (dispLow.contains(qLow)) score = 40 - Math.min(25, Math.abs(dispLow.length() - qLow.length()));
+			if (score > bestScore) {
+				List<NeuRecipe> recs = mgr.getAvailableRecipesFor(e.getKey());
+				if (recs != null && !recs.isEmpty()) {
+					bestScore = score;
+					bestInternal = e.getKey();
+					bestTitle = rawDisp;
+					if (score == 100) break;
+				}
+			}
+		}
+		if (bestInternal == null) return false;
+		List<NeuRecipe> recs = mgr.getAvailableRecipesFor(bestInternal);
+		if (recs == null || recs.isEmpty()) return false;
+		NeuRecipe chosen = recs.get(0);
+		for (NeuRecipe r : recs) {
+			if (r != null && r.getIngredients() != null && !r.getIngredients().isEmpty()) {
+				chosen = r;
+				String t = r.getType() != null ? r.getType().name().toUpperCase(Locale.US) : "";
+				if (t.contains("CRAFT") || t.contains("FORGE")) break;
+			}
+		}
+		return pinRecipeGoal(chosen, bestTitle);
 	}
 
 	public void setGoalPreset(String presetKey) {
 		String k = (presetKey == null) ? "" : presetKey.trim().toLowerCase(Locale.US);
 		CraftGoal g = null;
-		if (k.contains("divan")) {
+		if (k.equals("divan")) {
 			g = new CraftGoal("Divan Armor (1pc)");
 			g.items.add(new GoalItem("Divan Fragment", 6));
 			g.items.add(new GoalItem("Flawless Ruby Gemstone", 1));
 			g.items.add(new GoalItem("Gemstone Mixture", 10));
-		} else if (k.contains("655") || k.contains("x655")) {
+		} else if (k.equals("655") || k.equals("x655")) {
 			g = new CraftGoal("Titanium Drill DR-X655");
 			g.items.add(new GoalItem("Corleonite", 30));
 			g.items.add(new GoalItem("Refined Diamond", 5));
 			g.items.add(new GoalItem("Refined Titanium", 16));
 			g.items.add(new GoalItem("Gemstone Mixture", 16));
-		} else if (k.contains("gauntlet")) {
+		} else if (k.equals("gauntlet")) {
 			g = new CraftGoal("Gemstone Gauntlet");
 			g.items.add(new GoalItem("Flawless Ruby Gemstone", 8));
 			g.items.add(new GoalItem("Enchanted Gold Block", 16));
-		} else if (k.contains("juju")) {
+		} else if (k.equals("juju")) {
 			g = new CraftGoal("Juju Shortbow");
 			g.items.add(new GoalItem("Enchanted Quartz Block", 32));
 			g.items.add(new GoalItem("Null Ovoid", 32));
 			g.items.add(new GoalItem("Braided Griffin Feather", 1));
-		} else if (k.contains("term")) {
+		} else if (k.equals("term")) {
 			g = new CraftGoal("Terminator");
 			g.items.add(new GoalItem("Judgement Core", 1));
 			g.items.add(new GoalItem("Null Blade", 3));
@@ -369,20 +559,23 @@ public class McQueenExtrasUtil {
 			g.items.add(new GoalItem("Tarantula Silk", 128));
 		}
 		if (g == null) {
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Presets: divan, x655, gauntlet, juju, term. Or custom: /mq goal set My Goal | Item1:16, Item2:8");
+			if (pinGoalByRepoQuery(presetKey)) return;
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Type any SkyBlock item (/mq goal Divan's Drill), tap [Pin Goal] in any Recipe, or presets: divan, 655, gauntlet, juju, term.");
 			return;
 		}
-		goalsByProfile.put(getActiveProfileKey(), g);
-		saveGoals();
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Pinned craft goal: " + EnumChatFormatting.AQUA + g.title + EnumChatFormatting.GRAY + " (" + g.items.size() + " mats)");
+		pushGoalToQueue(g);
+		refreshGoalInventoryCounts(Minecraft.getMinecraft());
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Pinned craft goal (" + (getActiveGoalIndex() + 1) + "/" + getGoalQueueSize() + "): "
+			+ EnumChatFormatting.AQUA + g.title + EnumChatFormatting.GRAY + " (" + g.items.size() + " mats)");
 	}
 
 	public void setCustomGoal(String rawSpec) {
 		if (rawSpec == null || !rawSpec.contains("|")) {
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Format: /mq goal set <Goal Name> | <Item1>:<Qty>, <Item2>:<Qty>");
+			if (pinGoalByRepoQuery(rawSpec)) return;
+			McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Format: /mq goal <Item Name> OR /mq goal set <Name> | <Item1>:<Qty>, <Item2>:<Qty>");
 			return;
 		}
-		String[] split = rawSpec.split("\\|", 2);
+		String[] split = rawSpec.split("\|", 2);
 		String title = split[0].trim();
 		String matsRaw = split[1].trim();
 		if (title.isEmpty() || matsRaw.isEmpty()) {
@@ -399,25 +592,51 @@ public class McQueenExtrasUtil {
 			if (kv.length >= 2) {
 				try { qty = Math.max(1, Integer.parseInt(kv[1].trim())); } catch (NumberFormatException ignored) {}
 			}
-			if (!matName.isEmpty()) {
-				g.items.add(new GoalItem(matName, qty));
-			}
+			if (!matName.isEmpty()) g.items.add(new GoalItem(matName, qty));
 		}
 		if (g.items.isEmpty()) {
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "No valid materials parsed.");
 			return;
 		}
-		goalsByProfile.put(getActiveProfileKey(), g);
-		saveGoals();
+		pushGoalToQueue(g);
+		refreshGoalInventoryCounts(Minecraft.getMinecraft());
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Pinned custom goal: " + EnumChatFormatting.AQUA + g.title);
 	}
 
 	public void clearGoal() {
-		if (goalsByProfile.remove(getActiveProfileKey()) != null) {
-			saveGoals();
-			McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Cleared pinned craft goal for " + getActiveProfileKey() + ".");
-		} else {
+		List<CraftGoal> q = getGoalQueueForProfile();
+		if (q.isEmpty()) {
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.GRAY + "No active craft goal on this profile.");
+			return;
+		}
+		int idx = getActiveGoalIndex();
+		CraftGoal removed = q.remove(idx);
+		activeGoalIdxByProfile.put(getActiveProfileKey(), Math.max(0, Math.min(idx, q.size() - 1)));
+		saveGoals();
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Removed goal: " + EnumChatFormatting.WHITE + removed.title
+			+ (q.isEmpty() ? "" : (EnumChatFormatting.GRAY + " (" + q.size() + " left)")));
+	}
+
+	public void clearAllGoals() {
+		goalQueueByProfile.remove(getActiveProfileKey());
+		activeGoalIdxByProfile.remove(getActiveProfileKey());
+		saveGoals();
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Cleared all pinned craft goals.");
+	}
+
+	private static int parseCompactCountFromText(String raw) {
+		if (raw == null || raw.isEmpty()) return 0;
+		String s = raw.trim().toLowerCase(Locale.US);
+		int slash = s.indexOf('/');
+		if (slash > 0) s = s.substring(0, slash).trim();
+		s = s.replace(",", "").trim();
+		try {
+			double mult = 1.0;
+			if (s.endsWith("k")) { mult = 1000.0; s = s.substring(0, s.length() - 1); }
+			else if (s.endsWith("m")) { mult = 1000000.0; s = s.substring(0, s.length() - 1); }
+			return (int) Math.round(Double.parseDouble(s.replaceAll("[^0-9.]", "")) * mult);
+		} catch (Exception ignored) {
+			return 0;
 		}
 	}
 
@@ -425,14 +644,43 @@ public class McQueenExtrasUtil {
 		CraftGoal g = getActiveGoal();
 		if (g == null || g.items.isEmpty() || mc == null || mc.thePlayer == null) return;
 		ItemStack[] inv = mc.thePlayer.inventory.mainInventory;
+		McQueenAssistant ai = McQueenManager.getInstance().getAssistant();
+		McQueenAssistant.ProfileSnapshot snap = (ai != null) ? ai.getCurrentSnapshot() : null;
+
 		for (GoalItem gi : g.items) {
-			String needle = gi.name.toLowerCase(Locale.US);
+			String needle = gi.name.toLowerCase(Locale.US).trim();
 			int count = 0;
 			for (int i = 0; i < inv.length; i++) {
 				ItemStack st = inv[i];
 				if (st == null || st.stackSize <= 0) continue;
 				if (McQueenCrystalTracker.stripClean(st.getDisplayName()).contains(needle)) {
 					count += st.stackSize;
+				}
+			}
+			if (snap != null) {
+				if (snap.sacks != null) {
+					for (Map.Entry<String, String> e : snap.sacks.entrySet()) {
+						if (e.getKey() != null && e.getKey().toLowerCase(Locale.US).contains(needle)) {
+							count += parseCompactCountFromText(e.getValue());
+						}
+					}
+				}
+				if (snap.enderChestPages != null) {
+					for (List<String> page : snap.enderChestPages.values()) {
+						if (page == null) continue;
+						for (String entry : page) {
+							if (entry == null) continue;
+							String low = entry.toLowerCase(Locale.US);
+							if (!low.contains(needle)) continue;
+							int xIdx = low.lastIndexOf(" x");
+							if (xIdx > 0) {
+								int q = parseCompactCountFromText(low.substring(xIdx + 2));
+								count += (q > 0 ? q : 1);
+							} else {
+								count += 1;
+							}
+						}
+					}
 				}
 			}
 			gi.currentQty = count;
@@ -487,6 +735,7 @@ public class McQueenExtrasUtil {
 		bestRunMs = Long.MAX_VALUE;
 		totalRunsMs = 0L;
 		wasInCh = false;
+		crystalSplitMs.clear();
 	}
 
 	public void onClientTick(Minecraft mc) {
@@ -687,18 +936,25 @@ public class McQueenExtrasUtil {
 		BufferedWriter bw = null;
 		try {
 			JsonObject root = new JsonObject();
-			for (Map.Entry<String, CraftGoal> e : goalsByProfile.entrySet()) {
-				JsonObject go = new JsonObject();
-				go.addProperty("title", e.getValue().title);
+			for (Map.Entry<String, List<CraftGoal>> e : goalQueueByProfile.entrySet()) {
 				JsonArray arr = new JsonArray();
-				for (GoalItem gi : e.getValue().items) {
-					JsonObject io = new JsonObject();
-					io.addProperty("name", gi.name);
-					io.addProperty("qty", gi.targetQty);
-					arr.add(io);
+				for (CraftGoal g : e.getValue()) {
+					JsonObject go = new JsonObject();
+					go.addProperty("title", g.title);
+					JsonArray items = new JsonArray();
+					for (GoalItem gi : g.items) {
+						JsonObject io = new JsonObject();
+						io.addProperty("name", gi.name);
+						io.addProperty("target", gi.targetQty);
+						items.add(io);
+					}
+					go.add("items", items);
+					arr.add(go);
 				}
-				go.add("items", arr);
-				root.add(e.getKey(), go);
+				JsonObject pObj = new JsonObject();
+				pObj.addProperty("activeIdx", activeGoalIdxByProfile.containsKey(e.getKey()) ? activeGoalIdxByProfile.get(e.getKey()) : 0);
+				pObj.add("queue", arr);
+				root.add(e.getKey(), pObj);
 			}
 			bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(goalsFile), StandardCharsets.UTF_8));
 			bw.write(GSON.toJson(root));
@@ -709,7 +965,8 @@ public class McQueenExtrasUtil {
 	}
 
 	private void loadGoals() {
-		goalsByProfile.clear();
+		goalQueueByProfile.clear();
+		activeGoalIdxByProfile.clear();
 		if (goalsFile == null || !goalsFile.exists()) return;
 		BufferedReader br = null;
 		try {
@@ -717,19 +974,69 @@ public class McQueenExtrasUtil {
 			JsonObject root = GSON.fromJson(br, JsonObject.class);
 			if (root == null) return;
 			for (Map.Entry<String, JsonElement> e : root.entrySet()) {
-				if (e.getValue() == null || !e.getValue().isJsonObject()) continue;
+				if (!e.getValue().isJsonObject()) continue;
 				JsonObject go = e.getValue().getAsJsonObject();
-				CraftGoal g = new CraftGoal(go.has("title") ? go.get("title").getAsString() : "Goal");
-				if (go.has("items") && go.get("items").isJsonArray()) {
-					for (JsonElement iel : go.getAsJsonArray("items")) {
-						if (iel == null || !iel.isJsonObject()) continue;
-						JsonObject io = iel.getAsJsonObject();
-						String n = io.has("name") ? io.get("name").getAsString() : "";
-						int q = io.has("qty") ? io.get("qty").getAsInt() : 1;
-						if (!n.isEmpty()) g.items.add(new GoalItem(n, q));
+				List<CraftGoal> list = new ArrayList<CraftGoal>();
+				if (go.has("queue") && go.get("queue").isJsonArray()) {
+					for (JsonElement qe : go.getAsJsonArray("queue")) {
+						if (!qe.isJsonObject()) continue;
+						CraftGoal cg = parseCraftGoalObj(qe.getAsJsonObject());
+						if (cg != null && !cg.items.isEmpty()) list.add(cg);
 					}
+					int actIdx = go.has("activeIdx") ? go.get("activeIdx").getAsInt() : 0;
+					activeGoalIdxByProfile.put(e.getKey(), Math.max(0, Math.min(actIdx, Math.max(0, list.size() - 1))));
+				} else {
+					CraftGoal cg = parseCraftGoalObj(go);
+					if (cg != null && !cg.items.isEmpty()) list.add(cg);
+					activeGoalIdxByProfile.put(e.getKey(), 0);
 				}
-				if (!g.items.isEmpty()) goalsByProfile.put(e.getKey(), g);
+				if (!list.isEmpty()) goalQueueByProfile.put(e.getKey(), list);
+			}
+		} catch (Exception ignored) {
+		} finally {
+			if (br != null) try { br.close(); } catch (IOException ignored) {}
+		}
+	}
+
+	private static CraftGoal parseCraftGoalObj(JsonObject go) {
+		if (go == null) return null;
+		String title = go.has("title") ? go.get("title").getAsString() : "Goal";
+		CraftGoal g = new CraftGoal(title);
+		if (go.has("items") && go.get("items").isJsonArray()) {
+			for (JsonElement ie : go.getAsJsonArray("items")) {
+				if (!ie.isJsonObject()) continue;
+				JsonObject io = ie.getAsJsonObject();
+				String n = io.has("name") ? io.get("name").getAsString() : "";
+				int t = io.has("target") ? io.get("target").getAsInt() : 1;
+				if (!n.isEmpty()) g.items.add(new GoalItem(n, Math.max(1, t)));
+			}
+		}
+		return g;
+	}
+
+	private void saveNucleusPb() {
+		if (nucPbFile == null || allTimePbMs >= Long.MAX_VALUE) return;
+		BufferedWriter bw = null;
+		try {
+			JsonObject o = new JsonObject();
+			o.addProperty("pbMs", allTimePbMs);
+			bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(nucPbFile), StandardCharsets.UTF_8));
+			bw.write(GSON.toJson(o));
+		} catch (Exception ignored) {
+		} finally {
+			if (bw != null) try { bw.close(); } catch (IOException ignored) {}
+		}
+	}
+
+	private void loadNucleusPb() {
+		if (nucPbFile == null || !nucPbFile.exists()) return;
+		BufferedReader br = null;
+		try {
+			br = new BufferedReader(new InputStreamReader(new FileInputStream(nucPbFile), StandardCharsets.UTF_8));
+			JsonObject o = GSON.fromJson(br, JsonObject.class);
+			if (o != null && o.has("pbMs")) {
+				long pb = o.get("pbMs").getAsLong();
+				if (pb >= 15000L) allTimePbMs = pb;
 			}
 		} catch (Exception ignored) {
 		} finally {

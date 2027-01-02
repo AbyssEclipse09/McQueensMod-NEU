@@ -8,11 +8,12 @@ import io.github.moulberry.notenoughupdates.miscgui.GuiEnchantColour;
 import io.github.moulberry.notenoughupdates.miscgui.GuiInvButtonEditor;
 import io.github.moulberry.notenoughupdates.miscgui.itemcustomization.GuiItemCustomize;
 import io.github.moulberry.notenoughupdates.miscgui.itemcustomization.ItemCustomizeManager;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenBeaconStyleConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenNavigationConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
-import io.github.moulberry.notenoughupdates.options.separatesections.McQueenRoutesConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenTracerConfig;
 import io.github.moulberry.notenoughupdates.util.NotificationHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
@@ -51,8 +52,6 @@ public class McQueenManager {
 
 	private NotEnoughUpdates neu;
 	private McQueenCrystalTracker tracker;
-	private McQueenPathfinder pathfinder;
-	private McQueenRoutes routes;
 	private McQueenGardenUtil garden;
 	private McQueenQolUtil qol;
 	private McQueenExtrasUtil extras;
@@ -63,25 +62,23 @@ public class McQueenManager {
 
 	public static McQueenManager getInstance() { return INSTANCE; }
 	public McQueenCrystalTracker getTracker() { return tracker; }
-	public McQueenPathfinder getPathfinder() { return pathfinder; }
-	public McQueenRoutes getRoutes() { return routes; }
 	public McQueenGardenUtil getGarden() { return garden; }
 	public McQueenQolUtil getQol() { return qol; }
 	public McQueenExtrasUtil getExtras() { return extras; }
 	public McQueenAssistant getAssistant() { return assistant; }
 
 	public void printHelpToChat() {
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "=== McQueen's mod [Fakepixel] v1.2.3 Commands ===");
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "=== McQueen's mod [Fakepixel] v1.2.4 Commands ===");
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "[Waypoints & Tracer] " + EnumChatFormatting.WHITE
+			+ "/wp [l|cn|pause|stop|reset|shareall [party]|tracer] (or V key), /mq a <name>, /mq s [label], /mq b (beacons), /mq autohide");
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "[Gemstone Routes] " + EnumChatFormatting.WHITE
+			+ "/gr (Wheel), /gr l (List), /gr paste <name>, /gr load <name>, /gr add|undo|next|prev|nearest|export|off");
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "[Mining, Goals & HUD] " + EnumChatFormatting.WHITE
+			+ "/mq hud, /mq preset [mining|minimal], /mq ticks, /mq goal [<item>|next|clear|clearall], /mq powder [reset], /mq profit [reset], /mq rng [clear]");
 		McQueenCrystalTracker.sendChat(EnumChatFormatting.LIGHT_PURPLE + "[AI Companion] " + EnumChatFormatting.WHITE
-			+ "/c <msg>, @" + (assistant != null ? assistant.getAiName() : "Aria") + " <msg>, /mq ai [name|suggest|reset], /mq ask <q|hotm|minions|dupes|find|price>, /mq chat [on|off], /mq quiet [mins|off], /mq bugdump");
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "[Mining & Waypoints] " + EnumChatFormatting.WHITE
-			+ "/wp [l|list|cn|pause|stop|reset] (or /mq wp, V key), /mq path [cn|other|next|<name>|off], /mq a <name>, /mq s [label], /mq c (reset lobby), /mq b (beacons), /mq n, /mq coords, /mq autohide, /mq t, /mq d");
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "[Gemstone & Manual Paths] " + EnumChatFormatting.WHITE
-			+ "/mq gr [paste <name>|load <name>|add|undo|next|prev|nearest|list|export|hud|off] (or /gr), /mq r [gui|start|stop|mark|load|export|import|list]");
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "[Displays, Presets & Garden] " + EnumChatFormatting.WHITE
-			+ "/mq hud (move & resize all displays), /mq preset [mining|garden|minimal], /mq ticks, /mq goal [preset|set|clear], /mq rng [clear], /mq farm [reset], /mq powder [reset], /mq fps");
-		McQueenCrystalTracker.sendChat(EnumChatFormatting.GRAY + "[Visuals, Slot Lock & Warps] " + EnumChatFormatting.WHITE
-			+ "/mq (Settings), /sl [1-9|list|clear|on|off|key] (or /mq slotlock), /mq ping [add|del], /mq glint, /mq inv, /mq cust, /mq ench, /mq sync, /mq g|ch|hub|is|bz|ah|ec");
+			+ "/c <msg>, @" + (assistant != null ? assistant.getAiName() : "Aria") + " <msg>, /mq ai, /mq ask <q|hotm|minions|dupes|find|price>, /mq chat, /mq quiet");
+		McQueenCrystalTracker.sendChat(EnumChatFormatting.GRAY + "[Slot Lock, Visuals & Warps] " + EnumChatFormatting.WHITE
+			+ "/mq (Settings), /sl [1-36|list|clear|key], /mq ping, /mq glint, /mq fps, /mq cust, /mq ench, /mq inv, /mq ch|hub|is|bz|ah|ec");
 	}
 
 	public void init(NotEnoughUpdates neu) {
@@ -90,13 +87,11 @@ public class McQueenManager {
 		this.neu = neu;
 
 		this.tracker = new McQueenCrystalTracker(neu.getNeuDir());
-		this.pathfinder = new McQueenPathfinder(tracker);
-		this.routes = new McQueenRoutes(tracker, neu.getNeuDir());
 		this.garden = new McQueenGardenUtil();
 		this.qol = new McQueenQolUtil();
 		this.extras = new McQueenExtrasUtil(neu.getNeuDir());
 		this.assistant = new McQueenAssistant(neu.getNeuDir());
-		this.renderer = new McQueenRenderer(tracker, pathfinder, routes, garden, qol, extras);
+		this.renderer = new McQueenRenderer(tracker, garden, qol, extras);
 
 		MinecraftForge.EVENT_BUS.register(this);
 		MinecraftForge.EVENT_BUS.register(tracker);
@@ -111,7 +106,7 @@ public class McQueenManager {
 		ClientCommandHandler.instance.registerCommand(new McQueenWpCommand());
 		ClientCommandHandler.instance.registerCommand(new McQueenSlotLockCommand());
 		try {
-			this.keyWaypointWheel = new KeyBinding("Waypoint Quick-Nav Wheel", Keyboard.KEY_V, "McQueen's Mod v1.2.3");
+			this.keyWaypointWheel = new KeyBinding("Waypoint Quick-Nav Wheel", Keyboard.KEY_V, "McQueen's Mod v1.2.4");
 			ClientRegistry.registerKeyBinding(this.keyWaypointWheel);
 		} catch (Throwable ignored) {}
 	}
@@ -124,8 +119,6 @@ public class McQueenManager {
 
 		ensurePacketHandler(mc);
 		tracker.onClientTick(mc);
-		pathfinder.onClientTick(mc);
-		routes.onClientTick(mc);
 		garden.onClientTick(mc);
 		qol.onClientTick(mc);
 		extras.onClientTick(mc);
@@ -138,10 +131,7 @@ public class McQueenManager {
 	@SubscribeEvent
 	public void onWorldUnload(WorldEvent.Unload event) {
 		if (event.world != null && event.world.isRemote) {
-			routes.saveActiveRecordingBeforeUnload();
 			tracker.onWorldUnload();
-			pathfinder.onWorldUnload();
-			routes.onWorldUnload();
 			garden.onWorldUnload();
 			qol.onWorldUnload();
 			extras.onWorldUnload();
@@ -259,7 +249,7 @@ public class McQueenManager {
 
 		@Override
 		public String getCommandUsage(ICommandSender sender) {
-			return "/mq [wp|nav|gr|hud|ai|ask|chat|quiet|path|r|ticks|goal|rng|ping|glint|autohide|fps|farm|powder|inv|cust|ench|slotlock|sync|help]";
+			return "/mq [wp|gr|hud|ai|ask|chat|quiet|ticks|goal|rng|ping|glint|autohide|fps|powder|profit|inv|cust|ench|sl|sync|help]";
 		}
 
 		@Override
@@ -277,7 +267,8 @@ public class McQueenManager {
 
 			String sub = args[0].toLowerCase(Locale.US);
 			McQueenHollowsConfig hc = neu.config.mcqueenHollows;
-			McQueenNavigationConfig nav = (hc != null) ? hc.navigation : null;
+			McQueenNavigationConfig nav = neu.config.mcqueenWaypoints;
+			McQueenBeaconStyleConfig bs = (nav != null) ? nav.beacons : null;
 			McQueenHudConfig hud = neu.config.mcqueenHud;
 			McQueenQolConfig qc = neu.config.mcqueenQol;
 
@@ -340,12 +331,9 @@ public class McQueenManager {
 				if (hud != null) {
 					String p = (args.length >= 2) ? args[1].toLowerCase(Locale.US) : "";
 					if (p.equals("mining") || p.equals("ch") || p.equals("hollows")) hud.applyMiningPreset(true);
-					else if (p.equals("garden") || p.equals("farm") || p.equals("farming")) hud.applyGardenPreset(true);
 					else if (p.equals("minimal") || p.equals("clean") || p.equals("min")) hud.applyMinimalPreset(true);
-					else McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Usage: /mq preset [mining | garden | minimal]");
+					else McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Usage: /mq preset [mining | minimal]");
 				}
-			} else if (sub.equals("path") || sub.equals("pf") || sub.equals("pathfinder")) {
-				handlePathCmd(args);
 			} else if (sub.equals("glint")) {
 				if (qc != null) {
 					qc.globalGlintEnabled = !qc.globalGlintEnabled;
@@ -354,10 +342,12 @@ public class McQueenManager {
 						+ (qc.globalGlintEnabled ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
 				}
 			} else if (sub.equals("autohide") || sub.equals("hide")) {
-				hc.autoHideFinished = !hc.autoHideFinished;
-				neu.saveConfig();
-				McQueenCrystalTracker.sendChat("Auto-Hide Finished Crystal Beacons: "
-					+ (hc.autoHideFinished ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
+				if (bs != null) {
+					bs.autoHideFinished = !bs.autoHideFinished;
+					neu.saveConfig();
+					McQueenCrystalTracker.sendChat("Hide Collected Crystal Beacons: "
+						+ (bs.autoHideFinished ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
+				}
 			} else if (sub.equals("inv") || sub.equals("buttons") || sub.equals("edit")) {
 				neu.openGui = new GuiInvButtonEditor();
 			} else if (sub.equals("cust") || sub.equals("customize")) {
@@ -379,13 +369,13 @@ public class McQueenManager {
 				handleSlotLockArgs(args.length > 1 ? Arrays.copyOfRange(args, 1, args.length) : new String[0]);
 			} else if (sub.equals("fps") || sub.equals("saver")) {
 				garden.toggleBatterySaver();
-			} else if (sub.equals("farm")) {
+			} else if (sub.equals("profit") || sub.equals("gemprofit")) {
 				if (args.length >= 2 && args[1].equalsIgnoreCase("reset")) {
-					garden.resetFarmingSession();
+					garden.resetGemstoneProfitSession();
 				} else {
-					McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Farming Session: "
-						+ EnumChatFormatting.WHITE + garden.getCropsBroken() + " blocks"
-						+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.YELLOW + String.format(Locale.US, "%.1f blk/s", garden.getCropsPerSecond()));
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.LIGHT_PURPLE + "Gemstone Profit: "
+						+ EnumChatFormatting.WHITE + garden.getPristineProcs() + " pristine"
+						+ EnumChatFormatting.GRAY + " | " + EnumChatFormatting.GOLD + McQueenEconomyTracker.formatCoins(garden.getGemstoneCoinsPerHour()) + "/h");
 				}
 			} else if (sub.equals("powder")) {
 				if (args.length >= 2 && args[1].equalsIgnoreCase("reset")) {
@@ -415,16 +405,16 @@ public class McQueenManager {
 				neu.manager.userFacingRepositoryReload().thenAccept(strings ->
 					NotificationHandler.displayNotification(strings, true, true));
 			} else if (sub.equals("b") || sub.equals("toggle") || sub.equals("beacons")) {
-				hc.beaconsEnabled = !hc.beaconsEnabled;
+				bs.beaconsEnabled = !bs.beaconsEnabled;
 				neu.saveConfig();
-				McQueenCrystalTracker.sendChat("Crystal Hollows Beacons: " + (hc.beaconsEnabled ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
+				McQueenCrystalTracker.sendChat("Crystal Hollows Beacons: " + (bs.beaconsEnabled ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
 			} else if (sub.equals("c") || sub.equals("clear")) {
 				tracker.resetCurrentLobby(true);
 				pathfinder.stopPath(false);
 			} else if (sub.equals("n") || sub.equals("nucleus")) {
-				hc.nucleusEnabled = !hc.nucleusEnabled;
+				bs.nucleusEnabled = !bs.nucleusEnabled;
 				neu.saveConfig();
-				McQueenCrystalTracker.sendChat("Nucleus Beacon: " + (hc.nucleusEnabled ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
+				McQueenCrystalTracker.sendChat("Nucleus Beacon: " + (bs.nucleusEnabled ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
 			} else if (sub.equals("coords") || sub.equals("xyz")) {
 				if (nav != null) {
 					nav.showCoords = !nav.showCoords;
@@ -445,32 +435,9 @@ public class McQueenManager {
 					+ EnumChatFormatting.GRAY + " (Day=" + tracker.getLobbyDay()
 					+ " TPS=" + String.format(Locale.US, "%.1f", tracker.getEstimatedTps())
 					+ " totalTicks=" + tracker.getRawServerTotalTime() + ")");
-			} else if (sub.equals("r") || sub.equals("route") || sub.equals("routes")) {
-				handleRouteCmd(args);
+
 			} else {
 				showHelp();
-			}
-		}
-
-		private void handlePathCmd(String[] args) {
-			if (args.length < 2) {
-				pathfinder.toggleMain();
-				return;
-			}
-			String act = args[1].toLowerCase(Locale.US);
-			if (act.equals("off") || act.equals("clear") || act.equals("stop")) {
-				pathfinder.stopPath(true);
-			} else if (act.equals("cn") || act.equals("nucleus") || act.equals("gate")) {
-				pathfinder.startNucleusPath(true);
-			} else if (act.equals("recalc")) {
-				pathfinder.forceRecalculate();
-				McQueenCrystalTracker.sendChat(EnumChatFormatting.AQUA + "Recalculating open-cave path...");
-			} else if (act.equals("other") || act.equals("others") || act.equals("all")) {
-				pathfinder.toggleAllowOtherTargets();
-			} else if (act.equals("next")) {
-				pathfinder.cycleTarget();
-			} else {
-				pathfinder.targetBeaconByName(joinArgs(args, 1));
 			}
 		}
 
@@ -478,21 +445,26 @@ public class McQueenManager {
 			if (args.length < 2) {
 				McQueenExtrasUtil.CraftGoal g = extras.getActiveGoal();
 				if (g == null) {
-					McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "No active goal. Presets: /mq goal preset <divan|x655|gauntlet|juju|term> | Custom: /mq goal set <Name> | <Item>:<Qty>");
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "No active goal. Tap [Pin Goal] in any Recipe, or run /mq goal <Item Name>!");
 				} else {
-					McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "Active Goal: " + EnumChatFormatting.AQUA + g.title + EnumChatFormatting.GRAY + " (/mq goal clear to remove)");
+					McQueenCrystalTracker.sendChat(EnumChatFormatting.GOLD + "Active Goal (" + (extras.getActiveGoalIndex() + 1) + "/" + extras.getGoalQueueSize() + "): "
+						+ EnumChatFormatting.AQUA + g.title + EnumChatFormatting.GRAY + " (/mq goal next | clear | clearall)");
 				}
 				return;
 			}
 			String act = args[1].toLowerCase(Locale.US);
 			if (act.equals("clear") || act.equals("off")) {
 				extras.clearGoal();
+			} else if (act.equals("clearall") || act.equals("reset")) {
+				extras.clearAllGoals();
+			} else if (act.equals("next") || act.equals("cycle")) {
+				extras.cycleNextGoal();
 			} else if (act.equals("preset") && args.length >= 3) {
-				extras.setGoalPreset(args[2]);
+				extras.setGoalPreset(joinArgs(args, 2));
 			} else if (act.equals("set")) {
 				extras.setCustomGoal(joinArgs(args, 2));
 			} else {
-				extras.setGoalPreset(act);
+				extras.setGoalPreset(joinArgs(args, 1));
 			}
 		}
 
@@ -515,54 +487,6 @@ public class McQueenManager {
 			Minecraft mc = Minecraft.getMinecraft();
 			if (mc.thePlayer != null) {
 				mc.thePlayer.sendChatMessage(cmd);
-			}
-		}
-
-		private void handleRouteCmd(String[] args) {
-			McQueenRoutesConfig rc = (neu.config.mcqueenHollows != null) ? neu.config.mcqueenHollows.manualRoutes : null;
-			if (args.length < 2) {
-				neu.openGui = new McQueenRouteBrowserGui();
-				return;
-			}
-			String act = args[1].toLowerCase(Locale.US);
-			if (act.equals("gui") || act.equals("menu") || act.equals("ui")) {
-				neu.openGui = new McQueenRouteBrowserGui();
-			} else if (act.equals("toggle")) {
-				rc.routesRenderEnabled = !rc.routesRenderEnabled;
-				neu.saveConfig();
-				McQueenCrystalTracker.sendChat("Route Display: " + (rc.routesRenderEnabled ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
-			} else if (act.equals("start") || act.equals("rec")) {
-				McQueenRoutes.RouteScope forced = null;
-				int nameStart = 2;
-				if (args.length >= 3) {
-					String maybe = args[2].toLowerCase(Locale.US);
-					if (maybe.equals("ch") || maybe.equals("hollows")) { forced = McQueenRoutes.RouteScope.CRYSTAL_HOLLOWS; nameStart = 3; }
-					else if (maybe.equals("sb") || maybe.equals("skyblock")) { forced = McQueenRoutes.RouteScope.SKYBLOCK; nameStart = 3; }
-					else if (maybe.equals("g") || maybe.equals("garden") || maybe.equals("gdn")) { forced = McQueenRoutes.RouteScope.GARDEN; nameStart = 3; }
-				}
-				routes.startRecording(joinArgs(args, nameStart), forced);
-			} else if (act.equals("stop") || act.equals("save")) routes.stopRecording(true);
-			else if (act.equals("cancel") || act.equals("discard")) routes.stopRecording(false);
-			else if (act.equals("pause") || act.equals("resume")) routes.togglePauseRecording();
-			else if (act.equals("mark") || act.equals("add")) routes.markStopPoint();
-			else if (act.equals("export") || act.equals("share")) routes.exportActiveRouteToClipboard();
-			else if (act.equals("import")) {
-				String pasted = joinArgs(args, 2);
-				if (pasted.isEmpty()) routes.importRouteFromClipboard();
-				else routes.importRouteFromString(pasted);
-			} else if (act.equals("cycle")) routes.cycleSavedRoute();
-			else if (act.equals("load")) {
-				String q = joinArgs(args, 2);
-				if (!routes.loadRouteByName(q)) McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "No route matched '" + q + "'. Use /mq r gui");
-			} else if (act.equals("del") || act.equals("delete")) {
-				String q = joinArgs(args, 2);
-				if (!routes.deleteRouteByName(q)) McQueenCrystalTracker.sendChat(EnumChatFormatting.RED + "No route matched '" + q + "'.");
-			} else if (act.equals("unload") || act.equals("off")) routes.unloadRoute();
-			else if (act.equals("next") || act.equals("n")) routes.advanceActiveNode();
-			else if (act.equals("rev") || act.equals("reverse")) routes.toggleActiveReversed();
-			else if (act.equals("list")) routes.printRouteListToChat();
-			else {
-				McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Usage: /mq r [gui | start [ch|sb|garden] <name> | stop | cancel | pause | mark | export | import | load <name> | cycle | del <name> | unload | rev | list]");
 			}
 		}
 
@@ -629,6 +553,26 @@ public class McQueenManager {
 				tracker.stopNavigation(true);
 			} else if (act.equals("nucleus") || act.equals("cn")) {
 				tracker.setManualTargetWaypoint(new McQueenCrystalTracker.Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false), true);
+			} else if (act.equals("shareall") || act.equals("sa")) {
+				boolean party = args.length >= 2 && (args[1].equalsIgnoreCase("party") || args[1].equalsIgnoreCase("p") || args[1].equalsIgnoreCase("pc"));
+				tracker.shareAllWaypoints(party);
+			} else if (act.equals("tracer") || act.equals("tracers")) {
+				McQueenTracerConfig tr = (neu.config.mcqueenWaypoints != null) ? neu.config.mcqueenWaypoints.tracer : null;
+				if (tr != null) {
+					if (args.length >= 2 && (args[1].equalsIgnoreCase("on") || args[1].equalsIgnoreCase("true"))) tr.allTracersEnabled = true;
+					else if (args.length >= 2 && (args[1].equalsIgnoreCase("off") || args[1].equalsIgnoreCase("false"))) tr.allTracersEnabled = false;
+					else tr.allTracersEnabled = !tr.allTracersEnabled;
+					neu.saveConfig();
+					McQueenCrystalTracker.sendChat("All Tracers (Master): " + (tr.allTracersEnabled ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
+				}
+			} else if (act.equals("navto") && args.length >= 5) {
+				try {
+					String lbl = args[1];
+					double x = Double.parseDouble(args[2]);
+					double y = Double.parseDouble(args[3]);
+					double z = Double.parseDouble(args[4]);
+					tracker.setCustomTargetWaypoint(lbl, x, y, z);
+				} catch (NumberFormatException ignored) {}
 			} else {
 				neu.openGui = new McQueenWaypointWheelGui();
 			}

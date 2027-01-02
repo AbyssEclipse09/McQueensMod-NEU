@@ -160,8 +160,8 @@ public class McQueenGemstoneRoute {
 	}
 
 	private McQueenNavigationConfig navCfg() {
-		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null && NotEnoughUpdates.INSTANCE.config.mcqueenHollows != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows.navigation : null;
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenWaypoints : null;
 	}
 
 	private McQueenGemstoneRoutesConfig grCfg() {
@@ -503,12 +503,16 @@ public class McQueenGemstoneRoute {
 	public boolean handleCommandArgs(String[] args) {
 		ensureLoaded();
 		if (args == null || args.length == 0) {
-			NotEnoughUpdates.INSTANCE.openGui = new McQueenGemstoneRouteGui();
+			NotEnoughUpdates.INSTANCE.openGui = new McQueenGemstoneWheelGui();
 			return true;
 		}
 		String sub = args[0].toLowerCase(Locale.US).trim();
-		if (sub.equals("gui") || sub.equals("menu") || sub.equals("open")) {
+		if (sub.equals("l") || sub.equals("list") || sub.equals("gui") || sub.equals("menu") || sub.equals("open")) {
 			NotEnoughUpdates.INSTANCE.openGui = new McQueenGemstoneRouteGui();
+			return true;
+		}
+		if (sub.equals("wheel") || sub.equals("w")) {
+			NotEnoughUpdates.INSTANCE.openGui = new McQueenGemstoneWheelGui();
 			return true;
 		}
 		if (sub.equals("paste") || sub.equals("import")) {
@@ -749,6 +753,8 @@ public class McQueenGemstoneRoute {
 
 		McQueenGemstoneRoutesConfig grc = grCfg();
 		boolean routeThroughWalls = (grc != null && grc.routeThroughWalls);
+		boolean allTracersOn = (nav == null || nav.tracer == null) || nav.tracer.allTracersEnabled;
+		if (!allTracersOn) lines = false;
 
 		GlStateManager.pushMatrix();
 		GlStateManager.disableTexture2D();

@@ -6,8 +6,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenBeaconStyleConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenNavigationConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenScannersConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenTracerConfig;
+import net.minecraft.event.ClickEvent;
+import net.minecraft.event.HoverEvent;
+import net.minecraft.util.ChatStyle;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
@@ -92,17 +98,6 @@ public class McQueenCrystalTracker {
 		}
 	}
 
-	private static class DetectorSample {
-		final double x, y, z, dist;
-
-		DetectorSample(double x, double y, double z, double dist) {
-			this.x = x;
-			this.y = y;
-			this.z = z;
-			this.dist = dist;
-		}
-	}
-
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final String[] AUTOMATON_PARTS = {
 		"Control Switch", "Electron Transmitter", "FTX 3070",
@@ -158,28 +153,10 @@ public class McQueenCrystalTracker {
 	private boolean hasFirstRay = false;
 	private double ray1X, ray1Z, ray1DirX, ray1DirZ;
 
-	private final List<DetectorSample> detectorSamples = new ArrayList<DetectorSample>();
-	private BlockPos solvedTreasurePos = null;
-	private final List<BlockPos> mdDisplayGuesses = new ArrayList<BlockPos>();
-	private boolean mdConfirmed = false;
-	private int mdMismatchCount = 0;
-	private int mdReadingsUsed = 0;
-	private Vec3i divanMinesCenter = null;
-	private final Set<BlockPos> mdCandidates = new HashSet<BlockPos>();
-	private double mdPrevX = Double.NaN, mdPrevY = Double.NaN, mdPrevZ = Double.NaN, mdPrevDist = -1.0;
-	private double mdLastEvalX = Double.NaN, mdLastEvalY = Double.NaN, mdLastEvalZ = Double.NaN;
-	private long mdLastChestFoundMs = 0L;
-	private static final Set<Long> DIVAN_KNOWN_OFFSETS = new HashSet<Long>(Arrays.asList(
-		-10171958951910L, 10718829084646L, -10721714765806L, -10996458455018L, -1100920913904L,
-		11268584898530L, -11271269253148L, -11546281377832L, 11818542038999L, 12093285728240L,
-		-1409286164L, 1922736062492L, 2197613969419L, 2197613969430L, -3024999153708L,
-		3571936395295L, 3572003504106L, 3572003504135L, 3572070612949L, -3574822076373L,
-		-3574822076394L, -4399455797228L, -5224156626944L, 548346527764L, 5496081743901L,
-		5770959650816L, 5771093868518L, -6048790347736L, 6320849682418L, -6323668254708L,
-		6595593371674L, 6595660480473L, 6870471278619L, 7145349185553L, 8244995030996L,
-		-8247679385612L, -8247679385640L, 8519872937959L, -8522557292584L, -9622068920278L,
-		-9896946827278L, -9896946827286L
-	));
+	private boolean dyingLobbyWarned = false;
+	private boolean heatRescueNotified = false;
+	private final List<String> pendingShareAllMsgs = new ArrayList<String>();
+	private long nextShareAllSendMs = 0L;
 
 	private final CopyOnWriteArrayList<BlockPos> spawnedChests = new CopyOnWriteArrayList<BlockPos>();
 	private final Set<BlockPos> announcedChests = new HashSet<BlockPos>();
@@ -205,8 +182,23 @@ public class McQueenCrystalTracker {
 	}
 
 	private McQueenNavigationConfig navCfg() {
-		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null && NotEnoughUpdates.INSTANCE.config.mcqueenHollows != null)
-			? NotEnoughUpdates.INSTANCE.config.mcqueenHollows.navigation : null;
+		return (NotEnoughUpdates.INSTANCE != null && NotEnoughUpdates.INSTANCE.config != null)
+			? NotEnoughUpdates.INSTANCE.config.mcqueenWaypoints : null;
+	}
+
+	private McQueenBeaconStyleConfig bsCfg() {
+		McQueenNavigationConfig n = navCfg();
+		return (n != null) ? n.beacons : null;
+	}
+
+	private McQueenTracerConfig trCfg() {
+		McQueenNavigationConfig n = navCfg();
+		return (n != null) ? n.tracer : null;
+	}
+
+	private McQueenScannersConfig scCfg() {
+		McQueenHollowsConfig h = cfg();
+		return (h != null) ? h.scanners : null;
 	}
 
 	public boolean isInCrystalHollows() { return inCrystalHollows; }
@@ -287,14 +279,10 @@ public class McQueenCrystalTracker {
 		return left > 0.0 ? left : 0.0;
 	}
 
-	public BlockPos getSolvedTreasurePos() { return solvedTreasurePos; }
-	public synchronized List<BlockPos> getMetalDetectorGuesses() {
-		if (!mdDisplayGuesses.isEmpty()) return new ArrayList<BlockPos>(mdDisplayGuesses);
-		if (solvedTreasurePos != null) return Collections.singletonList(solvedTreasurePos);
-		return Collections.emptyList();
-	}
-	public synchronized boolean isMetalDetectorConfirmed() {
-		return mdConfirmed && solvedTreasurePos != null && mdDisplayGuesses.size() <= 1;
+	public int getCurrentHeat() { return currentHeat; }
+	public boolean isHeatRescueActive(Minecraft mc) {
+		if (!inCrystalHollows || currentHeat < 90) return false;
+		return isInMagmaFieldsZone() || (mc != null && mc.thePlayer != null && mc.thePlayer.posY <= 65.0);
 	}
 	public List<BlockPos> getHighlightedChests() { return spawnedChests; }
 	public Waypoint getLastTargetedWaypoint() { return lastTargetedWaypoint; }
@@ -308,8 +296,7 @@ public class McQueenCrystalTracker {
 	public void stopNavigation(boolean notify) {
 		lastTargetedWaypoint = null;
 		navigationPaused = false;
-		McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
-		if (pf != null) pf.stopPath(false);
+
 		saveUnifiedChCache();
 		if (notify) {
 			sendChat(EnumChatFormatting.YELLOW + "Stopped active waypoint navigation.");
@@ -341,10 +328,7 @@ public class McQueenCrystalTracker {
 		this.lastTargetedWaypoint = wp;
 		this.navigationPaused = false;
 		saveUnifiedChCache();
-		McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
-		if (pf != null) {
-			pf.startWaypointPath(wp, false);
-		}
+
 		if (announce) {
 			sendChat(EnumChatFormatting.AQUA + "Navigating to " + EnumChatFormatting.WHITE + wp.name
 				+ EnumChatFormatting.GRAY + " (" + (int) Math.round(wp.x) + ", " + (int) Math.round(wp.y) + ", " + (int) Math.round(wp.z) + ")");
@@ -366,14 +350,14 @@ public class McQueenCrystalTracker {
 	public void toggleHideWaypoint(Waypoint wp) {
 		if (wp == null) return;
 		if ("Crystal Nucleus".equalsIgnoreCase(wp.name)) {
-			McQueenHollowsConfig c = cfg();
-			if (c != null) {
-				c.nucleusEnabled = !c.nucleusEnabled;
+			McQueenBeaconStyleConfig bs = bsCfg();
+			if (bs != null) {
+				bs.nucleusEnabled = !bs.nucleusEnabled;
 				NotEnoughUpdates.INSTANCE.saveConfig();
-				if (!c.nucleusEnabled && isTargetedWaypoint(wp)) {
+				if (!bs.nucleusEnabled && isTargetedWaypoint(wp)) {
 					stopNavigation(false);
 				}
-				sendChat((c.nucleusEnabled ? EnumChatFormatting.GREEN + "Unhidden: " : EnumChatFormatting.YELLOW + "Hidden: ")
+				sendChat((bs.nucleusEnabled ? EnumChatFormatting.GREEN + "Unhidden: " : EnumChatFormatting.YELLOW + "Hidden: ")
 					+ EnumChatFormatting.WHITE + "Crystal Nucleus");
 			}
 			return;
@@ -393,9 +377,9 @@ public class McQueenCrystalTracker {
 	public void deleteWaypointPermanently(Waypoint wp) {
 		if (wp == null) return;
 		if ("Crystal Nucleus".equalsIgnoreCase(wp.name)) {
-			McQueenHollowsConfig c = cfg();
-			if (c != null) {
-				c.nucleusEnabled = false;
+			McQueenBeaconStyleConfig bs = bsCfg();
+			if (bs != null) {
+				bs.nucleusEnabled = false;
 				NotEnoughUpdates.INSTANCE.saveConfig();
 			}
 			if (isTargetedWaypoint(wp)) stopNavigation(false);
@@ -537,22 +521,64 @@ public class McQueenCrystalTracker {
 		}
 	}
 
+	public void shareAllWaypoints(boolean partyChat) {
+		Minecraft mc = Minecraft.getMinecraft();
+		if (mc == null || mc.thePlayer == null) return;
+		List<String> items = new ArrayList<String>();
+		for (int i = 0; i < waypoints.size(); i++) {
+			Waypoint wp = waypoints.get(i);
+			if (wp == null || "Crystal Nucleus".equalsIgnoreCase(wp.name)) continue;
+			String fmt = formatWaypointCoordsText(wp);
+			if (!fmt.isEmpty()) items.add(fmt);
+		}
+		if (items.isEmpty()) {
+			sendChat(EnumChatFormatting.YELLOW + "No discovered structure waypoints to share yet.");
+			return;
+		}
+		String prefix = partyChat ? "/pc " : "";
+		int maxBody = 92 - prefix.length();
+		List<String> chunks = new ArrayList<String>();
+		StringBuilder cur = new StringBuilder();
+		for (int i = 0; i < items.size(); i++) {
+			String piece = items.get(i);
+			if (cur.length() > 0 && (cur.length() + 3 + piece.length()) > maxBody) {
+				chunks.add(prefix + cur.toString());
+				cur.setLength(0);
+			}
+			if (cur.length() > 0) cur.append(" | ");
+			cur.append(piece);
+		}
+		if (cur.length() > 0) chunks.add(prefix + cur.toString());
+
+		StringBuilder allClip = new StringBuilder();
+		for (int i = 0; i < items.size(); i++) {
+			if (i > 0) allClip.append(" | ");
+			allClip.append(items.get(i));
+		}
+		try { net.minecraft.client.gui.GuiScreen.setClipboardString(allClip.toString()); } catch (Throwable ignored) {}
+
+		pendingShareAllMsgs.clear();
+		for (int i = 1; i < chunks.size(); i++) pendingShareAllMsgs.add(chunks.get(i));
+		mc.thePlayer.sendChatMessage(chunks.get(0));
+		nextShareAllSendMs = System.currentTimeMillis() + 850L;
+		if (chunks.size() > 1) {
+			sendChat(EnumChatFormatting.GRAY + "Sharing " + items.size() + " coords in " + chunks.size() + " chat-safe messages" + (partyChat ? " (Party)" : "") + "...");
+		}
+	}
+
 	public void resetCurrentLobby(boolean notify) {
 		String curId = lobbyId;
 		waypoints.clear();
 		lastTargetedWaypoint = null;
 		navigationPaused = false;
-		resetMetalDetectorState(false);
 		foundGrottos.clear();
 		announcedAlerts.clear();
 		hasFirstRay = false;
+		dyingLobbyWarned = false;
+		heatRescueNotified = false;
 		restoredLobbySavedDay = -1;
 		restoredLobbySavedMs = 0L;
 		lastSavedLobbyDay = -1;
-		McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
-		if (pf != null) pf.stopPath(false);
-		McQueenRoutes routes = McQueenManager.getInstance().getRoutes();
-		if (routes != null) routes.clearCrystalHollowsRoutes(false);
 		if (curId != null && !curId.isEmpty()) {
 			removeLobbyEntryFromCache(curId);
 		}
@@ -563,21 +589,79 @@ public class McQueenCrystalTracker {
 		}
 	}
 
-	/**
-	 * Strictly manual navigation target: NEVER auto-switches to another structure when you disable navigation!
-	 */
-	public Waypoint getCurrentNavigationTarget(Minecraft mc) {
-		if (navigationPaused || lastTargetedWaypoint == null) return null;
-		if ("Crystal Nucleus".equalsIgnoreCase(lastTargetedWaypoint.name)) {
-			McQueenHollowsConfig c = cfg();
-			if (c != null && c.nucleusEnabled && inCrystalHollows) return lastTargetedWaypoint;
-			return null;
+	private Waypoint findSavedWaypointContaining(String... keywords) {
+		for (int i = 0; i < waypoints.size(); i++) {
+			Waypoint w = waypoints.get(i);
+			if (w == null || w.hidden || w.name == null) continue;
+			String n = w.name.toLowerCase(Locale.US);
+			for (String kw : keywords) {
+				if (n.contains(kw)) return w;
+			}
 		}
-		List<Waypoint> active = getActiveWaypoints();
-		for (int i = 0; i < active.size(); i++) {
-			Waypoint w = active.get(i);
-			if (w == lastTargetedWaypoint || (w.name != null && w.name.equalsIgnoreCase(lastTargetedWaypoint.name))) {
-				return w;
+		return null;
+	}
+
+	public Waypoint getCurrentNavigationTarget(Minecraft mc) {
+		McQueenTracerConfig tr = trCfg();
+		if (tr != null && !tr.allTracersEnabled) return null;
+		if (navigationPaused) return null;
+
+		// 1. Emergency Magma Fields Heat 90+ Override -> Instant Crystal Nucleus Rescue!
+		if (isHeatRescueActive(mc)) {
+			return new Waypoint("Crystal Nucleus (COOL OFF!)", 513.0, 106.0, 513.0, false);
+		}
+
+		// 2. Explicit Manual Target (auto-switches to Crystal Nucleus when collected)
+		if (lastTargetedWaypoint != null) {
+			if ("Crystal Nucleus".equalsIgnoreCase(lastTargetedWaypoint.name)) {
+				return inCrystalHollows ? lastTargetedWaypoint : null;
+			}
+			McQueenBeaconStyleConfig bs = bsCfg();
+			boolean hideDone = (bs == null) || bs.autoHideFinished;
+			if (hideDone && isWaypointCrystalFinished(lastTargetedWaypoint)) {
+				lastTargetedWaypoint = new Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false);
+				return lastTargetedWaypoint;
+			}
+			for (int i = 0; i < waypoints.size(); i++) {
+				Waypoint w = waypoints.get(i);
+				if (!w.hidden && (w == lastTargetedWaypoint || (w.name != null && w.name.equalsIgnoreCase(lastTargetedWaypoint.name)))) {
+					return w;
+				}
+			}
+		}
+
+		// 3. Instant Biome-Aware Auto-Tracer (Wishing Compass logic)
+		if (inCrystalHollows && tr != null && tr.autoBiomeTracer && mc != null && mc.thePlayer != null) {
+			String z = (currentZone != null) ? currentZone.toLowerCase(Locale.US) : "";
+			if (z.contains("crystal nucleus")) return null;
+
+			if (z.contains("jungle")) {
+				if (isCrystalDone(amethyst)) return new Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false);
+				if (countJungleKeysLive(mc) <= 0) {
+					Waypoint odawa = findSavedWaypointContaining("odawa");
+					if (odawa != null) return odawa;
+				}
+				return findSavedWaypointContaining("temple");
+			}
+			if (z.contains("goblin")) {
+				if (isCrystalDone(amber)) return new Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false);
+				if (!hasKingsScent()) {
+					Waypoint king = findSavedWaypointContaining("king", "yolkar");
+					if (king != null) return king;
+				}
+				return findSavedWaypointContaining("queen");
+			}
+			if (z.contains("mithril") || z.contains("divan")) {
+				if (isCrystalDone(jade)) return new Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false);
+				return findSavedWaypointContaining("divan");
+			}
+			if (z.contains("precursor")) {
+				if (isCrystalDone(sapphire)) return new Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false);
+				return findSavedWaypointContaining("precursor", "city");
+			}
+			if (z.contains("magma") || z.contains("khazad")) {
+				if (isCrystalDone(topaz)) return new Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false);
+				return findSavedWaypointContaining("bal", "khazad");
 			}
 		}
 		return null;
@@ -588,11 +672,10 @@ public class McQueenCrystalTracker {
 	 */
 	public List<Waypoint> getAllLobbyWaypointsForList() {
 		List<Waypoint> out = new ArrayList<Waypoint>();
-		McQueenHollowsConfig c = cfg();
-		if (c == null) return out;
+		McQueenBeaconStyleConfig bs = bsCfg();
 		if (inCrystalHollows) {
 			Waypoint nuc = new Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false);
-			nuc.hidden = !c.nucleusEnabled;
+			nuc.hidden = (bs != null && !bs.nucleusEnabled);
 			out.add(nuc);
 		}
 		for (int i = 0; i < waypoints.size(); i++) {
@@ -610,14 +693,15 @@ public class McQueenCrystalTracker {
 
 	public List<Waypoint> getActiveWaypoints() {
 		List<Waypoint> out = new ArrayList<Waypoint>();
-		McQueenHollowsConfig c = cfg();
 		McQueenNavigationConfig nav = navCfg();
-		if (c == null) return out;
-		boolean beaconsOn = c.beaconsEnabled;
+		McQueenBeaconStyleConfig bs = bsCfg();
+		boolean beaconsOn = (bs == null) || bs.beaconsEnabled;
 		boolean wpOn = (nav == null) || nav.waypointsEnabled;
+		boolean nucOn = (bs == null) || bs.nucleusEnabled;
+		boolean hideDone = (bs == null) || bs.autoHideFinished;
 		if (!beaconsOn && !wpOn) return out;
 
-		if (beaconsOn && inCrystalHollows && c.nucleusEnabled) {
+		if (beaconsOn && inCrystalHollows && nucOn) {
 			out.add(new Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false));
 		}
 
@@ -626,7 +710,7 @@ public class McQueenCrystalTracker {
 			if (wp.hidden) continue;
 			if (wp.manual && !wpOn) continue;
 			if (!wp.manual && !beaconsOn) continue;
-			if (c.autoHideFinished && isWaypointCrystalFinished(wp)) continue;
+			if (hideDone && isWaypointCrystalFinished(wp)) continue;
 			out.add(wp);
 		}
 		return out;
@@ -720,8 +804,8 @@ public class McQueenCrystalTracker {
 	}
 
 	public void onBlockChangePacket(BlockPos pos, IBlockState newState) {
-		McQueenHollowsConfig c = cfg();
-		if (c == null || !c.chestEspEnabled || !inCrystalHollows) return;
+		McQueenScannersConfig sc = scCfg();
+		if (sc == null || !sc.chestEspEnabled || !inCrystalHollows) return;
 		if (pos == null || newState == null || newState.getBlock() != Blocks.chest) return;
 
 		Minecraft mc = Minecraft.getMinecraft();
@@ -758,8 +842,9 @@ public class McQueenCrystalTracker {
 		restoredLobbySavedDay = -1;
 		restoredLobbySavedMs = 0L;
 		lastSavedLobbyDay = -1;
-		detectorSamples.clear();
-		solvedTreasurePos = null;
+		dyingLobbyWarned = false;
+		heatRescueNotified = false;
+		pendingShareAllMsgs.clear();
 		spawnedChests.clear();
 		announcedChests.clear();
 		foundGrottos.clear();
@@ -894,19 +979,7 @@ public class McQueenCrystalTracker {
 			}
 			entry.add("foundGrottos", grottoArr);
 
-			if (solvedTreasurePos != null) {
-				JsonObject to = new JsonObject();
-				to.addProperty("x", solvedTreasurePos.getX());
-				to.addProperty("y", solvedTreasurePos.getY());
-				to.addProperty("z", solvedTreasurePos.getZ());
-				entry.add("solvedTreasure", to);
-			}
 
-			McQueenRoutes routes = McQueenManager.getInstance().getRoutes();
-			if (routes != null) {
-				entry.add("chRoutes", routes.serializeChRoutesToJson());
-				entry.addProperty("activeChRouteName", routes.getActiveChRouteName());
-			}
 
 			lobbies.add(key, entry);
 
@@ -973,12 +1046,7 @@ public class McQueenCrystalTracker {
 			waypoints.clear();
 			lastTargetedWaypoint = null;
 			foundGrottos.clear();
-			solvedTreasurePos = null;
 			removeLobbyEntryFromCache(lid);
-			McQueenRoutes routes = McQueenManager.getInstance().getRoutes();
-			if (routes != null) routes.clearCrystalHollowsRoutes(false);
-			McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
-			if (pf != null) pf.clearPath();
 			sendChat(EnumChatFormatting.YELLOW + "Lobby [" + lid + "] reset detected (Day " + lobbyDay + ") — cleared stale waypoints.");
 		}
 	}
@@ -997,17 +1065,14 @@ public class McQueenCrystalTracker {
 			lastTargetedWaypoint = null;
 			navigationPaused = false;
 			foundGrottos.clear();
-			solvedTreasurePos = null;
-			detectorSamples.clear();
 			announcedAlerts.clear();
+			dyingLobbyWarned = false;
+			heatRescueNotified = false;
 			restoredLobbySavedDay = -1;
 			restoredLobbySavedMs = 0L;
 			lastSavedLobbyDay = -1;
 		}
 		restoredLobbyId = detectedLobbyId;
-
-		McQueenRoutes routes = McQueenManager.getInstance().getRoutes();
-		McQueenPathfinder pf = McQueenManager.getInstance().getPathfinder();
 
 		JsonObject root = readCacheRoot();
 		JsonObject lobbies = (root.has("lobbies") && root.get("lobbies").isJsonObject())
@@ -1015,8 +1080,6 @@ public class McQueenCrystalTracker {
 		String key = detectedLobbyId.toLowerCase(Locale.US).trim();
 
 		if (lobbies == null || !lobbies.has(key) || !lobbies.get(key).isJsonObject()) {
-			if (routes != null) routes.clearCrystalHollowsRoutes(false);
-			if (pf != null) pf.clearPath();
 			return;
 		}
 
@@ -1034,9 +1097,7 @@ public class McQueenCrystalTracker {
 
 			if (dayRolledBack || passedDay21 || tooOld) {
 				removeLobbyEntryFromCache(detectedLobbyId);
-				if (routes != null) routes.clearCrystalHollowsRoutes(false);
-				if (pf != null) pf.clearPath();
-				sendChat(EnumChatFormatting.YELLOW + "Lobby [" + detectedLobbyId + "] reset detected — cleared old beacons & CH routes.");
+						sendChat(EnumChatFormatting.YELLOW + "Lobby [" + detectedLobbyId + "] reset detected — cleared old beacons & CH routes.");
 				return;
 			}
 
@@ -1079,12 +1140,7 @@ public class McQueenCrystalTracker {
 				}
 			}
 
-			if (entry.has("solvedTreasure") && entry.get("solvedTreasure").isJsonObject()) {
-				JsonObject to = entry.getAsJsonObject("solvedTreasure");
-				if (to.has("x") && to.has("y") && to.has("z")) {
-					solvedTreasurePos = new BlockPos(to.get("x").getAsInt(), to.get("y").getAsInt(), to.get("z").getAsInt());
-				}
-			}
+
 
 			if (entry.has("activeTargetName") && !entry.get("activeTargetName").isJsonNull()) {
 				String tName = entry.get("activeTargetName").getAsString();
@@ -1097,10 +1153,6 @@ public class McQueenCrystalTracker {
 			}
 
 			int restoredRoutes = 0;
-			if (routes != null && entry.has("chRoutes") && entry.get("chRoutes").isJsonArray()) {
-				String activeName = entry.has("activeChRouteName") ? entry.get("activeChRouteName").getAsString() : "";
-				restoredRoutes = routes.restoreChRoutesFromJson(entry.getAsJsonArray("chRoutes"), activeName);
-			}
 
 			if (restoredWps > 0 || restoredRoutes > 0) {
 				sendChat(EnumChatFormatting.GREEN + "Lobby [" + detectedLobbyId + "] (Day " + Math.max(lobbyDay, cachedDay) + ") — restored "
@@ -1130,8 +1182,8 @@ public class McQueenCrystalTracker {
 	}
 
 	public void addOrUpdateWaypoint(String name, double x, double y, double z, boolean announce, boolean manual) {
-		McQueenHollowsConfig c = cfg();
-		if (!manual && c != null && c.nucleusEnabled && "Crystal Nucleus".equalsIgnoreCase(name)) {
+		McQueenBeaconStyleConfig bs = bsCfg();
+		if (!manual && bs != null && bs.nucleusEnabled && "Crystal Nucleus".equalsIgnoreCase(name)) {
 			if (announce) {
 				sendChat(EnumChatFormatting.AQUA + "Compass pointed to " + EnumChatFormatting.WHITE + "Crystal Nucleus" + EnumChatFormatting.GRAY + " (already marked).");
 			}
@@ -1243,7 +1295,8 @@ public class McQueenCrystalTracker {
 
 	public void onSpawnPacket(int sx, int sy, int sz, String source) {
 		McQueenHollowsConfig c = cfg();
-		if (c == null || !c.beaconsEnabled) return;
+		McQueenBeaconStyleConfig bs = bsCfg();
+		if (c == null || (bs != null && !bs.beaconsEnabled)) return;
 		Minecraft mc = Minecraft.getMinecraft();
 		if (mc.thePlayer == null || !inCrystalHollows) return;
 
@@ -1436,18 +1489,7 @@ public class McQueenCrystalTracker {
 		if (raw == null || raw.isEmpty()) return;
 		String clean = stripClean(raw);
 
-		if (event.type == 2) {
-			if (c.metalDetectorEnabled && inCrystalHollows) {
-				Matcher m = TREASURE_DIST_PATTERN.matcher(clean);
-				if (m.find()) {
-					try {
-						double dist = Double.parseDouble(m.group(1));
-						recordMetalDetectorReading(dist);
-					} catch (NumberFormatException ignored) {}
-				}
-			}
-			return;
-		}
+		if (event.type == 2) return;
 
 		String strippedAscii = McQueenEconomyTracker.stripVisualJunk(raw);
 		if (McQueenAssistant.isPlayerChatOnly(strippedAscii, clean)) return;
@@ -1478,11 +1520,21 @@ public class McQueenCrystalTracker {
 
 		if (System.currentTimeMillis() > nucleusResetGraceUntilMs
 			&& (clean.contains("crystal found") || clean.contains("you found the"))) {
-			if (clean.contains("topaz")) topaz = CrystalStatus.NOT_PLACED;
-			else if (clean.contains("jade")) jade = CrystalStatus.NOT_PLACED;
-			else if (clean.contains("sapphire")) sapphire = CrystalStatus.NOT_PLACED;
-			else if (clean.contains("amethyst")) amethyst = CrystalStatus.NOT_PLACED;
-			else if (clean.contains("amber")) amber = CrystalStatus.NOT_PLACED;
+			String gotCrystal = null;
+			if (clean.contains("topaz")) { topaz = CrystalStatus.NOT_PLACED; gotCrystal = "Topaz"; }
+			else if (clean.contains("jade")) { jade = CrystalStatus.NOT_PLACED; gotCrystal = "Jade"; }
+			else if (clean.contains("sapphire")) { sapphire = CrystalStatus.NOT_PLACED; gotCrystal = "Sapp"; }
+			else if (clean.contains("amethyst")) { amethyst = CrystalStatus.NOT_PLACED; gotCrystal = "Amet"; }
+			else if (clean.contains("amber")) { amber = CrystalStatus.NOT_PLACED; gotCrystal = "Ambr"; }
+			if (gotCrystal != null) {
+				McQueenExtrasUtil ex = McQueenManager.getInstance().getExtras();
+				if (ex != null) ex.onCrystalSplitObtained(gotCrystal);
+				McQueenTracerConfig tr = trCfg();
+				if (tr != null && tr.allTracersEnabled && tr.autoBiomeTracer) {
+					lastTargetedWaypoint = new Waypoint("Crystal Nucleus", 513.0, 106.0, 513.0, false);
+					navigationPaused = false;
+				}
+			}
 		}
 
 		if (clean.contains("king's scent") || clean.contains("kings scent")) {
@@ -1495,13 +1547,8 @@ public class McQueenCrystalTracker {
 			kingsScentExpireMs = System.currentTimeMillis() + (20L * 60L * 1000L);
 		}
 
-		if (clean.contains("you found") && clean.contains("with your metal detector")) {
-			resetMetalDetectorState(false);
-			mdLastChestFoundMs = System.currentTimeMillis();
-			return;
-		}
-
-		if (c.chatCoordsEnabled && inCrystalHollows && raw.contains(":")) {
+		McQueenNavigationConfig nav = navCfg();
+		if ((nav == null || nav.chatCoordsEnabled) && inCrystalHollows && !clean.startsWith("[mcqueen]")) {
 			Matcher cm = COORDS_PATTERN.matcher(raw.replaceAll("(?i)§.", ""));
 			if (cm.find()) {
 				try {
@@ -1511,7 +1558,8 @@ public class McQueenCrystalTracker {
 					if (x >= 200 && x <= 825 && y >= 25 && y <= 190 && z >= 200 && z <= 825) {
 						String label = detectChatStructureLabel(clean);
 						if (label != null) {
-							addOrUpdateWaypoint(label + " (Chat)", x, y, z, true, false);
+							addOrUpdateWaypoint(label + " (Chat)", x, y, z, false, false);
+							sendClickableNavPrompt(label, x, y, z);
 						}
 					}
 				} catch (NumberFormatException ignored) {}
@@ -1533,245 +1581,36 @@ public class McQueenCrystalTracker {
 		return null;
 	}
 
-	private synchronized void resetMetalDetectorState(boolean clearCenter) {
-		detectorSamples.clear();
-		mdCandidates.clear();
-		mdDisplayGuesses.clear();
-		solvedTreasurePos = null;
-		mdConfirmed = false;
-		mdMismatchCount = 0;
-		mdReadingsUsed = 0;
-		mdLastEvalX = Double.NaN;
-		mdLastEvalY = Double.NaN;
-		mdLastEvalZ = Double.NaN;
-		if (clearCenter) divanMinesCenter = null;
-	}
-
-	private void locateDivanCenterFromKeepers(Minecraft mc) {
-		if (divanMinesCenter != null || mc == null || mc.theWorld == null) return;
-		for (Object obj : mc.theWorld.loadedEntityList) {
-			if (!(obj instanceof EntityArmorStand)) continue;
-			EntityArmorStand stand = (EntityArmorStand) obj;
-			if (!stand.hasCustomName()) continue;
-			String name = stripClean(stand.getCustomNameTag());
-			if (!name.contains("keeper of ")) continue;
-			int ox = 0, oz = 0;
-			if (name.contains("diamond")) { ox = 33; oz = 3; }
-			else if (name.contains("lapis")) { ox = -33; oz = -3; }
-			else if (name.contains("emerald")) { ox = -3; oz = 33; }
-			else if (name.contains("gold")) { ox = 3; oz = -33; }
-			else continue;
-			BlockPos kp = stand.getPosition();
-			divanMinesCenter = new Vec3i(kp.getX() + ox, kp.getY(), kp.getZ() + oz);
-			return;
-		}
-	}
-
-	private static boolean isDivanTreasureFloorBlock(Minecraft mc, BlockPos pos) {
-		if (mc == null || mc.theWorld == null) return false;
-		if (!mc.theWorld.isBlockLoaded(pos)) return false;
-		net.minecraft.block.Block above = mc.theWorld.getBlockState(pos.up()).getBlock();
-		if (above != null && above != Blocks.air && above.getMaterial().blocksMovement()) return false;
-		net.minecraft.block.Block b = mc.theWorld.getBlockState(pos).getBlock();
-		if (b == null || b == Blocks.air) return false;
-		return b == Blocks.gold_block || b == Blocks.prismarine || b == Blocks.chest
-			|| b == Blocks.stained_glass || b == Blocks.stained_glass_pane
-			|| b == Blocks.wool || b == Blocks.stained_hardened_clay
-			|| b == Blocks.stone || b == Blocks.cobblestone
-			|| b == Blocks.emerald_block || b == Blocks.diamond_block || b == Blocks.lapis_block;
-	}
-
-	private static double distMatchesReading(double px, double py, double pz, BlockPos pos, double reading) {
-		double d1 = Math.abs(distance3D(px, py, pz, pos.getX(), pos.getY() + 1.0, pos.getZ()) - reading);
-		double d2 = Math.abs(distance3D(px, py, pz, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) - reading);
-		return Math.min(d1, d2);
-	}
-
-	private static List<BlockPos> clusterCandidates(Collection<BlockPos> input, double px, double py, double pz, int maxClusters) {
-		List<BlockPos> sorted = new ArrayList<BlockPos>(input);
-		Collections.sort(sorted, new Comparator<BlockPos>() {
-			@Override
-			public int compare(BlockPos a, BlockPos b) {
-				double da = distance3D(px, py, pz, a.getX() + 0.5, a.getY() + 0.5, a.getZ() + 0.5);
-				double db = distance3D(px, py, pz, b.getX() + 0.5, b.getY() + 0.5, b.getZ() + 0.5);
-				return Double.compare(da, db);
-			}
-		});
-		List<BlockPos> reps = new ArrayList<BlockPos>();
-		for (BlockPos bp : sorted) {
-			boolean merged = false;
-			for (BlockPos r : reps) {
-				if (distance3D(r.getX(), r.getY(), r.getZ(), bp.getX(), bp.getY(), bp.getZ()) <= 2.6) {
-					merged = true;
-					break;
-				}
-			}
-			if (!merged) {
-				reps.add(bp);
-				if (reps.size() >= maxClusters) break;
-			}
-		}
-		return reps;
-	}
-
-	private synchronized void recordMetalDetectorReading(double dist) {
+	private void sendClickableNavPrompt(String label, int x, int y, int z) {
 		Minecraft mc = Minecraft.getMinecraft();
-		if (mc == null || mc.thePlayer == null || mc.theWorld == null) return;
-		long now = System.currentTimeMillis();
-		if ((now - mdLastChestFoundMs) < 1200L && dist < 6.0) return;
-
-		locateDivanCenterFromKeepers(mc);
-
-		double px = mc.thePlayer.posX;
-		double py = mc.thePlayer.posY + (mc.thePlayer.getEyeHeight() - mc.thePlayer.getDefaultEyeHeight());
-		double pz = mc.thePlayer.posZ;
-
-		// Anti-flicker ping guard: require 2 consecutive mismatched readings before clearing a locked treasure!
-		if (solvedTreasurePos != null && mdConfirmed) {
-			double errNow = distMatchesReading(px, py, pz, solvedTreasurePos, dist);
-			if (errNow > 4.5) {
-				mdMismatchCount++;
-				if (mdMismatchCount < 2) return;
-				resetMetalDetectorState(false);
-			} else {
-				mdMismatchCount = 0;
-				return;
-			}
-		}
-
-		// Stand-Still Ping Filter: eliminates 250-350ms mobile ping drift!
-		boolean standingStill = !Double.isNaN(mdPrevX)
-			&& distance3D(px, py, pz, mdPrevX, mdPrevY, mdPrevZ) <= 0.14
-			&& Math.abs(mdPrevDist - dist) <= 0.18;
-		mdPrevX = px;
-		mdPrevY = py;
-		mdPrevZ = pz;
-		mdPrevDist = dist;
-		if (!standingStill) return;
-
-		if (!Double.isNaN(mdLastEvalX) && distance3D(px, py, pz, mdLastEvalX, mdLastEvalY, mdLastEvalZ) < 1.2) {
-			return;
-		}
-		mdLastEvalX = px;
-		mdLastEvalY = py;
-		mdLastEvalZ = pz;
-		mdReadingsUsed++;
-
-		// Step 1: Fast Mines of Divan Keeper center + 42 verified chest offsets (shows Guess A/B immediately when multiple match!)
-		if (divanMinesCenter != null && mdCandidates.isEmpty()) {
-			List<BlockPos> knownHits = new ArrayList<BlockPos>();
-			for (Long off : DIVAN_KNOWN_OFFSETS) {
-				BlockPos rel = BlockPos.fromLong(off);
-				BlockPos cand = new BlockPos(
-					divanMinesCenter.getX() + rel.getX(),
-					divanMinesCenter.getY() + rel.getY(),
-					divanMinesCenter.getZ() + rel.getZ()
-				);
-				if (distMatchesReading(px, py, pz, cand, dist) <= 0.28) {
-					knownHits.add(cand);
-				}
-			}
-			if (knownHits.size() == 1) {
-				lockSolvedTreasureSilently(mc, knownHits.get(0), true);
-				return;
-			} else if (knownHits.size() >= 2) {
-				mdCandidates.addAll(knownHits);
-				mdDisplayGuesses.clear();
-				mdDisplayGuesses.addAll(clusterCandidates(knownHits, px, py, pz, 4));
-				mdConfirmed = false;
-				solvedTreasurePos = null;
-				mdMismatchCount = 0;
-				return;
-			}
-		}
-
-		// Step 2: Exact candidate intersection across Mines of Divan floor blocks (Fakepixel-safe fallback!)
-		if (mdCandidates.isEmpty()) {
-			int cx = (int) Math.floor(px);
-			int cz = (int) Math.floor(pz);
-			int minY = Math.max(60, (int) Math.floor(py) - 10);
-			int maxY = Math.min(90, (int) Math.floor(py) + 3);
-			int rad = Math.min(60, (int) Math.ceil(dist) + 2);
-			for (int dx = -rad; dx <= rad; dx++) {
-				for (int dz = -rad; dz <= rad; dz++) {
-					double horizSq = (double) dx * dx + (double) dz * dz;
-					if (horizSq > (dist + 3.0) * (dist + 3.0)) continue;
-					for (int y = minY; y <= maxY; y++) {
-						BlockPos bp = new BlockPos(cx + dx, y, cz + dz);
-						if (distMatchesReading(px, py, pz, bp, dist) <= 0.18 && isDivanTreasureFloorBlock(mc, bp)) {
-							mdCandidates.add(bp);
-						}
-					}
-				}
-			}
-		} else {
-			Set<BlockPos> narrowed = new HashSet<BlockPos>();
-			for (BlockPos bp : mdCandidates) {
-				if (distMatchesReading(px, py, pz, bp, dist) <= 0.24) {
-					narrowed.add(bp);
-				}
-			}
-			if (narrowed.isEmpty()) {
-				mdMismatchCount++;
-				if (mdMismatchCount < 2) return;
-				resetMetalDetectorState(false);
-				return;
-			}
-			mdMismatchCount = 0;
-			mdCandidates.clear();
-			mdCandidates.addAll(narrowed);
-		}
-
-		if (divanMinesCenter != null && mdCandidates.size() > 1) {
-			List<BlockPos> knownMatches = new ArrayList<BlockPos>();
-			for (BlockPos bp : mdCandidates) {
-				BlockPos rel = new BlockPos(bp.getX() - divanMinesCenter.getX(), bp.getY() - divanMinesCenter.getY(), bp.getZ() - divanMinesCenter.getZ());
-				if (DIVAN_KNOWN_OFFSETS.contains(rel.toLong())) knownMatches.add(bp);
-			}
-			if (knownMatches.size() == 1) {
-				lockSolvedTreasureSilently(mc, knownMatches.get(0), true);
-				return;
-			} else if (knownMatches.size() >= 2 && knownMatches.size() <= 4) {
-				mdDisplayGuesses.clear();
-				mdDisplayGuesses.addAll(clusterCandidates(knownMatches, px, py, pz, 4));
-				mdConfirmed = false;
-				solvedTreasurePos = null;
-				return;
-			}
-		}
-
-		List<BlockPos> clusters = clusterCandidates(mdCandidates, px, py, pz, 6);
-		if (clusters.size() == 1) {
-			boolean confirmed = (mdReadingsUsed >= 2);
-			lockSolvedTreasureSilently(mc, clusters.get(0), confirmed);
-		} else if (clusters.size() >= 2 && clusters.size() <= 4) {
-			mdDisplayGuesses.clear();
-			mdDisplayGuesses.addAll(clusters);
-			mdConfirmed = false;
-			solvedTreasurePos = null;
-		}
-	}
-
-	private void lockSolvedTreasureSilently(Minecraft mc, BlockPos solved, boolean confirmed) {
-		boolean isNewConfirm = confirmed && (!mdConfirmed || solvedTreasurePos == null || !solvedTreasurePos.equals(solved));
-		solvedTreasurePos = solved;
-		mdConfirmed = confirmed;
-		mdMismatchCount = 0;
-		mdDisplayGuesses.clear();
-		mdDisplayGuesses.add(solved);
-		if (confirmed) {
-			mdCandidates.clear();
-		}
-		if (isNewConfirm && mc != null && mc.thePlayer != null) {
-			mc.thePlayer.playSound("random.orb", 0.7F, 1.35F);
-		}
+		if (mc == null || mc.thePlayer == null) return;
+		String cmd = "/wp navto " + toShortShareName(label) + " " + x + " " + y + " " + z;
+		ChatComponentText base = new ChatComponentText(
+			EnumChatFormatting.GOLD + "[McQueen] " + EnumChatFormatting.AQUA + label
+				+ EnumChatFormatting.GRAY + " (" + x + ", " + y + ", " + z + ") "
+		);
+		ChatComponentText btn = new ChatComponentText(EnumChatFormatting.GREEN + "" + EnumChatFormatting.BOLD + "[Nav]");
+		ChatStyle style = new ChatStyle();
+		style.setChatClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, cmd));
+		style.setChatHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+			new ChatComponentText(EnumChatFormatting.GREEN + "Tap to navigate to " + label)));
+		btn.setChatStyle(style);
+		base.appendSibling(btn);
+		mc.thePlayer.addChatMessage(base);
 	}
 
 	public void onClientTick(Minecraft mc) {
 		McQueenHollowsConfig c = cfg();
+		McQueenScannersConfig sc = scCfg();
 		if (c == null) return;
 
 		tickCounter++;
+
+		if (!pendingShareAllMsgs.isEmpty() && mc != null && mc.thePlayer != null && System.currentTimeMillis() >= nextShareAllSendMs) {
+			String nextMsg = pendingShareAllMsgs.remove(0);
+			mc.thePlayer.sendChatMessage(nextMsg);
+			nextShareAllSendMs = System.currentTimeMillis() + 850L;
+		}
 
 		if (tickCounter % 15 == 0) {
 			updateScoreboardAndTab(mc);
@@ -1782,36 +1621,32 @@ public class McQueenCrystalTracker {
 						saveUnifiedChCache();
 					}
 				}
+				if (sc != null && sc.dyingLobbyAlertEnabled && lobbyDay >= 15 && !dyingLobbyWarned) {
+					dyingLobbyWarned = true;
+					triggerAlert(mc, EnumChatFormatting.RED + "" + EnumChatFormatting.BOLD + "OLD LOBBY (DAY " + lobbyDay + ") — CLOSING SOON!");
+					sendChat(EnumChatFormatting.RED + "" + EnumChatFormatting.BOLD + "Dying Lobby Warning: "
+						+ EnumChatFormatting.YELLOW + "Lobby is Day " + lobbyDay + " and may close soon!");
+				}
 				confirmVisitedCompassWaypoint(mc);
 				updateInventoryChecks(mc);
 				pruneSpawnedChests(mc);
-				if (c.rareMobRadarEnabled) scanRareMobs(mc);
-
-				BlockPos refTreasure = solvedTreasurePos;
-				if (refTreasure == null && !mdDisplayGuesses.isEmpty()) refTreasure = mdDisplayGuesses.get(0);
-				if (refTreasure != null && mc.thePlayer != null) {
-					double td = distance3D(mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ,
-						refTreasure.getX() + 0.5, refTreasure.getY() + 0.5, refTreasure.getZ() + 0.5);
-					boolean inDivan = currentZone.toLowerCase(Locale.US).contains("mines of divan");
-					if (td > 80.0 || (!inDivan && td > 35.0)) {
-						resetMetalDetectorState(false);
-					}
-				}
+				if (sc != null && sc.rareMobRadarEnabled) scanRareMobs(mc);
 			} else {
 				spawnedChests.clear();
-				resetMetalDetectorState(true);
+				dyingLobbyWarned = false;
+				heatRescueNotified = false;
 			}
 		}
 
-		if (tickCounter % 35 == 0 && inCrystalHollows && c.blockScanEnabled) {
+		if (tickCounter % 35 == 0 && inCrystalHollows && sc != null && sc.blockScanEnabled) {
 			scanFairyGrottoLight(mc);
 		}
 	}
 
 	private void pruneSpawnedChests(Minecraft mc) {
 		if (spawnedChests.isEmpty() || mc.theWorld == null || mc.thePlayer == null) return;
-		McQueenHollowsConfig c = cfg();
-		if (c == null || !c.chestEspEnabled) {
+		McQueenScannersConfig sc = scCfg();
+		if (sc == null || !sc.chestEspEnabled) {
 			spawnedChests.clear();
 			return;
 		}
@@ -1887,8 +1722,8 @@ public class McQueenCrystalTracker {
 					if (hm.find()) {
 						try {
 							currentHeat = Integer.parseInt(hm.group(1));
-							McQueenHollowsConfig hc2 = cfg();
-							if (hc2 != null && hc2.heatAlarmEnabled && inCrystalHollows) {
+							McQueenScannersConfig sc2 = scCfg();
+							if (sc2 != null && sc2.heatAlarmEnabled && inCrystalHollows) {
 								if (currentHeat >= 85 && heatAlarmArmed) {
 									heatAlarmArmed = false;
 									triggerAlert(mc, EnumChatFormatting.RED + "" + EnumChatFormatting.BOLD + "HEAT " + currentHeat + "! Go Y=65+");
@@ -1897,6 +1732,15 @@ public class McQueenCrystalTracker {
 								} else if (currentHeat <= 60) {
 									heatAlarmArmed = true;
 								}
+							}
+							if (inCrystalHollows && currentHeat >= 90 && (isInMagmaFieldsZone() || (mc.thePlayer != null && mc.thePlayer.posY <= 65.0))) {
+								if (!heatRescueNotified) {
+									heatRescueNotified = true;
+									sendChat(EnumChatFormatting.RED + "" + EnumChatFormatting.BOLD + "HEAT 90+! "
+										+ EnumChatFormatting.AQUA + "Tracer auto-locked to Crystal Nucleus!");
+								}
+							} else if (currentHeat < 75) {
+								heatRescueNotified = false;
 							}
 						} catch (NumberFormatException ignored) {}
 					}
