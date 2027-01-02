@@ -56,15 +56,16 @@ import io.github.moulberry.notenoughupdates.recipes.RecipeGenerator;
 import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAlertsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenAssistantConfig;
-import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCommandsConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenBeaconStyleConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenCustomizerConfig;
-import io.github.moulberry.notenoughupdates.options.separatesections.McQueenGardenConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenGemstoneRoutesConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHollowsConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenHudConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenMiningHudConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenNavigationConfig;
 import io.github.moulberry.notenoughupdates.options.separatesections.McQueenQolConfig;
-import io.github.moulberry.notenoughupdates.options.separatesections.McQueenRoutesConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenScannersConfig;
+import io.github.moulberry.notenoughupdates.options.separatesections.McQueenTracerConfig;
 import io.github.moulberry.notenoughupdates.util.SBInfo;
 import io.github.moulberry.notenoughupdates.util.Utils;
 import io.github.moulberry.notenoughupdates.util.brigadier.BrigadierRoot;
@@ -569,17 +570,17 @@ public class NotEnoughUpdates {
 		if (config == null) return;
 		if (config.mcqueenAssistant == null) config.mcqueenAssistant = new McQueenAssistantConfig();
 		if (config.mcqueenHollows == null) config.mcqueenHollows = new McQueenHollowsConfig();
-		if (config.mcqueenHollows.navigation == null) config.mcqueenHollows.navigation = new McQueenNavigationConfig();
+		if (config.mcqueenHollows.scanners == null) config.mcqueenHollows.scanners = new McQueenScannersConfig();
 		if (config.mcqueenHollows.gemstoneRoutes == null) config.mcqueenHollows.gemstoneRoutes = new McQueenGemstoneRoutesConfig();
-		if (config.mcqueenHollows.manualRoutes == null) config.mcqueenHollows.manualRoutes = new McQueenRoutesConfig();
-		if (config.mcqueenGarden == null) config.mcqueenGarden = new McQueenGardenConfig();
+		if (config.mcqueenHollows.miningHud == null) config.mcqueenHollows.miningHud = new McQueenMiningHudConfig();
+		if (config.mcqueenWaypoints == null) config.mcqueenWaypoints = new McQueenNavigationConfig();
+		if (config.mcqueenWaypoints.beacons == null) config.mcqueenWaypoints.beacons = new McQueenBeaconStyleConfig();
+		if (config.mcqueenWaypoints.tracer == null) config.mcqueenWaypoints.tracer = new McQueenTracerConfig();
 		if (config.mcqueenHud == null) config.mcqueenHud = new McQueenHudConfig();
 		if (config.mcqueenQol == null) config.mcqueenQol = new McQueenQolConfig();
 		if (config.mcqueenQol.alerts == null) config.mcqueenQol.alerts = new McQueenAlertsConfig();
 		if (config.mcqueenQol.customizer == null) config.mcqueenQol.customizer = new McQueenCustomizerConfig();
-		if (config.mcqueenCommands == null) config.mcqueenCommands = new McQueenCommandsConfig();
-		migrateMcQueenConfigToV122();
-		migrateMcQueenConfigToV123();
+		migrateMcQueenConfigToV124();
 		// Disable all heavy unused NEU GUIs, overlays, blur shaders, and updaters for mobile FPS
 		config.about.autoUpdates = false;
 		config.apiData.autoupdate_new = false;
@@ -630,11 +631,10 @@ public class NotEnoughUpdates {
 	}
 
 	/**
-	 * One-time zero-data-loss migration from McQueen v1.2.0 / v1.2.1 flat sections to v1.2.2 nested sidebar sections.
-	 * Also enforces wall-respecting tracers (through-walls OFF) and disables paid-only webSearchEnabled on free keys.
+	 * One-time zero-data-loss migration to McQueen v1.2.4 NEF-style nested config hierarchy.
 	 */
-	private void migrateMcQueenConfigToV122() {
-		if (config == null || config.mcqueenHud == null || config.mcqueenHud.configSchemaVersion >= 122) return;
+	private void migrateMcQueenConfigToV124() {
+		if (config == null || config.mcqueenHud == null || config.mcqueenHud.configSchemaVersion >= 124) return;
 		try {
 			if (configFile != null && configFile.exists()) {
 				JsonObject root = null;
@@ -643,124 +643,59 @@ public class NotEnoughUpdates {
 				}
 				if (root != null) {
 					JsonObject oldHol = root.has("mcqueenHollows") && root.get("mcqueenHollows").isJsonObject() ? root.getAsJsonObject("mcqueenHollows") : null;
-					JsonObject oldNav = root.has("mcqueenNavigation") && root.get("mcqueenNavigation").isJsonObject() ? root.getAsJsonObject("mcqueenNavigation") : null;
-					JsonObject oldGr = root.has("mcqueenGemstoneRoutes") && root.get("mcqueenGemstoneRoutes").isJsonObject() ? root.getAsJsonObject("mcqueenGemstoneRoutes") : null;
-					JsonObject oldRt = root.has("mcqueenRoutes") && root.get("mcqueenRoutes").isJsonObject() ? root.getAsJsonObject("mcqueenRoutes") : null;
-					JsonObject oldHud = root.has("mcqueenHud") && root.get("mcqueenHud").isJsonObject() ? root.getAsJsonObject("mcqueenHud") : null;
-					JsonObject oldQol = root.has("mcqueenQol") && root.get("mcqueenQol").isJsonObject() ? root.getAsJsonObject("mcqueenQol") : null;
-					JsonObject oldAlerts = root.has("mcqueenAlerts") && root.get("mcqueenAlerts").isJsonObject() ? root.getAsJsonObject("mcqueenAlerts") : null;
-
-					McQueenNavigationConfig nav = config.mcqueenHollows.navigation;
-					McQueenGemstoneRoutesConfig gr = config.mcqueenHollows.gemstoneRoutes;
-					McQueenRoutesConfig rt = config.mcqueenHollows.manualRoutes;
-					McQueenAlertsConfig al = config.mcqueenQol.alerts;
+					JsonObject oldNav = (oldHol != null && oldHol.has("navigation") && oldHol.get("navigation").isJsonObject())
+						? oldHol.getAsJsonObject("navigation")
+						: (root.has("mcqueenNavigation") && root.get("mcqueenNavigation").isJsonObject() ? root.getAsJsonObject("mcqueenNavigation") : null);
+					McQueenNavigationConfig wp = config.mcqueenWaypoints;
+					McQueenBeaconStyleConfig bs = wp.beacons;
+					McQueenTracerConfig tr = wp.tracer;
+					McQueenScannersConfig sc = config.mcqueenHollows.scanners;
+					McQueenMiningHudConfig mh = config.mcqueenHollows.miningHud;
 
 					if (oldHol != null) {
-						if (oldHol.has("enabled") && !oldHol.has("beaconsEnabled")) {
-							boolean oldEn = oldHol.get("enabled").getAsBoolean();
-							config.mcqueenHollows.beaconsEnabled = oldEn;
-							nav.waypointsEnabled = oldEn;
-						}
-						if (oldHol.has("cleanPillWaypoints")) nav.cleanPillWaypoints = oldHol.get("cleanPillWaypoints").getAsBoolean();
-						if (oldHol.has("waypointSizePercent")) nav.waypointSizePercent = oldHol.get("waypointSizePercent").getAsInt();
-						if (oldHol.has("showCoords")) nav.showCoords = oldHol.get("showCoords").getAsBoolean();
-						if (oldHol.has("tracerEnabled")) nav.tracerEnabled = oldHol.get("tracerEnabled").getAsBoolean();
-						if (oldHol.has("pathfinderEnabled")) nav.pathfinderEnabled = oldHol.get("pathfinderEnabled").getAsBoolean();
-						if (oldHol.has("pathfinderAutoNucleus")) nav.pathfinderAutoNucleus = oldHol.get("pathfinderAutoNucleus").getAsBoolean();
-						if (oldHol.has("pathfinderAllowOtherTargets")) nav.pathfinderAllowOtherTargets = oldHol.get("pathfinderAllowOtherTargets").getAsBoolean();
-						if (oldHol.has("pathfinderColorIndex")) {
-							int pCol = oldHol.get("pathfinderColorIndex").getAsInt();
-							nav.pathfinderColorIndex = pCol;
-							nav.tracerColorIndex = pCol;
-						}
+						if (oldHol.has("beaconsEnabled")) bs.beaconsEnabled = oldHol.get("beaconsEnabled").getAsBoolean();
+						if (oldHol.has("nucleusEnabled")) bs.nucleusEnabled = oldHol.get("nucleusEnabled").getAsBoolean();
+						if (oldHol.has("autoColorByStructure")) bs.autoColorByStructure = oldHol.get("autoColorByStructure").getAsBoolean();
+						if (oldHol.has("beamColorIndex")) bs.beamColorIndex = oldHol.get("beamColorIndex").getAsInt();
+						if (oldHol.has("beaconCoreDensity")) bs.beaconCoreDensity = oldHol.get("beaconCoreDensity").getAsInt();
+						if (oldHol.has("beaconOuterDensity")) bs.beaconOuterDensity = oldHol.get("beaconOuterDensity").getAsInt();
+						if (oldHol.has("slimBeam")) bs.slimBeam = oldHol.get("slimBeam").getAsBoolean();
+						if (oldHol.has("hideNearEnabled")) bs.hideNearEnabled = oldHol.get("hideNearEnabled").getAsBoolean();
+						if (oldHol.has("autoHideFinished")) bs.autoHideFinished = oldHol.get("autoHideFinished").getAsBoolean();
+						if (oldHol.has("chatCoordsEnabled")) wp.chatCoordsEnabled = oldHol.get("chatCoordsEnabled").getAsBoolean();
+						if (oldHol.has("blockScanEnabled")) sc.blockScanEnabled = oldHol.get("blockScanEnabled").getAsBoolean();
+						if (oldHol.has("fullBlockGemstonePanes")) sc.fullBlockGemstonePanes = oldHol.get("fullBlockGemstonePanes").getAsBoolean();
+						if (oldHol.has("heatAlarmEnabled")) sc.heatAlarmEnabled = oldHol.get("heatAlarmEnabled").getAsBoolean();
+						if (oldHol.has("rareMobRadarEnabled")) sc.rareMobRadarEnabled = oldHol.get("rareMobRadarEnabled").getAsBoolean();
+						if (oldHol.has("chestEspEnabled")) sc.chestEspEnabled = oldHol.get("chestEspEnabled").getAsBoolean();
+						if (oldHol.has("chMapEnabled")) mh.chMapEnabled = oldHol.get("chMapEnabled").getAsBoolean();
+						if (oldHol.has("chMapHideOutsideCh")) mh.chMapHideOutsideCh = oldHol.get("chMapHideOutsideCh").getAsBoolean();
+						if (oldHol.has("chMapScale")) mh.chMapScale = oldHol.get("chMapScale").getAsInt();
+						if (oldHol.has("timerHudEnabled")) mh.timerHudEnabled = oldHol.get("timerHudEnabled").getAsBoolean();
+						if (oldHol.has("checklistHudEnabled")) mh.checklistHudEnabled = oldHol.get("checklistHudEnabled").getAsBoolean();
+						if (oldHol.has("lobbyDayEnabled")) mh.lobbyDayEnabled = oldHol.get("lobbyDayEnabled").getAsBoolean();
+						if (oldHol.has("nucleusRunHudEnabled")) mh.nucleusRunHudEnabled = oldHol.get("nucleusRunHudEnabled").getAsBoolean();
+						if (oldHol.has("miningHudEnabled")) mh.miningHudEnabled = oldHol.get("miningHudEnabled").getAsBoolean();
+						if (oldHol.has("miningTicksHudEnabled")) mh.miningTicksHudEnabled = oldHol.get("miningTicksHudEnabled").getAsBoolean();
+						if (oldHol.has("miningAbilityHudEnabled")) mh.miningAbilityHudEnabled = oldHol.get("miningAbilityHudEnabled").getAsBoolean();
+						if (oldHol.has("powderHudEnabled")) mh.powderHudEnabled = oldHol.get("powderHudEnabled").getAsBoolean();
+						if (oldHol.has("hideNeuDuplicateChOverlay")) mh.hideNeuDuplicateChOverlay = oldHol.get("hideNeuDuplicateChOverlay").getAsBoolean();
+						if (oldHol.has("autoPushMiningBelowChecklist")) mh.autoPushMiningBelowChecklist = oldHol.get("autoPushMiningBelowChecklist").getAsBoolean();
 					}
 					if (oldNav != null) {
-						if (oldNav.has("waypointsEnabled")) nav.waypointsEnabled = oldNav.get("waypointsEnabled").getAsBoolean();
-						if (oldNav.has("cleanPillWaypoints")) nav.cleanPillWaypoints = oldNav.get("cleanPillWaypoints").getAsBoolean();
-						if (oldNav.has("waypointSizePercent")) nav.waypointSizePercent = oldNav.get("waypointSizePercent").getAsInt();
-						if (oldNav.has("showCoords")) nav.showCoords = oldNav.get("showCoords").getAsBoolean();
-						if (oldNav.has("tracerEnabled")) nav.tracerEnabled = oldNav.get("tracerEnabled").getAsBoolean();
-						if (oldNav.has("tracerColorIndex")) nav.tracerColorIndex = oldNav.get("tracerColorIndex").getAsInt();
-						if (oldNav.has("pathfinderEnabled")) nav.pathfinderEnabled = oldNav.get("pathfinderEnabled").getAsBoolean();
-						if (oldNav.has("pathfinderAutoNucleus")) nav.pathfinderAutoNucleus = oldNav.get("pathfinderAutoNucleus").getAsBoolean();
-						if (oldNav.has("pathfinderAllowOtherTargets")) nav.pathfinderAllowOtherTargets = oldNav.get("pathfinderAllowOtherTargets").getAsBoolean();
-						if (oldNav.has("pathfinderColorIndex")) nav.pathfinderColorIndex = oldNav.get("pathfinderColorIndex").getAsInt();
-					}
-					if (oldGr != null) {
-						if (oldGr.has("enabled")) gr.enabled = oldGr.get("enabled").getAsBoolean();
-						if (oldGr.has("grHudEnabled")) gr.grHudEnabled = oldGr.get("grHudEnabled").getAsBoolean();
-					}
-					if (oldRt != null) {
-						if (oldRt.has("routesRenderEnabled")) rt.routesRenderEnabled = oldRt.get("routesRenderEnabled").getAsBoolean();
-						if (oldRt.has("routeShowLines")) rt.routeShowLines = oldRt.get("routeShowLines").getAsBoolean();
-						if (oldRt.has("routeLoopDefault")) rt.routeLoopDefault = oldRt.get("routeLoopDefault").getAsBoolean();
-						if (oldRt.has("routeRecordSpacing")) rt.routeRecordSpacing = oldRt.get("routeRecordSpacing").getAsFloat();
-						if (oldRt.has("nextRouteName")) rt.nextRouteName = oldRt.get("nextRouteName").getAsString();
-					}
-					if (oldHud != null) {
-						if (oldHud.has("chMapEnabled")) config.mcqueenHollows.chMapEnabled = oldHud.get("chMapEnabled").getAsBoolean();
-						if (oldHud.has("chMapHideOutsideCh")) config.mcqueenHollows.chMapHideOutsideCh = oldHud.get("chMapHideOutsideCh").getAsBoolean();
-						if (oldHud.has("chMapScale")) config.mcqueenHollows.chMapScale = oldHud.get("chMapScale").getAsInt();
-						if (oldHud.has("timerHudEnabled")) config.mcqueenHollows.timerHudEnabled = oldHud.get("timerHudEnabled").getAsBoolean();
-						if (oldHud.has("checklistHudEnabled")) config.mcqueenHollows.checklistHudEnabled = oldHud.get("checklistHudEnabled").getAsBoolean();
-						if (oldHud.has("lobbyDayEnabled")) config.mcqueenHollows.lobbyDayEnabled = oldHud.get("lobbyDayEnabled").getAsBoolean();
-						if (oldHud.has("nucleusRunHudEnabled")) config.mcqueenHollows.nucleusRunHudEnabled = oldHud.get("nucleusRunHudEnabled").getAsBoolean();
-						if (oldHud.has("hideNeuDuplicateChOverlay")) config.mcqueenHollows.hideNeuDuplicateChOverlay = oldHud.get("hideNeuDuplicateChOverlay").getAsBoolean();
-						if (oldHud.has("autoPushMiningBelowChecklist")) config.mcqueenHollows.autoPushMiningBelowChecklist = oldHud.get("autoPushMiningBelowChecklist").getAsBoolean();
-						if (oldHud.has("miningHudEnabled")) config.mcqueenHollows.miningHudEnabled = oldHud.get("miningHudEnabled").getAsBoolean();
-						if (oldHud.has("miningTicksHudEnabled")) config.mcqueenHollows.miningTicksHudEnabled = oldHud.get("miningTicksHudEnabled").getAsBoolean();
-						if (oldHud.has("miningAbilityHudEnabled")) config.mcqueenHollows.miningAbilityHudEnabled = oldHud.get("miningAbilityHudEnabled").getAsBoolean();
-						if (oldHud.has("powderHudEnabled")) config.mcqueenHollows.powderHudEnabled = oldHud.get("powderHudEnabled").getAsBoolean();
-						if (oldHud.has("angleHudEnabled")) config.mcqueenGarden.angleHudEnabled = oldHud.get("angleHudEnabled").getAsBoolean();
-						if (oldHud.has("farmingHudEnabled")) config.mcqueenGarden.farmingHudEnabled = oldHud.get("farmingHudEnabled").getAsBoolean();
-						if (oldHud.has("cropNpcCoinsPerBlock")) config.mcqueenGarden.cropNpcCoinsPerBlock = oldHud.get("cropNpcCoinsPerBlock").getAsInt();
-						if (oldHud.has("gardenAlertsEnabled")) config.mcqueenGarden.gardenAlertsEnabled = oldHud.get("gardenAlertsEnabled").getAsBoolean();
-						if (oldHud.has("grHudEnabled")) gr.grHudEnabled = oldHud.get("grHudEnabled").getAsBoolean();
-					}
-					if (oldQol != null) {
-						if (oldQol.has("pickupLogEnabled")) config.mcqueenHud.pickupLogEnabled = oldQol.get("pickupLogEnabled").getAsBoolean();
-						if (oldQol.has("keywordPingsEnabled")) al.keywordPingsEnabled = oldQol.get("keywordPingsEnabled").getAsBoolean();
-						if (oldQol.has("pingKeywords")) al.pingKeywords = oldQol.get("pingKeywords").getAsString();
-						if (oldQol.has("rngJournalEnabled")) al.rngJournalEnabled = oldQol.get("rngJournalEnabled").getAsBoolean();
-						if (oldQol.has("chatCompactorEnabled")) al.chatCompactorEnabled = oldQol.get("chatCompactorEnabled").getAsBoolean();
-						if (oldQol.has("compactDamageNumbers")) al.compactDamageNumbers = oldQol.get("compactDamageNumbers").getAsBoolean();
-					}
-					if (oldAlerts != null) {
-						if (oldAlerts.has("keywordPingsEnabled")) al.keywordPingsEnabled = oldAlerts.get("keywordPingsEnabled").getAsBoolean();
-						if (oldAlerts.has("pingKeywords")) al.pingKeywords = oldAlerts.get("pingKeywords").getAsString();
-						if (oldAlerts.has("rngJournalEnabled")) al.rngJournalEnabled = oldAlerts.get("rngJournalEnabled").getAsBoolean();
-						if (oldAlerts.has("chatCompactorEnabled")) al.chatCompactorEnabled = oldAlerts.get("chatCompactorEnabled").getAsBoolean();
-						if (oldAlerts.has("compactDamageNumbers")) al.compactDamageNumbers = oldAlerts.get("compactDamageNumbers").getAsBoolean();
+						if (oldNav.has("waypointsEnabled")) wp.waypointsEnabled = oldNav.get("waypointsEnabled").getAsBoolean();
+						if (oldNav.has("cleanPillWaypoints")) wp.cleanPillWaypoints = oldNav.get("cleanPillWaypoints").getAsBoolean();
+						if (oldNav.has("waypointSizePercent")) wp.waypointSizePercent = oldNav.get("waypointSizePercent").getAsInt();
+						if (oldNav.has("showCoords")) wp.showCoords = oldNav.get("showCoords").getAsBoolean();
+						if (oldNav.has("tracerEnabled")) tr.allTracersEnabled = oldNav.get("tracerEnabled").getAsBoolean();
+						if (oldNav.has("tracerThroughWalls")) tr.tracerThroughWalls = oldNav.get("tracerThroughWalls").getAsBoolean();
+						if (oldNav.has("tracerColorIndex")) tr.tracerColorIndex = oldNav.get("tracerColorIndex").getAsInt();
 					}
 				}
 			}
 		} catch (Throwable ignored) {}
-		// Enforce clean wall-respecting tracers and free-tier-safe AI defaults once on v1.2.2 upgrade
-		config.mcqueenHollows.navigation.tracerThroughWalls = false;
-		config.mcqueenHollows.gemstoneRoutes.routeThroughWalls = false;
-		if (config.mcqueenAssistant != null) {
-			config.mcqueenAssistant.webSearchEnabled = false;
-		}
-		config.mcqueenHud.configSchemaVersion = 122;
-		saveConfig();
-	}
-
-	/**
-	 * One-time migration to McQueen v1.2.3: ensures Slot Locking is enabled by default,
-	 * keeps wall-respecting tracers, and resets companion personality cleanly to Cute & Teasing.
-	 */
-	private void migrateMcQueenConfigToV123() {
-		if (config == null || config.mcqueenHud == null || config.mcqueenHud.configSchemaVersion >= 123) return;
-		if (config.slotLocking != null) {
-			config.slotLocking.enableSlotLocking = true;
-		}
-		if (config.mcqueenAssistant != null) {
-			config.mcqueenAssistant.vibeIndex = 0;
-		}
-		if (config.mcqueenHollows != null && config.mcqueenHollows.navigation != null) {
-			config.mcqueenHollows.navigation.tracerThroughWalls = false;
-		}
-		config.mcqueenHud.configSchemaVersion = 123;
+		if (config.slotLocking != null) config.slotLocking.enableSlotLocking = true;
+		config.mcqueenHud.configSchemaVersion = 124;
 		saveConfig();
 	}
 
