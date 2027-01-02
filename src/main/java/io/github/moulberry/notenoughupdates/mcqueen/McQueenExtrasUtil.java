@@ -575,7 +575,7 @@ public class McQueenExtrasUtil {
 			McQueenCrystalTracker.sendChat(EnumChatFormatting.YELLOW + "Format: /mq goal <Item Name> OR /mq goal set <Name> | <Item1>:<Qty>, <Item2>:<Qty>");
 			return;
 		}
-		String[] split = rawSpec.split("\|", 2);
+		String[] split = rawSpec.split("\\|", 2);
 		String title = split[0].trim();
 		String matsRaw = split[1].trim();
 		if (title.isEmpty() || matsRaw.isEmpty()) {
