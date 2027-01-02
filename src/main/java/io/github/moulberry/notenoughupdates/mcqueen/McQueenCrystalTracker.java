@@ -877,7 +877,6 @@ public class McQueenCrystalTracker {
 	public void clearAll(boolean notify) {
 		waypoints.clear();
 		lastTargetedWaypoint = null;
-		resetMetalDetectorState(false);
 		foundGrottos.clear();
 		hasFirstRay = false;
 		saveUnifiedChCache();

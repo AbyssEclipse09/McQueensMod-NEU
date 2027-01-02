@@ -410,7 +410,6 @@ public class McQueenManager {
 				McQueenCrystalTracker.sendChat("Crystal Hollows Beacons: " + (bs.beaconsEnabled ? EnumChatFormatting.GREEN + "ON" : EnumChatFormatting.RED + "OFF"));
 			} else if (sub.equals("c") || sub.equals("clear")) {
 				tracker.resetCurrentLobby(true);
-				pathfinder.stopPath(false);
 			} else if (sub.equals("n") || sub.equals("nucleus")) {
 				bs.nucleusEnabled = !bs.nucleusEnabled;
 				neu.saveConfig();
