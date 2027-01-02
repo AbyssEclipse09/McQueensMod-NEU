@@ -29,7 +29,7 @@ import io.github.moulberry.notenoughupdates.options.customtypes.ConfigVersionDis
 import io.github.moulberry.notenoughupdates.util.Utils;
 
 public class About {
-	@ConfigOption(name = "McQueen's mod [Fakepixel]", desc = "v1.2.4 — Lightweight Mining & SkyBlock Edition by LightningMcQueen & AbyssEclipse (LGPL-3.0)")
+	@ConfigOption(name = "McQueen's mod [Fakepixel]", desc = "v1.2.5 — Lightweight Mining & SkyBlock Edition by LightningMcQueen & AbyssEclipse (LGPL-3.0)")
 	@ConfigVersionDisplay
 	public transient Void currentVersion = null;
 

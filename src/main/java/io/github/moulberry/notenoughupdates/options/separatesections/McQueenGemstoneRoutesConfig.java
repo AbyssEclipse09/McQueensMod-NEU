@@ -26,6 +26,11 @@ public class McQueenGemstoneRoutesConfig {
 	@ConfigEditorBoolean
 	public boolean routeThroughWalls = false;
 
+	@Expose
+	@ConfigOption(name = "Setup Mode (LOS Helper)", desc = "Highlight solid blocks blocking straight warp paths between consecutive pads")
+	@ConfigEditorBoolean
+	public boolean setupMode = false;
+
 	@ConfigOption(name = "Route Wheel (/gr)", desc = "Open touch radial panel for Gemstone Routes")
 	@ConfigEditorButton(buttonText = "Open Wheel")
 	public Runnable openWheelBtn = () -> NotEnoughUpdates.INSTANCE.openGui = new McQueenGemstoneWheelGui();

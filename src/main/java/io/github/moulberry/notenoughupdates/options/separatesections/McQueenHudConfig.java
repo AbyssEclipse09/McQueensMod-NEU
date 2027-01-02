@@ -124,6 +124,10 @@ public class McQueenHudConfig {
 	@Expose public int forgeHudY = 148;
 	@Expose public int forgeHudScale = 85;
 
+	@Expose public int skyMallHudX = 300;
+	@Expose public int skyMallHudY = 162;
+	@Expose public int skyMallHudScale = 85;
+
 	public void applyMiningPreset(boolean notify) {
 		if (NotEnoughUpdates.INSTANCE == null || NotEnoughUpdates.INSTANCE.config == null) return;
 		McQueenHollowsConfig hc = NotEnoughUpdates.INSTANCE.config.mcqueenHollows;
@@ -150,6 +154,7 @@ public class McQueenHudConfig {
 			mh.powderHudEnabled = true;
 			mh.gemstoneProfitHudEnabled = true;
 			mh.forgeCountdownHudEnabled = true;
+			mh.skyMallHudEnabled = true;
 		}
 		if (gr != null) gr.grHudEnabled = true;
 		NotEnoughUpdates.INSTANCE.saveConfig();
@@ -179,6 +184,7 @@ public class McQueenHudConfig {
 			mh.miningHudEnabled = false;
 			mh.gemstoneProfitHudEnabled = false;
 			mh.forgeCountdownHudEnabled = false;
+			mh.skyMallHudEnabled = false;
 		}
 		if (gr != null) gr.grHudEnabled = false;
 		NotEnoughUpdates.INSTANCE.saveConfig();
@@ -204,6 +210,7 @@ public class McQueenHudConfig {
 		gemProfitHudX = 300; gemProfitHudY = 92; gemProfitHudScale = 85;
 		nucSplitsHudX = 6; nucSplitsHudY = 112; nucSplitsHudScale = 85;
 		forgeHudX = 300; forgeHudY = 148; forgeHudScale = 85;
+		skyMallHudX = 300; skyMallHudY = 162; skyMallHudScale = 85;
 		if (NotEnoughUpdates.INSTANCE != null) NotEnoughUpdates.INSTANCE.saveConfig();
 		if (notify) McQueenCrystalTracker.sendChat(EnumChatFormatting.GREEN + "Reset all HUD positions & scales.");
 	}
@@ -229,5 +236,6 @@ public class McQueenHudConfig {
 		gemProfitHudX = Math.max(10, sw - 128); gemProfitHudY = 92; gemProfitHudScale = 85;
 		pickupHudX = Math.max(10, sw - 128); pickupHudY = 118; pickupHudScale = 85;
 		forgeHudX = Math.max(10, sw - 128); forgeHudY = 148; forgeHudScale = 85;
+		skyMallHudX = Math.max(10, sw - 128); skyMallHudY = 162; skyMallHudScale = 85;
 	}
 }

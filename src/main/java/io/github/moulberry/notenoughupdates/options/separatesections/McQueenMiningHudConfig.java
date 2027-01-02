@@ -88,6 +88,16 @@ public class McQueenMiningHudConfig {
 	public boolean forgeCountdownHudEnabled = true;
 
 	@Expose
+	@ConfigOption(name = "Sky Mall Buff HUD", desc = "Movable 1-line HUD showing active 20m Sky Mall perk & timer")
+	@ConfigEditorBoolean
+	public boolean skyMallHudEnabled = true;
+
+	@Expose
+	@ConfigOption(name = "Sky Mall Roll Alert", desc = "Chime and highlight in chat whenever your Sky Mall buff rolls")
+	@ConfigEditorBoolean
+	public boolean skyMallRollAlert = true;
+
+	@Expose
 	@ConfigOption(name = "Hide Duplicate NEU HUD", desc = "Auto-disable built-in NEU Crystal Hollows overlay")
 	@ConfigEditorBoolean
 	public boolean hideNeuDuplicateChOverlay = true;
