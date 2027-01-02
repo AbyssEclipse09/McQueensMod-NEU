@@ -22,6 +22,8 @@ package io.github.moulberry.notenoughupdates.miscgui;
 import com.google.common.collect.ImmutableList;
 import io.github.moulberry.notenoughupdates.NEUManager;
 import io.github.moulberry.notenoughupdates.NotEnoughUpdates;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenExtrasUtil;
+import io.github.moulberry.notenoughupdates.mcqueen.McQueenManager;
 import io.github.moulberry.notenoughupdates.TooltipTextScrolling;
 import io.github.moulberry.notenoughupdates.core.util.ArrowPagesUtils;
 import io.github.moulberry.notenoughupdates.miscfeatures.AhBzKeybind;
@@ -97,10 +99,15 @@ public class GuiItemRecipe extends GuiScreen {
 		changeRecipe(0, 0);
 	}
 
+	private static final int MCQUEEN_PIN_GOAL_BTN_ID = 9124;
+	private GuiButton mcqueenPinGoalBtn;
+
 	@Override
 	public void initGui() {
 		this.guiLeft = (width - this.xSize) / 2;
 		this.guiTop = (height - this.ySize) / 2;
+		this.mcqueenPinGoalBtn = new GuiButton(MCQUEEN_PIN_GOAL_BTN_ID, this.guiLeft + this.xSize - 58, this.guiTop + 4, 52, 14, "§aPin Goal");
+		this.buttonList.add(this.mcqueenPinGoalBtn);
 	}
 
 	public NeuRecipe getCurrentRecipe() {
@@ -322,6 +329,11 @@ public class GuiItemRecipe extends GuiScreen {
 
 	@Override
 	protected void actionPerformed(GuiButton p_actionPerformed_1_) {
+		if (p_actionPerformed_1_ != null && p_actionPerformed_1_.id == MCQUEEN_PIN_GOAL_BTN_ID) {
+			McQueenExtrasUtil ex = McQueenManager.getInstance().getExtras();
+			if (ex != null) ex.pinRecipeGoal(getCurrentRecipe(), "");
+			return;
+		}
 		getCurrentRecipe().actionPerformed(p_actionPerformed_1_);
 	}
 
